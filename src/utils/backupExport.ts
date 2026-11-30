@@ -32,7 +32,8 @@ function escapeCsv(value: unknown): string {
 }
 
 export function chaptersToCsv(chapters: ExportDocument[]): string {
-  const headers = Array.from(new Set(chapters.flatMap(chapter => Object.keys(chapter))));
+  const headers = Array.from(new Set(chapters.flatMap(chapter => Object.keys(chapter))))
+    .filter(key => key !== 'materials' && key !== 'contributorDeclarations' && key !== 'historyResolutions');
   if (headers.length === 0) return '';
 
   return [

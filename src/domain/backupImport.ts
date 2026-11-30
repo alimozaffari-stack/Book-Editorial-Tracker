@@ -1,7 +1,8 @@
 import { Chapter, ChapterStage, ChapterStageRecord, WordCountSource } from '../types';
 import { createChapter } from '../utils/chapterImport';
 import { isSafeProjectReference } from './projectReference';
-import { isSafeChapterId, isSafeStageRecord } from './chapterValidation';
+import { isSafeChapterId, isSafeStageRecord, isSafeHistoryResolutions } from './chapterValidation';
+import { chapterMaterialsError } from './chapterMaterials';
 import { validateProjectState } from './projectState';
 
 type BackupDocument = { format?: unknown; version?: unknown; collections?: { chapters?: unknown; users?: unknown; auditEvents?: unknown }; project?: unknown };
@@ -78,6 +79,12 @@ export function chaptersFromBackup(input: unknown): Chapter[] {
     if (typeof raw.dataRevision === 'number') normalized.dataRevision = raw.dataRevision;
     if (Array.isArray(raw.submissions)) normalized.submissions = raw.submissions.map(normalizeStageRecord);
     if (!(normalized.submissions ?? []).every(isSafeStageRecord)) throw new Error('The backup contains invalid stage history.');
+    const materialsError = chapterMaterialsError(raw);
+    if (materialsError) throw new Error(`Invalid chapter materials in backup: ${materialsError}`);
+    if (!isSafeHistoryResolutions(raw.historyResolutions)) throw new Error('The backup contains invalid reviewed history resolutions.');
+    if (raw.historyResolutions !== undefined) normalized.historyResolutions = raw.historyResolutions;
+    if (raw.materials !== undefined) normalized.materials = raw.materials;
+    if (raw.contributorDeclarations !== undefined) normalized.contributorDeclarations = raw.contributorDeclarations;
     return { ...normalized, id: raw.id.trim(), title: raw.title.trim(), contributorName: raw.contributorName.trim() };
   });
 }

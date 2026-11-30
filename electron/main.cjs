@@ -12,6 +12,7 @@ const {
   validateStageSourceRequest,
   verifyLocatedStageFile,
 } = require('./stage-source-policy.cjs');
+const { copyChapterMaterial, resolveChapterMaterial, EXTENSIONS: CHAPTER_MATERIAL_EXTENSIONS } = require('./chapter-material-files.cjs');
 const { createProjectFilePolicy } = require('./project-file-policy.cjs');
 const { createSharedProjectLockPolicy } = require('./shared-project-lock.cjs');
 const {
@@ -171,6 +172,36 @@ ipcMain.handle('save-shared-project-file', async (_event, payload) => sharedProj
   payload?.contents,
 ));
 
+function chapterMaterialProjectFile(request) {
+  const { fileToken, mode } = request ?? {};
+  if (mode === 'local') return projectFilePolicy().resolveTokenPath(fileToken);
+  if (mode === 'shared') return projectFilePolicy().resolveSharedTokenPath(fileToken);
+  throw new Error('Open a local or shared tracker project first.');
+}
+
+async function requireMaterialUploadAccess(request) {
+  if (request.mode === 'shared') {
+    const lock = await sharedProjectLockPolicy().verifySharedProjectLock(request.fileToken, request.instanceId);
+    if (!lock.ok) throw new Error('Acquire shared editing access before uploading a file.');
+  }
+}
+
+ipcMain.handle('upload-chapter-material', async (event, request) => {
+  const projectFile = chapterMaterialProjectFile(request);
+  await requireMaterialUploadAccess(request);
+  const options = { title: 'Upload a separate photo, figure or table', properties: ['openFile'],
+    filters: [{ name: 'Images, PDFs and table documents', extensions: CHAPTER_MATERIAL_EXTENSIONS }] };
+  const parent = BrowserWindow.fromWebContents(event.sender);
+  const selected = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
+  if (selected.canceled || !selected.filePaths?.[0]) return {};
+  await requireMaterialUploadAccess(request);
+  return { reference: copyChapterMaterial(projectFile, selected.filePaths[0]) };
+});
+
+ipcMain.handle('reveal-chapter-material', (_event, request) => {
+  shell.showItemInFolder(resolveChapterMaterial(chapterMaterialProjectFile(request), request.reference));
+});
+
 const productName = 'Book Editorial Tracker';
 const isPortableBuild = /[\\/]portable-exe[\\/]?/i.test(process.execPath);
 const shouldSkipSingleInstance =
@@ -198,7 +229,7 @@ ipcMain.handle('save-local-export', async (_event, payload) => {
     throw new Error('The local export is too large to save.');
   }
   const result = await dialog.showSaveDialog({
-    title: 'Save Book Editorial Tracker backup',
+    title: 'Save Book Editorial Tracker export',
     defaultPath: path.join(app.getPath('documents'), filename),
     filters: filename.endsWith('.json')
       ? [{ name: 'JSON backup', extensions: ['json'] }]
@@ -300,7 +331,7 @@ function scanSelectedProjectRoot() {
   const root = selectedProjectRoot;
   const rootStat = fs.lstatSync(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Choose a regular project folder, not a link or junction.');
-  const ignored = new Set(['node_modules', '.git', 'reports', 'audit-reports', 'scan-reports', 'verification', 'dist', 'out', 'book editorial tracker', 'editorial review tracker', 'book-editorial-tracker', 'editorial-review-tracker']);
+  const ignored = new Set(['node_modules', '.git', 'tracker chapter materials', 'reports', 'audit-reports', 'scan-reports', 'verification', 'dist', 'out', 'book editorial tracker', 'editorial review tracker', 'book-editorial-tracker', 'editorial-review-tracker']);
   const safeDirectories = folder => fs.readdirSync(folder, { withFileTypes: true }).filter(entry => {
     if (!entry.isDirectory() || entry.isSymbolicLink() || entry.name.startsWith('.') || ignored.has(entry.name.toLowerCase())) return false;
     try { return fs.lstatSync(path.join(folder, entry.name)).isDirectory() && !fs.lstatSync(path.join(folder, entry.name)).isSymbolicLink(); } catch { return false; }

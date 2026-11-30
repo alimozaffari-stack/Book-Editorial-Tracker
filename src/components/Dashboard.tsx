@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, TriangleAlert } from 'lucide-react';
 import type { Chapter, ProjectState } from '../types';
 import { deriveChapterProgress } from '../domain/chapterProgress';
+import { ProgressCharts } from './ProgressCharts';
 
 interface DashboardProps {
   chapters: Chapter[];
@@ -51,6 +52,8 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters }: 
           <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </button>
       </header>
+
+      <ProgressCharts stages={stages} total={chapters.length} />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">
         <section aria-labelledby="dashboard-attention" className="rounded-xl border border-gray-200 bg-white px-5 py-4">

@@ -48,6 +48,7 @@ interface ChapterListProps {
   ) => Promise<{ created: string[]; skipped: string[] }>;
   onDelete: (chapters: Chapter[]) => Promise<void>;
   onImportChapters: () => void;
+  onOpenMaterials?: () => void;
   projectName: string;
   canEdit: boolean;
   canDelete: boolean;
@@ -60,6 +61,7 @@ export function ChapterList({
   onCreate,
   onDelete,
   onImportChapters,
+  onOpenMaterials,
   projectName,
   canEdit,
   canDelete,
@@ -190,6 +192,7 @@ export function ChapterList({
           <button ref={compileButton} type="button" onClick={() => setShowCompiler(true)} disabled={chapters.length === 0} aria-describedby={chapters.length === 0 ? "chapter-list-empty-help" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50">
             <BookOpen className="h-4 w-4" /> Compile Manuscript
           </button>
+          {onOpenMaterials && chapters.length > 0 && <button type="button" onClick={onOpenMaterials} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">Materials &amp; exports</button>}
           {canEdit && <ChapterIntake existingChapters={chapters} onCreate={onCreate} />}
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
-import { Chapter, ChapterImportPlan } from '../types';
+import { Chapter, ChapterImportPlan, ProjectState } from '../types';
+import { EditorialHistoryIntake } from './EditorialHistoryIntake';
 import { backupCollectionCounts, chaptersFromBackup } from '../domain/backupImport';
 import { buildBackupImportPlan, buildChapterImportPlan, MAX_CHAPTER_IMPORT_ROWS, selectedNewChapters } from '../domain/chapterImportPlan';
 import { chapterCsvTemplate } from '../utils/chapterImport';
@@ -44,6 +45,8 @@ export function mapInventoryCreateErrorMessage(error: unknown): string {
 
 interface Props {
   chapters: Chapter[];
+  project: ProjectState | null;
+  onSaveHistory: (chapter: Chapter) => Promise<unknown>;
   onCreate: (chapters: Chapter[], source: 'csv-import' | 'backup-import' | 'scan-inventory') => Promise<{ created: string[]; skipped: string[] }>;
   onExport: (format: 'json' | 'csv') => Promise<string>;
   onApplyProject: (plan: ProjectImportPlan) => Promise<ProjectImportResult>;
@@ -56,6 +59,8 @@ interface Props {
 
 export function BackupIntakeView({
   chapters,
+  project,
+  onSaveHistory,
   onCreate,
   onExport,
   onApplyProject,
@@ -338,7 +343,7 @@ export function BackupIntakeView({
       <div className="mt-4 rounded-xl border bg-white p-5">
         <h2 className="font-medium">Import chapters</h2>
         <p className="mt-1 text-sm text-gray-600">Choose CSV or JSON, preview new and unchanged IDs, then add only the new chapters.</p>
-        <p className="mt-1 text-sm text-gray-700">This imports new chapter records only. Project identity, team members, and activity are not restored.</p>
+        <p className="mt-1 text-sm text-gray-700">This chapter-list import carries no later editorial history. It creates new chapter records only; project identity, team members, and activity are not restored.</p>
         <input ref={input} type="file" className="hidden" onChange={selectImport} />
         <div className="mt-3 flex flex-wrap gap-3">
           <button ref={importCsvButton} disabled={busy} onClick={() => chooseImport('csv')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">Choose CSV</button>
@@ -352,6 +357,7 @@ export function BackupIntakeView({
         {!projectPlan && <button ref={scanProjectButton} disabled={busy} onClick={scanProject} className="mt-3 rounded-lg border px-4 py-2 text-sm">Choose project folder</button>}
       </div>
     </>}
+    {canEdit && project && <EditorialHistoryIntake project={project} chapters={chapters} actor={userEmail} onSave={onSaveHistory} />}
     {projectPlan && !showInventoryReview && inventoryRows.length > 0 && (
       <div className="mt-4 rounded-xl border bg-white p-5">
         <h2 className="font-medium">Create chapter inventory from scan</h2>

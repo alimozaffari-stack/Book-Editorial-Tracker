@@ -13,7 +13,7 @@ test('parses a chapter intake CSV and supplies safe workflow defaults', () => {
   assert.equal(result.chapters[0].id, 'CH14');
   assert.equal(result.chapters[0].title, 'A chapter, with punctuation');
   assert.equal(result.chapters[0].contributorName, 'Jane Doe');
-  assert.equal(result.chapters[0].initialChapterSubmission, 'No');
+  assert.equal(result.chapters[0].initialChapterSubmission, '');
   assert.equal(result.chapters[0].abstractText, 'Abstract text');
 });
 
@@ -24,7 +24,7 @@ test('reports rows that do not have a chapter id, title, or contributor name', (
   assert.match(result.errors[0], /row 2/i);
 });
 
-test('sets initialChapterSubmission and implies initialAbstractSubmitted when initial_chapter_submission is Yes', () => {
+test('sets initial submission and records abstract evidence', () => {
   const result = parseChapterCsv([
     'chapter_id,title,contributor_name,contributor_email,institutional_affiliation,lead_editor,folder_url,word_count,abstract,bio,initial_chapter_submission,initial_chapter_date',
     'CH14,Chapter Title,Jane Doe,jane@example.com,University A,Ali Mozaffari,https://example.com/ch14,7500,Abstract text,Short biography,Yes,2026-03-15',

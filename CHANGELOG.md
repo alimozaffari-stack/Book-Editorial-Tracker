@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.1 - 2026-12-01
+
+### Added
+
+- Restore the dashboard stage distribution donut and production-stage bar chart.
+- Track figures, tables, captions, credits, permissions and contributor declarations, and export materials reports.
+- Add a versioned editorial-history CSV for reviewed updates to existing chapters, including individual sourced resolutions of conflicting status values.
+
+### Changed
+
+- Chapter-list imports leave unrecorded editorial history unknown and report unsupported columns.
+- The history CSV supports six status/date pairs and feedback evidence; full stage records remain in project backups.
+
 ## 0.3.0 - 2026-11-21
 
 ### Added

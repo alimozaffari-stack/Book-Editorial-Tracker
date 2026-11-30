@@ -84,7 +84,7 @@ export function ChapterDetail({
   const editableKeys = Array.from(new Set([
     ...Object.keys(formData),
     ...Object.keys(lastSavedChapter ?? {}),
-  ])).filter(key => !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions'].includes(key));
+  ])).filter(key => !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions', 'materials', 'contributorDeclarations'].includes(key));
   const hasEditableChanges = editableKeys.some(key => {
     const current = (formData as unknown as Record<string, unknown>)[key] ?? '';
     const saved = (lastSavedChapter as unknown as Record<string, unknown> | null)?.[key] ?? '';

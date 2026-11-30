@@ -1,0 +1,80 @@
+import React, { useEffect, useState } from 'react';
+import type { Chapter } from '../types';
+import { chapterMaterialsError, sameEditableChapterField } from '../domain/chapterMaterials';
+import { MaterialsExportPanel } from './MaterialsExportPanel';
+import { ChapterMaterialsSection } from './ChapterMaterialsSection';
+
+export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange, onUpload, onReveal, onExport }: {
+  chapters: Chapter[];
+  editable: boolean;
+  onSave: (chapter: Chapter) => Promise<{ chapter: Chapter; unchanged: boolean }>;
+  onDirtyChange: (dirty: boolean) => void;
+  onUpload?: () => Promise<string | undefined>;
+  onReveal?: (reference: string) => Promise<void>;
+  onExport: React.ComponentProps<typeof MaterialsExportPanel>["onExport"];
+}) {
+  const [draft, setDraft] = useState<Chapter | null>(null);
+  const [base, setBase] = useState<Chapter | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ error: boolean; text: string } | undefined>(undefined);
+  const changed = Boolean(draft && (!sameEditableChapterField('materials', draft, base) || !sameEditableChapterField('contributorDeclarations', draft, base)));
+  useEffect(() => { onDirtyChange(changed || busy); }, [changed, busy, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  const select = (id: string) => {
+    if (changed && !window.confirm('Discard unsaved tracker changes? Any files already uploaded stay in the materials folder.')) return;
+    const chapter = chapters.find(row => row.id === id) ?? null;
+    setDraft(chapter);
+    setBase(chapter);
+    setMessage(undefined);
+  };
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!draft || !changed || !editable || busy) return;
+    const error = chapterMaterialsError(draft);
+    if (error) { setMessage({ error: true, text: error }); return; }
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const result = await onSave(draft);
+      setDraft(result.chapter);
+      setBase(result.chapter);
+      setMessage({ error: false, text: 'Materials and permissions saved.' });
+    } catch (error) {
+      const conflict = error && typeof error === 'object' && 'kind' in error && error.kind === 'conflict';
+      setMessage({ error: true, text: conflict
+        ? 'This chapter changed elsewhere. Your draft is still visible; select the chapter again to load the latest saved record.'
+        : error instanceof Error ? error.message : 'Could not save. Your draft is still visible.' });
+    } finally { setBusy(false); }
+  };
+
+  return <section className="mx-auto max-w-5xl space-y-4" aria-labelledby="materials-view-title">
+    <h1 id="materials-view-title" className="text-2xl font-bold text-gray-900">Figures, Tables &amp; Permissions</h1>
+    <p className="text-sm text-gray-600">Upload figures and tables here, separately from the chapter manuscript. Assign each item to its chapter. These files aren’t inserted into the manuscript or included in manuscript compilation.</p>
+    <MaterialsExportPanel chapters={chapters} onExport={onExport} disabled={changed || busy} />
+    {chapters.length === 0 ? <p>Add a chapter before uploading materials.</p> :
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block w-full min-w-0 max-w-md text-sm font-semibold">Assign to chapter
+          <select className="mt-1 block w-full min-w-0 truncate rounded-md border border-gray-300 p-2" value={draft?.id ?? ''} disabled={busy} onChange={e => select(e.target.value)}>
+            <option value="">Choose a chapter</option>
+            {chapters.map(chapter => <option key={chapter.id} value={chapter.id}>{chapter.id}: {chapter.title}</option>)}
+          </select>
+        </label>
+        {draft && <button type="button" className="rounded-md border border-gray-300 px-3 py-2 text-sm" disabled={busy} onClick={() => select(draft.id)}>Reload chapter records</button>}
+      </div>}
+    {draft && <form onSubmit={save}>
+      <div className="sticky top-8 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 bg-slate-50 px-3 py-2">
+        {editable && <button type="submit" disabled={!changed || busy} className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:bg-slate-200 disabled:text-slate-600">Save materials</button>}
+        {message ? <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-red-800' : 'text-sm text-green-800'}>{message.text}</p>
+          : editable && <p role="status" className="text-sm text-slate-600">{busy ? 'Working…' : changed ? 'Unsaved changes' : 'No unsaved changes'}</p>}
+      </div>
+      <ChapterMaterialsSection
+        materials={draft.materials ?? []} declarations={draft.contributorDeclarations ?? []}
+        editable={editable} disabled={busy} onUpload={onUpload} onReveal={onReveal} onFileBusy={setBusy}
+        onMaterials={materials => setDraft(current => current && { ...current, materials })}
+        onDeclarations={contributorDeclarations => setDraft(current => current && { ...current, contributorDeclarations })}
+      />
+    </form>}
+  </section>;
+}

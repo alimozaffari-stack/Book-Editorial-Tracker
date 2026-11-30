@@ -1,5 +1,6 @@
 import { Chapter } from '../types';
 import { isSafeProjectReference } from '../domain/projectReference';
+import { isCalendarDate } from '../domain/chapterValidation';
 
 export interface ChapterImportResult {
   chapters: Chapter[];
@@ -87,6 +88,9 @@ export function parseChapterCsv(csv: string): ChapterImportResult {
   if (rows.length === 0) return { chapters: [], errors: ['The CSV file is empty.'] };
 
   const headers = rows[0].map(header => header.trim().toLowerCase());
+  const allowed = new Set(['chapter_id','title','contributor_name','contributor_email','institutional_affiliation','lead_editor','folder_url','word_count','abstract','bio','initial_chapter_submission','initial_chapter_date']);
+  const invalidHeaders = headers.filter((h, i) => !allowed.has(h) || headers.indexOf(h) !== i);
+  if (invalidHeaders.length) return { chapters: [], errors: [`Unsupported or duplicate columns: ${invalidHeaders.join(', ')}.`] };
   const missing = requiredColumns.filter(header => !headers.includes(header));
   if (missing.length > 0) return { chapters: [], errors: [`Missing required column(s): ${missing.join(', ')}.`] };
 
@@ -99,6 +103,9 @@ export function parseChapterCsv(csv: string): ChapterImportResult {
     const id = field(row, 'chapter_id');
     const title = field(row, 'title');
     const contributorName = field(row, 'contributor_name');
+    const status = field(row, 'initial_chapter_submission').toLowerCase();
+    const date = field(row, 'initial_chapter_date');
+    if (cells.length !== headers.length || (status && !['yes','no'].includes(status)) || (date && (status !== 'yes' || !isCalendarDate(date)))) { errors.push(`Row ${rowNumber}: invalid column count, submission status or date.`); return; }
     if (!id || !title || !contributorName) {
       errors.push(`Row ${rowNumber}: chapter_id, title, and contributor_name are required.`);
       return;
@@ -128,10 +135,13 @@ export function parseChapterCsv(csv: string): ChapterImportResult {
       initialChapterSubmission: field(row, 'initial_chapter_submission').toLowerCase() === 'yes' ? 'Yes' : 'No',
       initialChapterDate: field(row, 'initial_chapter_date'),
     });
-    if (chapter.initialChapterSubmission === 'Yes') chapter.initialAbstractSubmitted = 'Yes';
+    chapter.initialAbstractSubmitted = chapter.abstractText ? 'Yes' : '';
+    chapter.initialChapterSubmission = status ? (status === 'yes' ? 'Yes' : 'No') : '';
+    chapter.feedbackSent = ''; chapter.revision01Submitted = '';
+    chapter.manuscriptSubmission = ''; chapter.publisherSubmission = ''; chapter.typesetSubmission = '';
     chapters.push(chapter);
   });
   return { chapters, errors };
 }
 
-export const chapterCsvTemplate = 'chapter_id,title,contributor_name,contributor_email,institutional_affiliation,lead_editor,folder_url,word_count,abstract,bio,initial_chapter_submission,initial_chapter_date\nCH14,Chapter title,Contributor name,email@example.com,University,Lead editor,https://drive.google.com/,0,Chapter abstract,Biographical statement,No,\n';
+export const chapterCsvTemplate = 'chapter_id,title,contributor_name,contributor_email,institutional_affiliation,lead_editor,folder_url,word_count,abstract,bio,initial_chapter_submission,initial_chapter_date\nCH14,Chapter title,Contributor name,email@example.com,University,Lead editor,https://drive.google.com/,0,Chapter abstract,Biographical statement,,\n';

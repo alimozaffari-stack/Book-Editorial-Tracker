@@ -1,7 +1,7 @@
 {
   "name": "book-editorial-tracker",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "productName": "Book Editorial Tracker",
   "author": "Ali Mozaffari",
   "description": "A small-team desktop application for editorial review workflows.",
@@ -16,7 +16,7 @@
     "clean": "rm -rf dist",
     "test:activity-view": "node --import tsx --test tests/activityView.test.ts",
     "test:backend-contract": "node --import tsx --test tests/backendContract.test.ts",
-    "test": "node --import tsx --test tests/activityView.test.ts tests/backendContract.test.ts tests/backupExport.test.ts tests/backupImport.test.ts tests/chapterImport.test.ts tests/chapterImportPlan.test.ts tests/chapterInventoryPlan.test.ts tests/chapterProgress.test.ts tests/chapterStageHistory.test.ts tests/docxInspection.test.ts tests/errorBoundary.test.tsx tests/forgeConfig.test.mjs tests/localServer.test.cjs tests/manuscriptCompiler.test.ts tests/manuscriptExport.test.cjs tests/ooxmlCombine.test.cjs tests/preloadApi.test.cjs tests/projectFileFormat.test.ts tests/projectFilePolicy.test.cjs tests/projectFolderScan.test.ts tests/projectImportPlan.test.ts tests/projectPathPolicy.test.cjs tests/projectState.test.ts tests/publicPackageBoundary.test.mjs tests/recoveryPersistence.test.ts tests/referencePath.test.ts tests/releaseDocs.test.mjs tests/rendererStartup.test.ts tests/roleAccess.test.ts tests/sharedProjectLock.test.cjs tests/stageIntake.test.ts tests/stageSourceActions.test.ts tests/stageSourcePolicy.test.cjs tests/storageChoiceFlow.test.ts tests/submissionUtils.test.ts",
+    "test": "node --import tsx --test tests/editorialHistoryCsv.test.ts tests/intakeSafety.test.ts tests/dashboardCharts.test.tsx tests/activityView.test.ts tests/backendContract.test.ts tests/backupExport.test.ts tests/backupImport.test.ts tests/chapterImport.test.ts tests/chapterImportPlan.test.ts tests/chapterInventoryPlan.test.ts tests/chapterMaterialFiles.test.cjs tests/chapterMaterials.test.ts tests/chapterProgress.test.ts tests/chapterStageHistory.test.ts tests/docxInspection.test.ts tests/errorBoundary.test.tsx tests/forgeConfig.test.mjs tests/localServer.test.cjs tests/manuscriptCompiler.test.ts tests/manuscriptExport.test.cjs tests/materialsExport.test.ts tests/ooxmlCombine.test.cjs tests/preloadApi.test.cjs tests/projectFileFormat.test.ts tests/projectFilePolicy.test.cjs tests/projectFolderScan.test.ts tests/projectImportPlan.test.ts tests/projectPathPolicy.test.cjs tests/projectState.test.ts tests/publicPackageBoundary.test.mjs tests/recoveryPersistence.test.ts tests/referencePath.test.ts tests/releaseDocs.test.mjs tests/rendererStartup.test.ts tests/roleAccess.test.ts tests/sharedProjectLock.test.cjs tests/stageIntake.test.ts tests/stageSourceActions.test.ts tests/stageSourcePolicy.test.cjs tests/storageChoiceFlow.test.ts tests/submissionUtils.test.ts",
     "lint": "tsc --noEmit",
     "prestart": "npm run build",
     "start": "electron-forge start",
@@ -38,8 +38,8 @@
     "electron-squirrel-startup": "^1.0.1",
     "express": "^4.21.2",
     "firebase": "^12.10.0",
-    "lucide-react": "^0.546.0",
     "jszip": "^3.10.1",
+    "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -54,8 +54,12 @@
     "@electron-forge/plugin-auto-unpack-natives": "^7.11.2",
     "@electron-forge/plugin-fuses": "^7.11.2",
     "@electron/fuses": "^1.8.0",
+    "@tailwindcss/vite": "4.2.1",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
+    "@types/react": "^18.2.73",
+    "@types/react-dom": "^18.2.23",
+    "@vitejs/plugin-react": "5.1.4",
     "autoprefixer": "^10.4.21",
     "electron": "^40.10.6",
     "electron-winstaller": "^5.4.4",
@@ -63,8 +67,6 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
-    "vite-plugin-singlefile": "^2.3.0",
-    "@types/react": "^18.2.73",
-    "@types/react-dom": "^18.2.23"
+    "vite-plugin-singlefile": "^2.3.0"
   }
 }

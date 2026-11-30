@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.3.0 adds Word compilation and template support, recent projects and deletion undo.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.3.1 restores dashboard charts and adds figures, permissions and reviewed editorial-history intake.
 
 ## Download
 
@@ -19,7 +19,11 @@ Both modes store tracker data in a portable project file. Source Word documents 
 
 Enter your editor label and create or open a project. Use Backups & intake to download a chapter-list template, review a CSV/JSON import, export backups, or scan an existing folder. Selected source documents/folders are never edited, renamed, moved, or deleted by the application.
 
+The chapter-list CSV contains no later editorial history. The separate versioned history CSV reviews updates to existing chapters and requires individual sourced confirmation for conflicting No-to-Yes changes. Its status/date fields do not replace a full project backup.
+
 Scanning proposes chapter metadata for review. It does not automatically add stage history. Add stage records from chapter details after reviewing the relevant document. Open document and Show in folder require the source to be available on this computer.
+
+Use **Figures & Tables** in the main navigation to upload photos, figures and tables separately from manuscripts. Choose a chapter, add an item, and upload the file or link to an existing one. Captions, credits and rights-holder evidence are recorded per item; contributor copyright declarations are recorded separately. Uploads go next to the project file in **Tracker chapter materials**, without changing the original or inserting files into manuscripts. Keep that folder with the project when backing up or moving it. JSON backups include the records, not the files; CSV reports omit those records and permission links.
 
 From **Chapters**, choose **Compile Manuscript** to export a Word document, Markdown file or ZIP of source files. You can select a Word .docx or .dotx template for page layout and matching styles. The compiler checks selected sources before saving and helps locate missing files.
 
@@ -44,3 +48,15 @@ The executable may be unsigned; signing and Windows trust behaviour must be repo
 - [User guide](docs/USER_GUIDE.md)
 - [Source-available non-commercial licence](LICENSE)
 - [Changelog](CHANGELOG.md)
+
+### Export figures, tables and permissions
+
+Open **Figures, Tables & Permissions** (or **Materials & exports** beside
+**Compile Manuscript**) and expand **Export materials**. Choose a separate
+Word-compatible List of Figures (including photos), Word-compatible List of
+Tables, Permissions register (CSV), or Materials checklist (CSV, readable by
+Excel). Exports cover all saved chapters. The permissions register separates
+item-specific rights-holder evidence from contributor declarations; the
+checklist shows file references and missing records. A recorded path or link
+does not verify availability or permission. Attached files are not copied by
+this export or inserted into the compiled manuscript.

@@ -80,7 +80,9 @@ function validateActivity(event: unknown): ActivityViewEvent {
 function validateChapter(chapter: unknown): Chapter {
   if (!chapter || typeof chapter !== 'object' || Array.isArray(chapter)) throw new Error('Invalid chapter record.');
   const candidate = chapter as Chapter;
-  assertNoUnsafeReferences(candidate, 'project file.chapters');
+  // The new structured records validate their references independently; their captions and credits are prose.
+  const { materials: _materials, contributorDeclarations: _declarations, ...legacyFields } = candidate;
+  assertNoUnsafeReferences(legacyFields, 'project file.chapters');
   if (!isSafeChapterMetadata(candidate)) throw new Error('Invalid chapter record.');
   if (!Number.isInteger(candidate.dataRevision ?? 0) || (candidate.dataRevision ?? 0) < 0) throw new Error('Invalid chapter record.');
   const records = candidate.submissions ?? [];
@@ -105,7 +107,7 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
   if (file.activity.length > MAX_PORTABLE_ACTIVITY_RECORDS) throw new Error('A portable project file may contain at most 5000 activity records.');
   const chapters = file.chapters.map(validateChapter);
   const activity = file.activity.map(validateActivity);
-  assertNoUnsafeReferences({ ...file, project, chapters, activity });
+  assertNoUnsafeReferences({ ...file, project, chapters: [], activity });
   return {
     format: PORTABLE_PROJECT_FORMAT,
     version: PORTABLE_PROJECT_VERSION,

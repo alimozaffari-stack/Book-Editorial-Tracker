@@ -1,5 +1,6 @@
 import { ActivityViewEvent } from '../domain/activityView';
 import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectLegacyStageFields } from '../domain/chapterStageHistory';
+import { sameEditableChapterField } from '../domain/chapterMaterials';
 import { isSafeChapterMetadata, isSafeStageRecord } from '../domain/chapterValidation';
 import { ProjectImportPlan, ProjectImportResult, validateInventoryChaptersForCreation } from '../domain/projectImportPlan';
 import { normalizeProjectState, validateProjectState } from '../domain/projectState';
@@ -38,7 +39,9 @@ function nextId(prefix: string): string {
 function changedFields(incoming: Chapter, current: Chapter): string[] {
   return Object.keys(incoming).filter(key =>
     !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions'].includes(key)
-    && (incoming as unknown as Record<string, unknown>)[key] !== (current as unknown as Record<string, unknown>)[key],
+    && (key === 'materials' || key === 'contributorDeclarations' || key === 'historyResolutions'
+      ? key === 'historyResolutions' ? JSON.stringify(incoming.historyResolutions ?? []) !== JSON.stringify(current?.historyResolutions ?? []) : !sameEditableChapterField(key, incoming, current)
+      : (incoming as unknown as Record<string, unknown>)[key] !== (current as unknown as Record<string, unknown>)[key]),
   );
 }
 

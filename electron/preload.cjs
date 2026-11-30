@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('editorialTracker', {
   compileManuscript: (request) => ipcRenderer.invoke('compile-manuscript', request),
   locateCompilerSource: (request) => ipcRenderer.invoke('locate-compiler-source', request),
   openFolderForFile: (filePath) => ipcRenderer.invoke('open-folder-for-file', filePath),
+  uploadChapterMaterial: (request) => ipcRenderer.invoke('upload-chapter-material', request),
+  revealChapterMaterial: (request) => ipcRenderer.invoke('reveal-chapter-material', request),
   selectDocx: () => ipcRenderer.invoke('select-docx'),
   scanProjectFolder: () => ipcRenderer.invoke('scan-project-folder'),
   resumeProjectFolder: () => ipcRenderer.invoke('resume-project-folder'),

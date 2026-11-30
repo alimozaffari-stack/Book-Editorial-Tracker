@@ -54,6 +54,36 @@ export interface Chapter {
   updatedAt?: string;
   updatedBy?: string;
   submissions?: ChapterStageRecord[];
+  historyResolutions?: HistoryResolution[];
+  materials?: ChapterMaterial[];
+  contributorDeclarations?: ContributorDeclaration[];
+}
+
+export interface HistoryResolution {
+  field: 'initialChapterSubmission' | 'feedbackSent' | 'revision01Submitted' | 'manuscriptSubmission' | 'publisherSubmission' | 'typesetSubmission';
+  previous: 'No';
+  value: 'Yes';
+  source: string;
+  confirmedBy: string;
+  confirmedAt: string;
+}
+
+export interface ChapterMaterial {
+  id: string;
+  kind: 'photo' | 'figure' | 'table';
+  label: string;
+  reference: string;
+  caption: string;
+  credit: string;
+  permissionStatus: 'not-reviewed' | 'not-required' | 'pending' | 'granted' | 'refused';
+  permissionReference: string;
+  permissionNotes: string;
+}
+
+export interface ContributorDeclaration {
+  id: string;
+  contributor: string;
+  reference: string;
 }
 
 export type WordCountSource = 'docx-properties' | 'calculated' | 'manual';

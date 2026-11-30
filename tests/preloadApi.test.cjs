@@ -73,3 +73,12 @@ test('desktop preload forwards bounded manuscript compiler requests', async () =
 
   assert.deepEqual(calls, [['check-compiler-sources', request], ['compile-manuscript', request], ['locate-compiler-source', source]]);
 });
+
+test('the chapter materials file picker and reveal do not use manuscript intake', async () => {
+  const { exposed, calls } = loadPreloadApi();
+  const project = { fileToken: 'token', mode: 'local', instanceId: 'editor' };
+  const reference = { ...project, reference: 'Tracker chapter materials/example.jpg' };
+  await exposed.api.uploadChapterMaterial(project);
+  await exposed.api.revealChapterMaterial(reference);
+  assert.deepEqual(calls, [['upload-chapter-material', project], ['reveal-chapter-material', reference]]);
+});

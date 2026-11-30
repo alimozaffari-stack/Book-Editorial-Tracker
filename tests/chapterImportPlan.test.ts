@@ -78,7 +78,7 @@ test('buildChapterImportPlan rejects a path-like ID before preview', () => {
   assert.equal(plan.entries[0].disposition, 'invalid');
 });
 
-test('buildChapterImportPlan sets initialChapterSubmission and implies initialAbstractSubmitted when initial_chapter_submission is Yes', () => {
+test('buildChapterImportPlan sets initial submission without inferring abstract evidence', () => {
   const csv = [
     'chapter_id,title,contributor_name,initial_chapter_submission,initial_chapter_date',
     'CH20,Title CH20,Contributor CH20,Yes,2026-05-01',
@@ -87,6 +87,6 @@ test('buildChapterImportPlan sets initialChapterSubmission and implies initialAb
   const entry = plan.entries[0];
   assert.equal(entry.disposition, 'new');
   assert.equal(entry.incoming?.initialChapterSubmission, 'Yes');
-  assert.equal(entry.incoming?.initialAbstractSubmitted, 'Yes');
+  assert.equal(entry.incoming?.initialAbstractSubmitted, '');
   assert.equal(entry.incoming?.initialChapterDate, '2026-05-01');
 });

@@ -3,12 +3,13 @@ import { Chapter, ChapterStageRecord, ProjectState } from './types';
 import { Dashboard } from './components/Dashboard';
 import { ChapterList } from './components/ChapterList';
 import { ChapterDetail } from './components/ChapterDetail';
+import { ChapterMaterialsView } from './components/ChapterMaterialsView';
 import { TasksView } from './components/TasksView';
 import { BiosView } from './components/BiosView';
 import { AbstractsView } from './components/AbstractsView';
 import { ActivityView } from './components/ActivityView';
 import { StorageModeChooser } from './components/StorageModeChooser';
-import { LayoutDashboard, List, CheckSquare, FileText, LogOut, ClipboardList, CircleHelp, Users, Menu } from 'lucide-react';
+import { LayoutDashboard, List, CheckSquare, FileText, LogOut, ClipboardList, CircleHelp, Users, Menu, Image } from 'lucide-react';
 import editorialMark from './assets/editorial-review-tracker-mark.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackupIntakeView } from './components/BackupIntakeView';
@@ -21,13 +22,14 @@ import { ProjectHelpView } from './components/ProjectHelpView';
 import { hashPortableProjectContents, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
 
-type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
+type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
 type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
 
 const trackerNavigation = [
   { tab: 'project', label: 'Project & Help', Icon: CircleHelp },
   { tab: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
   { tab: 'chapters', label: 'Chapters', Icon: List },
+  { tab: 'materials', label: 'Figures & Tables', Icon: Image },
   { tab: 'tasks', label: 'Tasks', Icon: CheckSquare },
   { tab: 'bios', label: 'Bios', Icon: Users },
   { tab: 'abstracts', label: 'Abstracts', Icon: FileText },
@@ -41,6 +43,8 @@ function AppContent() {
   const appVersion = import.meta.env.VITE_APP_VERSION;
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [materialsDirty, setMaterialsDirty] = useState(false);
+  const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
@@ -146,6 +150,7 @@ function AppContent() {
     await releaseSharedProjectLock();
     clearSharedHeartbeat();
     if (backend) {
+      openedFileToken.current = '';
       setBackend(null);
     }
     setProject(null);
@@ -214,7 +219,7 @@ function AppContent() {
   const canEdit = !localSaveNeedsCopy && (isSharedMode ? sharedProjectCanEdit && !!actorLabel : !!actorLabel);
   const canDelete = canEdit;
 
-  const handleSaveChapter = async (updatedChapter: Chapter) => {
+  const handleSaveChapter = async (updatedChapter: Chapter, updateChapterDialog = true) => {
     if (!backend) throw new Error('Tracker backend is not ready.');
     try {
       const expectedRevision = updatedChapter.dataRevision ?? 0;
@@ -223,7 +228,7 @@ function AppContent() {
       if (result.kind === 'unchanged') return { chapter: result.current, unchanged: true };
       if (result.kind !== 'ok') throw { kind: 'conflict', current: result.current };
 
-      setEditingChapter(result.new);
+      if (updateChapterDialog) setEditingChapter(result.new);
       return { chapter: result.new, unchanged: false };
     } catch (error) {
       if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
@@ -557,6 +562,7 @@ function AppContent() {
       } : undefined,
     });
 
+    openedFileToken.current = fileToken;
     setBackend(configuredBackend);
 
 
@@ -704,6 +710,7 @@ function AppContent() {
                 key={tab}
                 type="button"
                 onClick={() => {
+                  if (tab !== activeTab && materialsDirty && !window.confirm('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
                   setActiveTab(tab);
                   setNavigationOpen(false);
                   requestAnimationFrame(() => mainContent.current?.focus());
@@ -721,7 +728,7 @@ function AppContent() {
           <div className="space-y-2 border-t border-gray-100 p-3 md:p-4">
             <button
               type="button"
-              onClick={() => { void closeCurrentBackend().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
+              onClick={() => { if (materialsDirty && !window.confirm('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeCurrentBackend().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
               className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100"
             >
               <LogOut aria-hidden="true" className="h-4 w-4" />
@@ -732,7 +739,7 @@ function AppContent() {
         </div>
       </aside>
 
-      <main ref={mainContent} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto">
+      <main ref={mainContent} tabIndex={-1} className={activeTab === 'materials' ? "min-w-0 flex-1" : "min-w-0 flex-1 overflow-y-auto"}>
         <div className="px-6 pt-3 text-xs text-gray-500" role="status">{refreshFailed ? <span>Data could not refresh - <button className="font-medium text-indigo-700 underline" onClick={() => { setIsLoading(true); setListenerAttempt(value => value + 1); }}>Try again</button></span> : lastRefresh ? `Last refreshed ${lastRefresh}` : 'Loading live data...'}</div>
         {deletion && deletion.generationId === project?.generationId && <div className="mx-6 mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm">
           <span role="status">{deletion.entries.length} {deletion.entries.length === 1 ? 'chapter deleted' : 'chapters deleted'}.</span>
@@ -796,7 +803,21 @@ function AppContent() {
               onChoose={handleProjectChoice}
             />}
             {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={setEditingChapter} onViewChapters={() => setActiveTab('chapters')} />}
-            {activeTab === 'chapters' && <ChapterList chapters={chapters} projectName={project?.name ?? 'Compiled manuscript'} onEdit={setEditingChapter} onBatchUpdate={handleBatchUpdateChapterFields} onCreate={handleCreateChapters} onDelete={handleDeleteChapters} onImportChapters={() => handleProjectChoice('import-csv-json')} canEdit={canEdit} canDelete={canDelete} />}
+            {activeTab === 'chapters' && <ChapterList chapters={chapters} onOpenMaterials={() => setActiveTab('materials')} projectName={project?.name ?? 'Compiled manuscript'} onEdit={setEditingChapter} onBatchUpdate={handleBatchUpdateChapterFields} onCreate={handleCreateChapters} onDelete={handleDeleteChapters} onImportChapters={() => handleProjectChoice('import-csv-json')} canEdit={canEdit} canDelete={canDelete} />}
+            {activeTab === 'materials' && <ChapterMaterialsView chapters={chapters} onExport={saveLocalExport} editable={canEdit} onDirtyChange={setMaterialsDirty}
+              onSave={chapter => handleSaveChapter(chapter, false)}
+              onUpload={window.editorialTracker?.uploadChapterMaterial && openedFileToken.current ? async () => {
+                const result = await window.editorialTracker!.uploadChapterMaterial({
+                  fileToken: openedFileToken.current, mode: isSharedMode ? 'shared' : 'local', instanceId: sharedInstanceId.current,
+                });
+                return result.reference;
+              } : undefined}
+              onReveal={window.editorialTracker?.revealChapterMaterial && openedFileToken.current ? async reference => {
+                await window.editorialTracker!.revealChapterMaterial({
+                  fileToken: openedFileToken.current, mode: isSharedMode ? 'shared' : 'local', instanceId: sharedInstanceId.current, reference,
+                });
+              } : undefined}
+            />}
             {activeTab === 'tasks' && <TasksView chapters={chapters} />}
             {activeTab === 'bios' && <BiosView chapters={chapters} />}
             {activeTab === 'abstracts' && <AbstractsView chapters={chapters} />}
@@ -808,6 +829,8 @@ function AppContent() {
             />}
             {activeTab === 'backups' && <BackupIntakeView
               chapters={chapters}
+              project={project}
+              onSaveHistory={chapter => handleSaveChapter(chapter, false)}
               onCreate={handleCreateChapters}
               onExport={exportLocalData}
               onApplyProject={handleApplyProjectImport}

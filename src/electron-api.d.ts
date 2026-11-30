@@ -44,12 +44,19 @@ type LocateCompilerSourceResult =
 
 interface RecentProject { token: string; name: string; folder?: string; mode: 'local' | 'shared' }
 
+interface ChapterMaterialFileRequest {
+  fileToken: string;
+  mode: 'local' | 'shared';
+  instanceId: string;
+}
 interface Window {
   editorialTracker?: {
     saveLocalExport: (filename: string, contents: string) => Promise<{ cancelled: boolean; filePath?: string }>;
     compileManuscript: (request: CompileManuscriptRequest) => Promise<CompileManuscriptResult>;
     locateCompilerSource: (request: Pick<CompileManuscriptSource, 'sourceRelativePath' | 'sourceSha256'>) => Promise<LocateCompilerSourceResult>;
     openFolderForFile: (filePath: string) => Promise<void>;
+    uploadChapterMaterial: (request: ChapterMaterialFileRequest) => Promise<{ reference?: string }>;
+    revealChapterMaterial: (request: ChapterMaterialFileRequest & { reference: string }) => Promise<void>;
     selectDocx: () => Promise<SelectedDocx | null>;
     scanProjectFolder: () => Promise<ProjectFolderScan | null>;
     resumeProjectFolder: () => Promise<ProjectFolderScan | null>;

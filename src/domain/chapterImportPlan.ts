@@ -1,7 +1,7 @@
 import { Chapter, ChapterImportPlan, ChapterImportPlanEntry } from '../types';
 import { createChapter, parseRows } from '../utils/chapterImport';
 import { isSafeProjectReference } from './projectReference';
-import { isSafeChapterId } from './chapterValidation';
+import { isSafeChapterId, isCalendarDate } from './chapterValidation';
 
 export const MAX_CHAPTER_IMPORT_ROWS = 50;
 
@@ -20,6 +20,9 @@ export function buildChapterImportPlan(csv: string, existing: Chapter[]): Chapte
   const headers = rows[0].map((header) => header.trim().toLowerCase());
   const requiredColumns = ['chapter_id', 'title', 'contributor_name'];
   const missingHeaders = requiredColumns.filter((column) => !headers.includes(column));
+  const allowed = new Set(['chapter_id', 'title', 'contributor_name', 'contributor_email', 'institutional_affiliation', 'lead_editor', 'folder_url', 'word_count', 'abstract', 'bio', 'initial_chapter_submission', 'initial_chapter_date']);
+  const unknownHeaders = headers.filter(header => !allowed.has(header));
+  const duplicateHeaders = headers.filter((header, index) => headers.indexOf(header) !== index);
   const entries: ChapterImportPlanEntry[] = [];
   const rowIndexesById: Record<string, number[]> = {};
 
@@ -31,7 +34,17 @@ export function buildChapterImportPlan(csv: string, existing: Chapter[]): Chapte
     const contributorName = String(row.contributor_name ?? '').trim();
     const entry: ChapterImportPlanEntry = { rowNumber, normalizedId: rawId ? normalizeId(rawId) : '', disposition: 'invalid', messages: [] };
 
-    if (missingHeaders.length > 0) {
+    if (unknownHeaders.length || duplicateHeaders.length) {
+      entry.messages.push(`Unsupported or duplicate column(s): ${[...unknownHeaders, ...duplicateHeaders].join(', ')}. No history columns were imported.`);
+    } else if (cells.length !== headers.length) {
+      entry.messages.push('Column count does not match the header.');
+    } else if (row.initial_chapter_submission && !['yes', 'no'].includes(row.initial_chapter_submission.toLowerCase())) {
+      entry.messages.push('initial_chapter_submission must be Yes, No, or blank.');
+    } else if (row.initial_chapter_date && !isCalendarDate(row.initial_chapter_date)) {
+      entry.messages.push('initial_chapter_date must be a valid YYYY-MM-DD date.');
+    } else if (row.initial_chapter_date && row.initial_chapter_submission?.toLowerCase() !== 'yes') {
+      entry.messages.push('A submission date requires initial_chapter_submission Yes.');
+    } else if (missingHeaders.length > 0) {
       entry.messages.push(`Missing required column(s): ${missingHeaders.join(', ')}`);
     } else if (!rawId || !title || !contributorName) {
       entry.messages.push('chapter_id, title, and contributor_name are required.');
@@ -52,8 +65,10 @@ export function buildChapterImportPlan(csv: string, existing: Chapter[]): Chapte
         initialChapterSubmission: String(row.initial_chapter_submission ?? '').trim().toLowerCase() === 'yes' ? 'Yes' : 'No',
         initialChapterDate: String(row.initial_chapter_date ?? '').trim(),
       });
-      if (incoming.abstractText) incoming.initialAbstractSubmitted = 'Yes';
-      if (incoming.initialChapterSubmission === 'Yes') incoming.initialAbstractSubmitted = 'Yes';
+      incoming.initialAbstractSubmitted = incoming.abstractText ? 'Yes' : '';
+      incoming.feedbackSent = ''; incoming.revision01Submitted = '';
+      incoming.manuscriptSubmission = ''; incoming.publisherSubmission = ''; incoming.typesetSubmission = '';
+      incoming.initialChapterSubmission = String(row.initial_chapter_submission ?? '').trim() ? incoming.initialChapterSubmission : '';
       entry.incoming = incoming;
       entry.existing = existing.find((chapter) => normalizeId(chapter.id) === normalizedId);
       entry.baselineRevision = entry.existing?.dataRevision ?? 0;
@@ -67,6 +82,9 @@ export function buildChapterImportPlan(csv: string, existing: Chapter[]): Chapte
     if ((rowIndexesById[entry.normalizedId] ?? []).length > 1) {
       entry.disposition = 'ambiguous';
       entry.messages.push('Duplicate ID within CSV file.');
+    } else if (entry.existing && entry.incoming && entry.existing.contributorName.trim().toLowerCase() !== entry.incoming.contributorName.trim().toLowerCase()) {
+      entry.disposition = 'ambiguous';
+      entry.messages.push('Chapter ID belongs to a different contributor; review renumbering before import.');
     } else if (entry.existing) {
       entry.disposition = 'already-present';
       entry.messages.push('Already in tracker — not changed.');
