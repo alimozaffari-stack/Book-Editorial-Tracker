@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-01
+
+- Add an independent editable editorial worklist and manuscript readiness summary.
+- Record a ready chapter while its file is pending, or identify a Word file using a reference and SHA-256 fingerprint. Readiness does not imply publisher delivery.
+- Add a versioned, identity-checked readiness CSV with per-chapter review.
+
 ## 0.3.1 - 2026-12-01
 
 ### Added

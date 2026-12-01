@@ -4,6 +4,7 @@ import { X, Save } from "lucide-react";
 import { StageIntakeDialog } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
 import { isSafeProjectReference } from "../domain/projectReference";
+import { isSafeHistorySource } from "../domain/chapterValidation";
 import { deriveChapterProgress } from "../domain/chapterProgress";
 import { formatStageEffectiveDate, stageLabel } from "../domain/chapterStageHistory";
 
@@ -100,7 +101,7 @@ export function ChapterDetail({
     const { name, value } = e.target;
     setFormData((prev) => {
       if (!prev) return null;
-      return { ...(prev as any), [name]: value } as Chapter;
+      return { ...(prev as any), [name]: (name === 'editorialWorkStatus' || name === 'editorialWorkScope' || name === 'manuscriptReadiness' || name === 'manuscriptReadyFile' || name === 'manuscriptReadyFileSha256') && !value ? undefined : value } as Chapter;
     });
   };
 
@@ -112,6 +113,9 @@ export function ChapterDetail({
       setMessage("Nothing was changed. Enter a chapter title and try again.");
       titleRef.current?.focus();
       return;
+    }
+    if ((formData.manuscriptReadyFile && (formData.manuscriptReadiness !== 'ready' || !isSafeHistorySource(formData.manuscriptReadyFile) || !/\.docx$/i.test(formData.manuscriptReadyFile.trim()) || !/^[a-f0-9]{64}$/i.test(formData.manuscriptReadyFileSha256 ?? ''))) || (!formData.manuscriptReadyFile && formData.manuscriptReadyFileSha256)) {
+      setMessageIsError(true); setMessage('A chapter file requires Ready, an HTTPS or project-relative .docx reference, and a 64-character SHA-256 fingerprint. Clear both file fields if readiness is unknown or not ready.'); return;
     }
     if (
       !isSafeProjectReference(formData.folderUrl || "") ||
@@ -282,6 +286,20 @@ export function ChapterDetail({
                 {message}
               </p>
             )}
+            <section className="mb-8" aria-labelledby="editorial-work-heading">
+              <h3 id="editorial-work-heading" className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2">Editorial worklist</h3>
+              <p className="mb-3 text-sm text-gray-600">Record the current editorial action separately from formal production stages.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <label className="block text-sm font-medium text-gray-700">Chapter group<select name="editorialWorkScope" value={formData.editorialWorkScope ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unclassified</option><option value="contributor">Contributor chapter</option><option value="introduction">Introduction</option></select></label>
+                <label className="block text-sm font-medium text-gray-700">Editorial work status<select name="editorialWorkStatus" value={formData.editorialWorkStatus ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unclassified</option><option value="open">Open editorial action</option><option value="settled">Settled — no open editorial action</option><option value="not-started">Not started</option></select></label>
+              </div>
+            </section>
+            <section className="mb-8" aria-labelledby="manuscript-ready-heading">
+              <h3 id="manuscript-ready-heading" className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2">Ready for manuscript submission</h3>
+              <p className="mb-3 text-sm text-gray-600">Record your editorial decision independently of publisher delivery. Leave the file blank while its identity is pending.</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><label className="block text-sm font-medium text-gray-700">Readiness<select name="manuscriptReadiness" value={formData.manuscriptReadiness ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unknown</option><option value="ready">Ready</option><option value="not-ready">Not ready</option></select></label><label className="block text-sm font-medium text-gray-700">Exact chapter file reference (.docx)<input name="manuscriptReadyFile" value={formData.manuscriptReadyFile ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" /></label><label className="block text-sm font-medium text-gray-700">File SHA-256<input name="manuscriptReadyFileSha256" value={formData.manuscriptReadyFileSha256 ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" /></label></div>
+              <button type="button" className="mt-3 rounded-lg border px-3 py-2 text-sm" onClick={async()=>{if(!window.editorialTracker)return;try{const selected=await window.editorialTracker.selectDocx();if(selected)setFormData(current=>current?{...current,manuscriptReadyFile:selected.fileName,manuscriptReadyFileSha256:selected.sha256}:current);}catch{setMessageIsError(true);setMessage('Could not inspect the selected Word file.');}}}>Choose Word file and record its fingerprint</button><p className="mt-1 text-xs text-gray-600">File name and fingerprint identify the selected contents; enter a project-relative path if needed to locate it. This does not copy or send the file.</p>
+            </section>
             <section className="mb-8">
               <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2">
                 Basic Information

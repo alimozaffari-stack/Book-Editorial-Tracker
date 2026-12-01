@@ -55,6 +55,26 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters }: 
 
       <ProgressCharts stages={stages} total={chapters.length} />
 
+      <section aria-labelledby="editorial-worklist" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
+        <h2 id="editorial-worklist" className="text-base font-semibold text-gray-900">Editorial worklist</h2>
+        <p className="mt-1 text-sm text-gray-600">Reviewed work status is separate from production stages and publication milestones.</p>
+        <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+          <div><dt className="text-gray-600">Contributor chapters settled</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled').length}</dd></div>
+          <div><dt className="text-gray-600">Contributor chapters open</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started')).length}</dd></div>
+          <div><dt className="text-gray-600">Contributor chapters unclassified</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && !c.editorialWorkStatus).length}</dd></div>
+          <div><dt className="text-gray-600">Scope not classified</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => !c.editorialWorkScope).length}</dd></div>
+        </dl>
+        {chapters.some(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started')) && <div className="mt-4"><h3 className="text-sm font-semibold text-gray-900">Open editorial actions</h3><ul className="mt-1 space-y-1">{chapters.filter(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started')).map(c => <li key={c.id}><button type="button" onClick={() => onOpenChapter(c)} className="rounded text-left text-sm text-indigo-700 hover:underline">{c.id}: {c.title}</button></li>)}</ul></div>}
+        {chapters.filter(c => c.editorialWorkScope === 'introduction').map(c => <p key={c.id} className="mt-3 text-sm text-gray-700">Introduction {c.id}: {c.editorialWorkStatus === 'settled' ? 'Settled' : c.editorialWorkStatus === 'open' ? 'Open' : c.editorialWorkStatus === 'not-started' ? 'Not started' : 'Unclassified'}</p>)}
+      </section>
+
+      <section aria-labelledby="manuscript-ready" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
+        <h2 id="manuscript-ready" className="text-base font-semibold text-gray-900">Ready for manuscript submission</h2>
+        <p className="mt-1 text-sm text-gray-600">Editor-confirmed readiness; this does not record delivery to the publisher. A linked file is a reference, not proof that it was copied or sent.</p>
+        <dl className="mt-3 flex flex-wrap gap-8 text-sm"><div><dt>Ready, file reference recorded</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'ready' && c.manuscriptReadyFile).length}</dd></div><div><dt>Ready, file pending identification</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'ready' && !c.manuscriptReadyFile).length}</dd></div><div><dt>Not ready</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'not-ready').length}</dd></div><div><dt>Unknown</dt><dd className="text-xl font-semibold">{chapters.filter(c => !c.manuscriptReadiness).length}</dd></div></dl>
+        <ul className="mt-3 space-y-1 text-sm">{chapters.filter(c => c.manuscriptReadiness === 'ready').map(c => <li key={c.id}><button type="button" onClick={() => onOpenChapter(c)} className="text-left text-indigo-700 hover:underline">{c.id}: {c.title}</button> — {c.manuscriptReadyFile ? 'File reference recorded' : 'File pending identification'}</li>)}</ul>
+      </section>
+
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">
         <section aria-labelledby="dashboard-attention" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
           <h2 id="dashboard-attention" className="flex items-center gap-2 text-base font-semibold text-gray-900">

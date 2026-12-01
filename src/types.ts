@@ -50,6 +50,11 @@ export interface Chapter {
   imageListSubmitted: string;
   imagesMeetQc: string;
   indexingTermsSubmitted: string;
+  editorialWorkStatus?: 'settled' | 'open' | 'not-started';
+  editorialWorkScope?: 'contributor' | 'introduction';
+  manuscriptReadiness?: 'ready' | 'not-ready';
+  manuscriptReadyFile?: string;
+  manuscriptReadyFileSha256?: string;
   dataRevision?: number;
   updatedAt?: string;
   updatedBy?: string;

@@ -71,9 +71,10 @@ function readPackageVersion(): string {
     const packageJsonPath = path.join(CONFIG_ROOT, 'package.json');
     const raw = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
     const version = typeof raw.version === 'string' ? raw.version.trim() : '';
-    return version || '0.0.0';
+    if (!version) throw new Error('Package version is missing');
+    return version;
   } catch {
-    return '0.0.0';
+    throw new Error('Cannot build without package version metadata');
   }
 }
 

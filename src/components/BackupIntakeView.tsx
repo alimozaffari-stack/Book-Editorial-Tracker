@@ -1,6 +1,7 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { Chapter, ChapterImportPlan, ProjectState } from '../types';
 import { EditorialHistoryIntake } from './EditorialHistoryIntake';
+import { ManuscriptReadinessIntake } from './ManuscriptReadinessIntake';
 import { backupCollectionCounts, chaptersFromBackup } from '../domain/backupImport';
 import { buildBackupImportPlan, buildChapterImportPlan, MAX_CHAPTER_IMPORT_ROWS, selectedNewChapters } from '../domain/chapterImportPlan';
 import { chapterCsvTemplate } from '../utils/chapterImport';
@@ -358,6 +359,7 @@ export function BackupIntakeView({
       </div>
     </>}
     {canEdit && project && <EditorialHistoryIntake project={project} chapters={chapters} actor={userEmail} onSave={onSaveHistory} />}
+    {canEdit && project && <ManuscriptReadinessIntake project={project} chapters={chapters} onSave={onSaveHistory} />}
     {projectPlan && !showInventoryReview && inventoryRows.length > 0 && (
       <div className="mt-4 rounded-xl border bg-white p-5">
         <h2 className="font-medium">Create chapter inventory from scan</h2>
