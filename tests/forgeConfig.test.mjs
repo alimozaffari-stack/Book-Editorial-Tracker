@@ -30,6 +30,10 @@ test('packaging excludes development source but keeps runtime dependencies', asy
   assert.equal(config.packagerConfig.ignore('/.kilo/node_modules/example/package.json'), true);
   assert.equal(config.packagerConfig.ignore('/.codex-remote-attachments/upload.jpg'), true);
   assert.equal(config.packagerConfig.ignore('/src/App.tsx'), true);
+  assert.equal(config.packagerConfig.ignore('/scripts/generate-audit-manifest.cjs'), true);
+  assert.equal(config.packagerConfig.ignore('/.tmp_grep.cjs'), true);
+  assert.equal(config.packagerConfig.ignore('/.env.example'), true);
+  assert.equal(config.packagerConfig.ignore('/node_modules/example/scripts/runtime.js'), false);
   assert.equal(config.packagerConfig.ignore('/full_with_lines.txt'), true);
   assert.equal(config.packagerConfig.ignore('/vite.config.ts'), true);
   assert.equal(config.packagerConfig.ignore('/electron/main.cjs'), false);

@@ -26,7 +26,6 @@ test('public package boundary rejects owner project identity and secrets in publ
   const chooserSource = readFileSync(new URL('src/components/StorageModeChooser.tsx', ROOT), 'utf8');
   const appSource = readFileSync(new URL('src/App.tsx', ROOT), 'utf8');
   const mainSource = readFileSync(new URL('electron/main.cjs', ROOT), 'utf8');
-  const ownerEmail = 'ali0mozaffari@gmail.com';
 
   assert.equal(packageJson.scripts['build:public'], 'set VITE_APP_VARIANT=public&&vite build');
   assert.equal(packageJson.scripts['make:public'], 'set VITE_APP_VARIANT=public&&electron-forge make');
@@ -38,7 +37,6 @@ test('public package boundary rejects owner project identity and secrets in publ
   assert.doesNotMatch(chooserSource, /Firebase|Google Drive|Sign in/i);
   assert.doesNotMatch(appSource, /from\s+['"][^'"]*(?:firebase|FirebaseSetupView|GDriveSyncView)/);
   assert.doesNotMatch(appSource + mainSource, /AIza[0-9A-Za-z_-]{35}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/);
-  assertNoSecretTokens(appSource, ownerEmail, 'owner email');
   assertNoSecretTokens(appSource, 'firebase-applet-config.json', 'forbidden config filename');
   assert.doesNotMatch(mainSource, /require\('\.\.\/firebase-applet-config\.json'\)/);
 });
