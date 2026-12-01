@@ -15,8 +15,26 @@ test('readiness is independent from worklist and production stage; pending and l
  const ready={...chapter,id:'CH02',manuscriptReadiness:'ready' as const};
  const linked={...chapter,id:'CH03',manuscriptReadiness:'ready' as const,manuscriptReadyFile:'chapters/final.docx',manuscriptReadyFileSha256:'a'.repeat(64)};
  const html=renderToStaticMarkup(<Dashboard chapters={[settled,ready,linked]} onOpenChapter={()=>{}} onViewChapters={()=>{}} />);
- assert.match(html,/Ready for manuscript submission/);assert.match(html,/File pending identification/);assert.match(html,/File reference recorded/);assert.equal(settled.manuscriptReadiness,undefined);
+ assert.match(html,/Ready for publisher submission/);assert.match(html,/Ready for publisher submission · file pending/);assert.match(html,/file reference recorded/);assert.equal(settled.manuscriptReadiness,undefined);
  assert.equal(isSafeChapterMetadata(linked),true);assert.equal(isSafeChapterMetadata({...linked,manuscriptReadiness:'not-ready'}),false);assert.equal(isSafeChapterMetadata({...linked,manuscriptReadyFile:'../private.docx'}),false);
+});
+test('dashboard keeps settled, explicit readiness and submission history separate',()=>{
+ const entries=[
+  {...chapter,id:'CH01',editorialWorkScope:'contributor' as const,editorialWorkStatus:'settled' as const},
+  {...chapter,id:'CH02',editorialWorkScope:'contributor' as const,editorialWorkStatus:'settled' as const,manuscriptReadiness:'ready' as const},
+  {...chapter,id:'CH03',editorialWorkScope:'contributor' as const,editorialWorkStatus:'settled' as const,manuscriptReadiness:'not-ready' as const},
+  {...chapter,id:'CH04',editorialWorkScope:'contributor' as const,editorialWorkStatus:'open' as const,manuscriptReadiness:'ready' as const},
+  {...chapter,id:'CH00',editorialWorkScope:'introduction' as const,editorialWorkStatus:'not-started' as const},
+ ];
+ const before=JSON.stringify(entries);
+ const html=renderToStaticMarkup(<Dashboard chapters={entries} onOpenChapter={()=>{}} onViewChapters={()=>{}} />);
+ assert.match(html,/including the introduction/);assert.match(html,/Editorial decisions for contributor chapters/);
+ assert.match(html,/1 settled contributor chapter has no recorded readiness decision/);
+ assert.match(html,/Some settled editorial decisions have a separate not-ready status/);
+ assert.match(html,/Some chapters marked ready still have open editorial work/);
+ assert.match(html,/CH02: Fictional/);assert.match(html,/Ready for publisher submission · file pending/);
+ assert.doesNotMatch(html,/CH01: Fictional<\/button> — Ready for publisher submission/);
+ assert.equal(JSON.stringify(entries),before);
 });
 test('CSV matches project, identity and contributor and never overwrites or infers unknown',()=>{
  assert.equal(planReadiness(row('ready'),project,[chapter])[0].outcome,'update');

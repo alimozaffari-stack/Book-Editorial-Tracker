@@ -33,7 +33,9 @@ test('release docs include checklist commands and current changelog themes', () 
   assert.match(changelog, /storage-choice back navigation/i);
 });
 
-test('sidebar version display is sourced from the build-time app version constant', () => {
+test('persistent footer version is sourced from the build-time app version constant', () => {
   assert.match(appSource, /import\.meta\.env\.VITE_APP_VERSION/);
   assert.match(appSource, /Version \{appVersion\}/);
+  assert.match(appSource, /<footer className="fixed inset-x-0 bottom-0/);
+  assert.equal((appSource.match(/Version \{appVersion\}/g) ?? []).length, 1);
 });

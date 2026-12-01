@@ -22,6 +22,7 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters }: 
   const wordCounts = progress.flatMap(item => item.currentWordCount === undefined ? [] : [item.currentWordCount]);
   const totalWords = wordCounts.reduce((total, count) => total + count, 0);
   const averageWords = wordCounts.length ? Math.round(totalWords / wordCounts.length) : undefined;
+  const settledWithoutReadiness = chapters.filter(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled' && !c.manuscriptReadiness).length;
   const stages = new Map<string, number>();
   for (const { currentStage } of progress) {
     stages.set(currentStage.label, (stages.get(currentStage.label) ?? 0) + 1);
@@ -57,7 +58,7 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters }: 
 
       <section aria-labelledby="editorial-worklist" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
         <h2 id="editorial-worklist" className="text-base font-semibold text-gray-900">Editorial worklist</h2>
-        <p className="mt-1 text-sm text-gray-600">Reviewed work status is separate from production stages and publication milestones.</p>
+        <p className="mt-1 text-sm text-gray-600">Editorial decisions for contributor chapters are shown here; the introduction is listed separately. Worklist and readiness decisions are recorded independently and may differ.</p>
         <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-3 text-sm">
           <div><dt className="text-gray-600">Contributor chapters settled</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled').length}</dd></div>
           <div><dt className="text-gray-600">Contributor chapters open</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started')).length}</dd></div>
@@ -69,10 +70,13 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters }: 
       </section>
 
       <section aria-labelledby="manuscript-ready" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
-        <h2 id="manuscript-ready" className="text-base font-semibold text-gray-900">Ready for manuscript submission</h2>
+        <h2 id="manuscript-ready" className="text-base font-semibold text-gray-900">Ready for publisher submission</h2>
         <p className="mt-1 text-sm text-gray-600">Editor-confirmed readiness; this does not record delivery to the publisher. A linked file is a reference, not proof that it was copied or sent.</p>
         <dl className="mt-3 flex flex-wrap gap-8 text-sm"><div><dt>Ready, file reference recorded</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'ready' && c.manuscriptReadyFile).length}</dd></div><div><dt>Ready, file pending identification</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'ready' && !c.manuscriptReadyFile).length}</dd></div><div><dt>Not ready</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'not-ready').length}</dd></div><div><dt>Unknown</dt><dd className="text-xl font-semibold">{chapters.filter(c => !c.manuscriptReadiness).length}</dd></div></dl>
-        <ul className="mt-3 space-y-1 text-sm">{chapters.filter(c => c.manuscriptReadiness === 'ready').map(c => <li key={c.id}><button type="button" onClick={() => onOpenChapter(c)} className="text-left text-indigo-700 hover:underline">{c.id}: {c.title}</button> — {c.manuscriptReadyFile ? 'File reference recorded' : 'File pending identification'}</li>)}</ul>
+        {settledWithoutReadiness > 0 && <p className="mt-3 text-sm text-gray-600">{settledWithoutReadiness} settled contributor {settledWithoutReadiness === 1 ? 'chapter has' : 'chapters have'} no recorded readiness decision. Review {settledWithoutReadiness === 1 ? 'it' : 'them'} individually.</p>}
+        {chapters.some(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled' && c.manuscriptReadiness === 'not-ready') && <p className="mt-3 text-sm text-amber-800">Some settled editorial decisions have a separate not-ready status. Review both records.</p>}
+        {chapters.some(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started') && c.manuscriptReadiness === 'ready') && <p className="mt-3 text-sm text-amber-800">Some chapters marked ready still have open editorial work. Review both records.</p>}
+        <ul className="mt-3 space-y-1 text-sm">{chapters.filter(c => c.manuscriptReadiness === 'ready').map(c => <li key={c.id}><button type="button" onClick={() => onOpenChapter(c)} className="text-left text-indigo-700 hover:underline">{c.id}: {c.title}</button> — {c.manuscriptReadyFile ? 'Ready for publisher submission · file reference recorded' : 'Ready for publisher submission · file pending'}</li>)}</ul>
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">

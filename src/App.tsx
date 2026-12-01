@@ -40,7 +40,6 @@ const trackerNavigation = [
 function AppContent() {
   const SHARED_OWNERSHIP_LOST_MESSAGE = 'Shared editing access was lost. No further shared saves are permitted until this file is reopened and a lock is acquired.';
   const isPublicBuild = import.meta.env.VITE_APP_VARIANT === 'public';
-  const appVersion = import.meta.env.VITE_APP_VERSION;
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [materialsDirty, setMaterialsDirty] = useState(false);
@@ -734,7 +733,6 @@ function AppContent() {
               <LogOut aria-hidden="true" className="h-4 w-4" />
               Close project
             </button>
-            <div className="pt-1 text-center text-xs text-gray-600">Version {appVersion}</div>
           </div>
         </div>
       </aside>
@@ -860,14 +858,15 @@ function AppContent() {
 }
 
 export default function App() {
+  const appVersion = import.meta.env.VITE_APP_VERSION;
   return (
     <ErrorBoundary>
-      <div className="min-h-screen pb-8">
+      <div className="min-h-screen pb-12">
         <div className="app-titlebar" aria-hidden="true" />
         <AppContent />
       </div>
-      <footer className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 px-4 py-2 text-center text-xs font-medium tracking-wide text-slate-600 backdrop-blur" aria-label="Application credit">
-        Built by Ali Mozaffari, 2026
+      <footer className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 px-4 py-2 text-center text-sm font-semibold text-slate-700 backdrop-blur" aria-label="Application information">
+        Version {appVersion} · Built by Ali Mozaffari, 2026
       </footer>
     </ErrorBoundary>
   );

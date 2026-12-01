@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 - 2026-12-02
+
+- Show the build version in the persistent footer across the app.
+- Clarify publisher-readiness labels and distinguish editorial decisions from independently recorded readiness and production stages.
+
 ## 0.4.0 - 2026-12-01
 
 - Add an independent editable editorial worklist and manuscript readiness summary.

@@ -9,7 +9,7 @@ export function ProgressCharts({ stages, total }: { stages: Map<string, number>;
   return <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-2">
     <section aria-labelledby="distribution-title" className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm lg:col-span-1">
       <h2 id="distribution-title" className="text-base font-bold text-gray-900 flex items-center gap-2"><TrendingUp className="w-5 h-5 text-indigo-600" aria-hidden="true" />Progress Breakdown</h2>
-      <p className="text-xs text-gray-500 mt-1">One current derived stage per chapter.</p>
+      <p className="text-xs text-gray-500 mt-1">Current production stage for each chapter, where recorded, including the introduction.</p>
       <div className="relative h-60 my-4 flex items-center justify-center">
         {total > 0 && <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={data} cx="50%" cy="50%" innerRadius={65} outerRadius={85} paddingAngle={4} dataKey="value" nameKey="name">{data.map(item => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer>}
         <div className="absolute flex flex-col items-center text-center pointer-events-none"><span className="text-3xl font-extrabold text-gray-900">{total}</span><span className="text-[10px] uppercase tracking-wider font-bold text-gray-400">Chapters</span></div>
@@ -18,7 +18,7 @@ export function ProgressCharts({ stages, total }: { stages: Map<string, number>;
     </section>
     <section aria-labelledby="production-title" className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm lg:col-span-2">
       <h2 id="production-title" className="text-base font-bold text-gray-900">Current Production Stages</h2>
-      <p className="text-xs text-gray-500 mt-1">Relative frequency of each derived current stage.</p>
+      <p className="text-xs text-gray-500 mt-1">Recorded production stages across all chapters, including the introduction.</p>
       <div className="h-60 my-4">
         {total > 0 && <ResponsiveContainer width="100%" height="100%"><BarChart data={data} margin={{ top: 20, right: 30, left: -20, bottom: 5 }} barSize={32}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11, fontWeight: 500 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11, fontWeight: 500 }} /><Tooltip cursor={{ fill: '#f8fafc' }} /><Bar dataKey="value" name="Chapters" radius={[4, 4, 0, 0]}>{data.map(item => <Cell key={item.name} fill={item.color} />)}</Bar></BarChart></ResponsiveContainer>}
       </div>
