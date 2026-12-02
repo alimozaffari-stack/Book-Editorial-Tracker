@@ -66,6 +66,9 @@ interface Window {
     listRecentProjects: () => Promise<RecentProject[]>;
     openRecentProject: (token: string, mode: RecentProject['mode']) => Promise<{ cancelled: boolean; contents: string; fileToken: string }>;
     checkCompilerSources: (request: CompileManuscriptRequest) => Promise<CompileManuscriptResult>;
+    planLocalProjectSetup: () => Promise<import('./components/StorageModeChooser').LocalProjectSetupPlan>;
+    createLocalProjectFromPlan: (planToken: string, contents: string) => Promise<{ fileToken: string; hash: string }>;
+    ensureLocalChapterFolders: (fileToken: string, chapters: { id: string; title: string }[]) => Promise<void>;
     chooseProjectFile: () => Promise<{ cancelled: boolean; contents?: string; fileToken?: string }>;
     chooseSharedProjectFile: () => Promise<{ cancelled: boolean; contents?: string; fileToken?: string }>;
     saveProjectFile: (fileToken: string, expectedHash: string, contents: string) => Promise<{ ok: boolean; hash?: string; message: string }>;

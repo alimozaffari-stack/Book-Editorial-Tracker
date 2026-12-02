@@ -19,11 +19,16 @@ import { buildProjectBackup, chaptersToCsv, timestampedBackupFilename } from './
 import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPlan';
 import { ActivityViewEvent } from './domain/activityView';
 import { ProjectHelpView } from './components/ProjectHelpView';
-import { hashPortableProjectContents, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
+import { hashPortableProjectContents, parsePortableProjectFile, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
+import { LocalFileTrackerBackend } from './storage/LocalFileTrackerBackend';
 
 type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
 type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
+
+function localSetupError(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : fallback;
+}
 
 const trackerNavigation = [
   { tab: 'project', label: 'Project & Help', Icon: CircleHelp },
@@ -71,6 +76,8 @@ function AppContent() {
 
   const [setupMessage, setSetupMessage] = useState('');
   const [storageBusy, setStorageBusy] = useState(false);
+  const [chapterFolderError, setChapterFolderError] = useState<string | null>(null);
+  const [chapterFolderRetryBusy, setChapterFolderRetryBusy] = useState(false);
   const [localSaveNeedsCopy, setLocalSaveNeedsCopy] = useState(false);
   const [sharedProjectLock, setSharedProjectLock] = useState<{
     editorLabel: string;
@@ -148,6 +155,8 @@ function AppContent() {
     if (backend) await backend.close();
     await releaseSharedProjectLock();
     clearSharedHeartbeat();
+    setChapterFolderError(null);
+    setChapterFolderRetryBusy(false);
     if (backend) {
       openedFileToken.current = '';
       setBackend(null);
@@ -311,10 +320,34 @@ function AppContent() {
     }
   };
 
+  const ensureSavedChapterFolders = async (localBackend: LocalFileTrackerBackend, fileToken: string, chapterIds?: string[]) => {
+    try {
+      await localBackend.ensureChapterFolders(chapterIds);
+      if (openedFileToken.current === fileToken && !chapterIds) setChapterFolderError(null);
+    } catch (error) {
+      if (openedFileToken.current === fileToken) {
+        setChapterFolderError(localSetupError(error, 'Chapter folders could not be created.'));
+      }
+    }
+  };
+
+  const retryChapterFolders = async () => {
+    if (!(backend instanceof LocalFileTrackerBackend)) return;
+    const fileToken = openedFileToken.current;
+    setChapterFolderRetryBusy(true);
+    await ensureSavedChapterFolders(backend, fileToken);
+    if (openedFileToken.current === fileToken) setChapterFolderRetryBusy(false);
+  };
+
   const handleCreateChapters = async (chaptersToCreate: Chapter[], source: string): Promise<{ created: string[]; skipped: string[] }> => {
     if (!backend) throw new Error('Tracker backend is not ready.');
+    const fileToken = openedFileToken.current;
     try {
-      return await backend.createChapters(chaptersToCreate, actorLabel, source);
+      const result = await backend.createChapters(chaptersToCreate, actorLabel, source);
+      if (backend instanceof LocalFileTrackerBackend && result.created.length && openedFileToken.current === fileToken) {
+        await ensureSavedChapterFolders(backend, fileToken, result.created);
+      }
+      return result;
     } catch (error) {
       if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
         setLocalSaveNeedsCopy(true);
@@ -409,7 +442,12 @@ function AppContent() {
     if (!backend) return;
     setStorageBusy(true);
     try {
-      const contents = backend.recoveryContents();
+      let contents = backend.recoveryContents();
+      const file = parsePortableProjectFile(contents);
+      if (file.managedFolderLayout) {
+        delete file.managedFolderLayout;
+        contents = serializePortableProjectFile(file);
+      }
       const result = await window.editorialTracker?.saveProjectFileAs?.(contents);
       if (!result) throw new Error('Save As is unavailable.');
       if (result.cancelled) return;
@@ -534,6 +572,10 @@ function AppContent() {
             if (!window.editorialTracker?.saveProjectFile) throw new Error('Local file saving API is unavailable.');
             return window.editorialTracker.saveProjectFile(token, expectedHash, nextContents);
           },
+          ensureLocalChapterFolders: (token, chapters) => {
+            if (!window.editorialTracker?.ensureLocalChapterFolders) throw new Error('Chapter folder creation is unavailable.');
+            return window.editorialTracker.ensureLocalChapterFolders(token, chapters);
+          },
         },
       } : undefined,
       sharedFile: mode === 'shared-folder' ? {
@@ -570,37 +612,60 @@ function AppContent() {
 
   const openLocalProject = async (editorLabel: string, contents: string, fileToken: string, initialHash: string) => {
     const backend = await openPortableBackend('local-file', editorLabel, contents, fileToken, initialHash);
+    if (backend instanceof LocalFileTrackerBackend) await ensureSavedChapterFolders(backend, fileToken);
     setSetupMessage('Local project file opened.');
     return backend;
   };
 
-  const handleCreateLocalProject = async (editorLabel: string, projectName: string) => {
+  const handleChooseLocalProjectFolder = async () => {
+    setStorageBusy(true);
+    setRuntimeError(null);
+    setSetupMessage('');
+    try {
+      if (!window.editorialTracker?.planLocalProjectSetup) throw new Error('The project folder picker is available in the desktop app.');
+      return await window.editorialTracker.planLocalProjectSetup();
+    } catch (error) {
+      const message = localSetupError(error, 'The project folder could not be reviewed.');
+      setRuntimeError(message);
+      throw new Error(message);
+    } finally {
+      setStorageBusy(false);
+    }
+  };
+
+  const handleCreateLocalProject = async (editorLabel: string, projectName: string, planToken: string) => {
     setStorageBusy(true);
     setRuntimeError(null);
     setSetupMessage('');
     try {
       const timestamp = new Date().toISOString();
+      const name = projectName.trim();
       const file: PortableProjectFile = {
         format: 'book-editorial-tracker-project',
         version: 1,
-        projectRevision: 0,
+        projectRevision: 1,
         savedAt: timestamp,
         savedBy: editorLabel,
-        project: { name: projectName.trim(), generationId: globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}`, startedAt: timestamp, startedBy: editorLabel, updatedAt: timestamp },
+        managedFolderLayout: true,
+        project: { name, generationId: globalThis.crypto.randomUUID(), startedAt: timestamp, startedBy: editorLabel, updatedAt: timestamp },
         chapters: [],
-        activity: [],
+        activity: [{
+          id: `local-activity-${globalThis.crypto.randomUUID()}`,
+          actorEmail: editorLabel,
+          action: 'project-started',
+          summary: `Project started: ${name}`,
+          clientAt: timestamp,
+        }],
       };
       const contents = serializePortableProjectFile(file);
-      const result = await window.editorialTracker?.saveProjectFileAs?.(contents);
-      if (!result || result.cancelled) {
-        setSetupMessage('Local project file creation cancelled.');
-        return;
-      }
-      const backend = await openLocalProject(editorLabel, contents, result.fileToken!, result.hash!);
-      await backend.createInitialProject(projectName, editorLabel);
+      if (!window.editorialTracker?.createLocalProjectFromPlan) throw new Error('Project folder setup is available in the desktop app.');
+      const { fileToken, hash } = await window.editorialTracker.createLocalProjectFromPlan(planToken, contents);
+      await openLocalProject(editorLabel, contents, fileToken, hash);
       setSetupMessage('Local project file created.');
     } catch (error) {
-      setRuntimeError(error instanceof Error ? error.message : 'Local project file could not be created.');
+      const message = localSetupError(error, 'Local project file could not be created.');
+      setRuntimeError(message);
+      throw new Error(message);
     } finally {
       setStorageBusy(false);
     }
@@ -686,6 +751,7 @@ function AppContent() {
         busy={storageBusy}
         message={setupMessage}
         error={runtimeError}
+        onChooseLocalProjectFolder={handleChooseLocalProjectFolder}
         onCreateLocalProject={handleCreateLocalProject}
         onOpenLocalProject={handleOpenLocalProject}
         onOpenSharedProject={handleOpenSharedProject}
@@ -784,6 +850,12 @@ function AppContent() {
           </div>
         )}
         {runtimeError && <div className="px-6 pt-2 text-xs text-red-700">{runtimeError}</div>}
+        {chapterFolderError && (
+          <div role="alert" className="mx-6 my-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            <p>Chapter records are saved. {chapterFolderError}</p>
+            <button type="button" disabled={chapterFolderRetryBusy} onClick={() => void retryChapterFolders()} className="mt-2 font-medium underline disabled:opacity-50">Retry chapter folders</button>
+          </div>
+        )}
         {setupMessage && <div className="px-6 pt-2 text-xs text-emerald-700">{setupMessage}</div>}
         {isLoading ? (
           <div className="flex items-center justify-center h-full text-gray-500">Loading data...</div>

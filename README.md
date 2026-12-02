@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.4.1 makes the app version visible in the persistent footer and clarifies publisher-readiness wording.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.0 adds a guided folder setup for new local projects.
 
 ## Download
 
@@ -17,7 +17,9 @@ Both modes store tracker data in a portable project file. Source Word documents 
 
 ## Working with a project
 
-Enter your editor label and create or open a project. Use Backups & intake to download a chapter-list template, review a CSV/JSON import, export backups, or scan an existing folder. Selected source documents/folders are never edited, renamed, moved, or deleted by the application.
+To create a local project, enter your editor label and book title, then choose or make a book folder in the Windows picker. Review the folder tree and any moves into **00 Existing files**, then confirm. Chapter folders appear when you add a chapter or import a chapter list.
+
+Use Backups & intake to download a chapter-list template, review a CSV/JSON import, export backups, or scan an existing folder. During intake, selected source documents/folders are never edited, renamed, moved, or deleted.
 
 The chapter-list CSV contains no later editorial history. The separate versioned history CSV reviews updates to existing chapters and requires individual sourced confirmation for conflicting No-to-Yes changes. Its status/date fields do not replace a full project backup.
 

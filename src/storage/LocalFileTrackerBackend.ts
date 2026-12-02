@@ -16,6 +16,7 @@ import {
 
 export interface LocalProjectFileApi {
   saveProjectFile(fileToken: string, expectedHash: string, contents: string): Promise<{ ok: boolean; hash?: string; message: string }>;
+  ensureLocalChapterFolders?(fileToken: string, chapters: { id: string; title: string }[]): Promise<void>;
 }
 
 export interface LocalFileTrackerBackendOptions {
@@ -72,6 +73,17 @@ export class LocalFileTrackerBackend implements TrackerBackend {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  async ensureChapterFolders(chapterIds?: string[]): Promise<void> {
+    if (!this.file.managedFolderLayout) return;
+    const ids = chapterIds ? new Set(chapterIds) : undefined;
+    const chapters = this.file.chapters
+      .filter(chapter => !ids || ids.has(chapter.id))
+      .map(({ id, title }) => ({ id, title }));
+    if (!chapters.length) return;
+    if (!this.fileApi.ensureLocalChapterFolders) throw new Error('Chapter folder creation is unavailable.');
+    await this.fileApi.ensureLocalChapterFolders(this.fileToken, chapters);
   }
 
   async saveChapter(chapter: Chapter, expectedRevision: number, actor: string): Promise<WriteResult> {

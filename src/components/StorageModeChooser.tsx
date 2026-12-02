@@ -1,11 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 
+export type LocalProjectSetupPlan =
+  | { cancelled: true }
+  | {
+    cancelled: false;
+    planToken?: string;
+    rootPath: string;
+    folders: string[];
+    moves: { from: string; to: string }[];
+    existingProject?: string;
+    existingProjectToken?: string;
+  };
+
 interface StorageModeChooserProps {
   busy: boolean;
   message: string;
   error: string | null;
-  onCreateLocalProject: (editorLabel: string, projectName: string) => Promise<void>;
+  onChooseLocalProjectFolder: () => Promise<LocalProjectSetupPlan>;
+  onCreateLocalProject: (editorLabel: string, projectName: string, planToken: string) => Promise<void>;
   onOpenLocalProject: (editorLabel: string, recentToken?: string) => Promise<void>;
   onOpenSharedProject: (editorLabel: string, recentToken?: string) => Promise<void>;
 }
@@ -14,6 +27,7 @@ export function StorageModeChooser({
   busy,
   message,
   error,
+  onChooseLocalProjectFolder,
   onCreateLocalProject,
   onOpenLocalProject,
   onOpenSharedProject,
@@ -21,7 +35,13 @@ export function StorageModeChooser({
   const [editorLabel, setEditorLabel] = useState('');
   const [projectName, setProjectName] = useState('');
   const [nameError, setNameError] = useState(false);
+  const [plan, setPlan] = useState<Extract<LocalProjectSetupPlan, { cancelled: false }> | null>(null);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [setupError, setSetupError] = useState('');
+  const busyWithSetup = busy || setupBusy;
   const nameInput = useRef<HTMLInputElement>(null);
+  const folderButton = useRef<HTMLButtonElement>(null);
+  const setupPreview = useRef<HTMLElement>(null);
 
   const [recent, setRecent] = useState<RecentProject[]>([]);
   useEffect(() => {
@@ -32,13 +52,49 @@ export function StorageModeChooser({
   const label = editorLabel.trim();
   const name = projectName.trim();
   const openProject = (open: (editorLabel: string, recentToken?: string) => Promise<void>, token?: string) => {
+    if (busyWithSetup) return;
     if (!label) {
       setNameError(true);
       nameInput.current?.focus();
       return;
     }
     setNameError(false);
+    setPlan(null);
+    setSetupError('');
     void open(label, token);
+  };
+
+  useEffect(() => {
+    if (plan) setupPreview.current?.focus();
+  }, [plan]);
+
+  const chooseNewProjectFolder = async () => {
+    setPlan(null);
+    setSetupError('');
+    setSetupBusy(true);
+    try {
+      const selected = await onChooseLocalProjectFolder();
+      if (selected.cancelled === false) setPlan(selected);
+    } catch (cause) {
+      setSetupError(cause instanceof Error ? cause.message : 'The project folder could not be reviewed.');
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
+  const createProject = async () => {
+    if (busyWithSetup || !label || !name || !plan?.planToken || plan.existingProject) return;
+    const { planToken } = plan;
+    setPlan(null);
+    setSetupError('');
+    setSetupBusy(true);
+    try {
+      await onCreateLocalProject(label, name, planToken);
+    } catch (cause) {
+      setSetupError(cause instanceof Error ? cause.message : 'Project setup failed. Choose the folder again to review it.');
+    } finally {
+      setSetupBusy(false);
+    }
   };
 
   return (
@@ -53,7 +109,7 @@ export function StorageModeChooser({
 
         <div className="mt-6">
           <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Your name for the edit history</label>
-          <input ref={nameInput} id="project-editor-name" value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Start here — enter your name" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+          <input ref={nameInput} id="project-editor-name" value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Start here — enter your name" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
           <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Start here. Enter your name before opening or creating a project. Tracker records it alongside your edits.</p>
           {nameError && <p role="alert" className="mt-2 text-sm text-red-700">Enter your name to open a project.</p>}
         </div>
@@ -62,7 +118,7 @@ export function StorageModeChooser({
           <h2 id="recent-heading" className="text-sm font-semibold text-gray-900">Recent projects</h2>
           <ul className="mt-2 divide-y divide-gray-200 rounded-lg border border-gray-200">
             {recent.map(item => <li key={item.token}>
-              <button type="button" disabled={busy}
+              <button type="button" disabled={busyWithSetup}
                 onClick={() => openProject(item.mode === 'shared' ? onOpenSharedProject : onOpenLocalProject, item.token)}
                 className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm text-indigo-700 hover:bg-gray-50 disabled:text-gray-600">
                 <span className="min-w-0 break-all">{item.name}{item.folder && <span className="block text-xs text-gray-600">{item.folder}</span>}</span>
@@ -72,22 +128,44 @@ export function StorageModeChooser({
           </ul>
         </section>}
         <div className="mt-5 flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={() => openProject(onOpenLocalProject)} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Open local project</button>
-          <button type="button" disabled={busy} onClick={() => openProject(onOpenSharedProject)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Open local project</button>
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
         </div>
         <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Use shared mode for a project in a shared or synced folder. One editor can save changes at a time.</p>
 
-        <form className="mt-6 border-t border-gray-200 pt-5" onSubmit={event => {
-          event.preventDefault();
-          if (!busy && label && name) void onCreateLocalProject(label, name);
-        }}>
+        <form className="mt-6 border-t border-gray-200 pt-5" onSubmit={event => event.preventDefault()}>
           <label htmlFor="new-book-project" className="block text-sm font-medium text-gray-900">New project name</label>
           <div className="mt-1 flex flex-wrap gap-2">
-            <input id="new-book-project" value={projectName} onChange={event => setProjectName(event.target.value)} disabled={busy} className="min-w-40 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-            <button type="submit" disabled={busy || !label || !name} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">Create project</button>
+            <input id="new-book-project" value={projectName} onChange={event => setProjectName(event.target.value)} disabled={busyWithSetup} className="min-w-40 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+            <button ref={folderButton} type="button" disabled={busyWithSetup} onClick={() => void chooseNewProjectFolder()} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">Choose project folder…</button>
           </div>
+          {plan && <section ref={setupPreview} tabIndex={-1} aria-labelledby="setup-preview-heading" className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-800">
+            <h2 id="setup-preview-heading" className="font-semibold text-gray-900">Review project folder</h2>
+            <p className="mt-1 break-all">{plan.rootPath}</p>
+            {plan.existingProject ? <>
+              <p className="mt-3">This folder already contains a Tracker project.</p>
+              <p className="break-all">{plan.existingProject}</p>
+              <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject, plan.existingProjectToken)} className="mt-3 rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium hover:bg-gray-100 disabled:text-gray-500">Open existing project</button>
+            </> : <>
+              <p className="mt-3 break-all">Project file to create: <strong>book-editorial-tracker-project.betp.json</strong></p>
+              <h3 className="mt-3 font-medium">Folders to create</h3>
+              <ul className="mt-1 space-y-1 break-all">
+                {plan.folders.map(folder => <li key={folder}>{folder}</li>)}
+              </ul>
+              {plan.moves.length > 0 && <>
+                <h3 className="mt-3 font-medium">Existing items to move</h3>
+                <p>These items will have new paths inside <strong>00 Existing files</strong>.</p>
+                <ul className="mt-1 list-disc space-y-1 break-all pl-5">
+                  {plan.moves.map(move => <li key={move.from}>{move.from} → {move.to}</li>)}
+                </ul>
+              </>}
+              <button type="button" disabled={busyWithSetup || !label || !name || !plan.planToken} onClick={() => void createProject()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Create project</button>
+            </>}
+            <button type="button" disabled={busyWithSetup} onClick={() => { setPlan(null); folderButton.current?.focus(); }} className="ml-2 rounded-lg px-3 py-2 font-medium hover:bg-gray-200 disabled:text-gray-500">Cancel</button>
+          </section>}
+          {setupError && !error && <p role="alert" className="mt-3 text-sm text-red-700">{setupError}</p>}
         </form>
-        <p role="status" className={busy || message ? 'mt-4 text-sm text-gray-700' : 'sr-only'}>{busy ? 'Working on your project…' : message}</p>
+        <p role="status" className={busyWithSetup || message ? 'mt-4 text-sm text-gray-700' : 'sr-only'}>{busy ? 'Working on your project…' : message}</p>
         {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
         </div>
       </div>

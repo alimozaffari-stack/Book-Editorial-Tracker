@@ -236,6 +236,12 @@ function createProjectFilePolicy(options) {
       const { contents } = readValidatedProjectFile(filePath);
       return { cancelled: false, contents, fileToken: rememberFile(filePath, mode) };
     },
+    assertLocalProjectPath(filePath) {
+      if (!path.isAbsolute(filePath) || isGoogleDrivePath(filePath)) {
+        throw new Error('Choose a local project folder outside Google Drive.');
+      }
+    },
+    rememberLocalProjectFile: (filePath) => rememberFile(filePath, LOCAL_MODE),
     chooseProjectFile,
     chooseSharedProjectFile,
     saveProjectFile,

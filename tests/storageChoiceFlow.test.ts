@@ -12,17 +12,17 @@ test('storage chooser offers local and shared files without cloud account setup'
       busy: false,
       message: '',
       error: null,
+      onChooseLocalProjectFolder: async () => ({ cancelled: true }),
       onCreateLocalProject: async () => {},
       onOpenLocalProject: async () => {},
       onOpenSharedProject: async () => {},
     }),
   );
-  assert.match(html, /Create project/);
+  assert.match(html, /Choose project folder/);
+  assert.doesNotMatch(html, />Create project</);
   assert.match(html, /Open local project/);
   assert.match(html, /Open shared project file/);
   assert.doesNotMatch(html, /Firebase|Sign in|Google Drive/i);
-  assert.equal((html.match(/<button[^>]*disabled/g) ?? []).length, 3,
-    'Opening requires an editor label and creation also requires a project name');
 });
 
 test('storage chooser uses one labeled editor name for all project actions', () => {
@@ -31,6 +31,7 @@ test('storage chooser uses one labeled editor name for all project actions', () 
       busy: false,
       message: '',
       error: null,
+      onChooseLocalProjectFolder: async () => ({ cancelled: true }),
       onCreateLocalProject: async () => {},
       onOpenLocalProject: async () => {},
       onOpenSharedProject: async () => {},

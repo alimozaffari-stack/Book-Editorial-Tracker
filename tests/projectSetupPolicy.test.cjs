@@ -1,0 +1,161 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { createProjectSetupPolicy } = require('../electron/project-setup-policy.cjs');
+const { createProjectFilePolicy, hashProjectFileContents } = require('../electron/project-file-policy.cjs');
+
+const filename = 'book-editorial-tracker-project.betp.json';
+function contents(extra = {}) {
+  return JSON.stringify({
+    format: 'book-editorial-tracker-project', version: 1, managedFolderLayout: true,
+    projectRevision: 1, project: { name: 'Example Book' }, chapters: [],
+    activity: [{ action: 'project-started' }], ...extra,
+  });
+}
+
+function fixture(t, io) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bet-folder-test-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const rootPath = path.join(base, 'Example Book');
+  fs.mkdirSync(rootPath);
+  const filePolicy = createProjectFilePolicy({ userDataPath: path.join(base, 'profile') });
+  let cancelled = false;
+  const policy = createProjectSetupPolicy({
+    filePolicy, io, dialog: { showOpenDialog: async options => {
+      assert.ok(options.properties.includes('openDirectory'));
+      return { canceled: cancelled, filePaths: [rootPath] };
+    } },
+  });
+  return { rootPath, filePolicy, policy, cancel: () => { cancelled = true; } };
+}
+
+test('a populated book previews its moves without writing, then creates a reopenable project', async t => {
+  const { rootPath, filePolicy, policy } = fixture(t);
+  fs.mkdirSync(path.join(rootPath, 'Earlier work'));
+  fs.writeFileSync(path.join(rootPath, 'Earlier work', 'notes.txt'), 'notes');
+  fs.writeFileSync(path.join(rootPath, 'letter.txt'), 'letter');
+  const plan = await policy.planLocalProjectSetup();
+  assert.deepEqual(fs.readdirSync(rootPath).sort(), ['Earlier work', 'letter.txt']);
+  assert.deepEqual(plan.moves, ['Earlier work', 'letter.txt'].map(from => ({ from, to: path.join('00 Existing files', from) })));
+  const result = policy.createLocalProjectFromPlan(plan.planToken, contents());
+  assert.equal(result.hash, hashProjectFileContents(contents()));
+  assert.equal(filePolicy.openRecentProject(result.fileToken, 'local').contents, contents());
+  assert.ok(fs.statSync(path.join(rootPath, '01 Editorial', 'Contract and proposal')).isDirectory());
+  assert.ok(fs.statSync(path.join(rootPath, '03 Manuscript', '10 Proof corrections')).isDirectory());
+  assert.deepEqual(fs.readdirSync(path.join(rootPath, '02 Chapters')), []);
+  assert.equal(fs.readFileSync(path.join(rootPath, '00 Existing files', 'Earlier work', 'notes.txt'), 'utf8'), 'notes');
+  assert.equal(fs.readFileSync(path.join(rootPath, '00 Existing files', 'letter.txt'), 'utf8'), 'letter');
+  assert.throws(() => policy.createLocalProjectFromPlan(plan.planToken, contents()), /Choose the project folder again/);
+});
+
+test('cancellation expires a previous plan and leaves the book untouched', async t => {
+  const { rootPath, policy, cancel } = fixture(t);
+  const plan = await policy.planLocalProjectSetup();
+  cancel();
+  assert.deepEqual(await policy.planLocalProjectSetup(), { cancelled: true });
+  assert.throws(() => policy.createLocalProjectFromPlan(plan.planToken, contents()), /Choose the project folder again/);
+  assert.deepEqual(fs.readdirSync(rootPath), []);
+});
+
+test('an existing Tracker file offers the regular open flow and cannot be moved', async t => {
+  const { rootPath, filePolicy, policy } = fixture(t);
+  fs.writeFileSync(path.join(rootPath, 'old-book.json'), contents());
+  const plan = await policy.planLocalProjectSetup();
+  assert.equal(plan.existingProject, 'old-book.json');
+  assert.equal(filePolicy.openRecentProject(plan.existingProjectToken, 'local').contents, contents());
+  assert.throws(() => policy.createLocalProjectFromPlan(plan.planToken, contents()), /Choose the project folder again/);
+  assert.deepEqual(fs.readdirSync(rootPath), ['old-book.json']);
+});
+
+test('new contents after preview abort all setup operations', async t => {
+  const { rootPath, policy } = fixture(t);
+  fs.writeFileSync(path.join(rootPath, 'original.txt'), 'original');
+  const plan = await policy.planLocalProjectSetup();
+  fs.writeFileSync(path.join(rootPath, 'new.txt'), 'new');
+  assert.throws(() => policy.createLocalProjectFromPlan(plan.planToken, contents()), /selected folder changed/);
+  assert.deepEqual(fs.readdirSync(rootPath).sort(), ['new.txt', 'original.txt']);
+});
+
+test('a late setup error rolls back both files and nested directory moves', async t => {
+  const io = { ...fs, mkdirSync(target, options) {
+    if (path.basename(target) === '04 Reports') throw new Error('Simulated write denial');
+    return fs.mkdirSync(target, options);
+  } };
+  const { rootPath, policy } = fixture(t, io);
+  fs.writeFileSync(path.join(rootPath, 'note.txt'), 'original');
+  fs.mkdirSync(path.join(rootPath, 'Old drafts'));
+  fs.writeFileSync(path.join(rootPath, 'Old drafts', 'comment.txt'), 'draft');
+  const plan = await policy.planLocalProjectSetup();
+  assert.throws(() => policy.createLocalProjectFromPlan(plan.planToken, contents()), /Simulated write denial.*Setup changes were reversed/);
+  assert.deepEqual(fs.readdirSync(rootPath).sort(), ['Old drafts', 'note.txt']);
+  assert.equal(fs.readFileSync(path.join(rootPath, 'Old drafts', 'comment.txt'), 'utf8'), 'draft');
+  assert.equal(fs.readFileSync(path.join(rootPath, 'note.txt'), 'utf8'), 'original');
+});
+
+test('a file appearing during the move cannot be overwritten', async t => {
+  const io = { ...fs, linkSync(from, to) {
+    fs.writeFileSync(to, 'other writer', { flag: 'wx' });
+    fs.linkSync(from, to);
+  } };
+  const { rootPath, policy } = fixture(t, io);
+  fs.writeFileSync(path.join(rootPath, 'letter.txt'), 'original');
+  const plan = await policy.planLocalProjectSetup();
+  assert.throws(() => policy.createLocalProjectFromPlan(plan.planToken, contents()), /EEXIST.*Check these paths/);
+  assert.equal(fs.readFileSync(path.join(rootPath, 'letter.txt'), 'utf8'), 'original');
+  assert.equal(fs.readFileSync(path.join(rootPath, '00 Existing files', 'letter.txt'), 'utf8'), 'other writer');
+});
+
+test('a new file at the original location survives a failed rollback', async t => {
+  let rootPath;
+  const io = { ...fs, mkdirSync(target, options) {
+    if (path.basename(target) === '04 Reports') {
+      fs.writeFileSync(path.join(rootPath, 'letter.txt'), 'new copy', { flag: 'wx' });
+      throw new Error('Simulated write denial');
+    }
+    return fs.mkdirSync(target, options);
+  } };
+  const context = fixture(t, io);
+  rootPath = context.rootPath;
+  fs.writeFileSync(path.join(rootPath, 'letter.txt'), 'original');
+  const plan = await context.policy.planLocalProjectSetup();
+  assert.throws(() => context.policy.createLocalProjectFromPlan(plan.planToken, contents()), /Check these paths/);
+  assert.equal(fs.readFileSync(path.join(rootPath, 'letter.txt'), 'utf8'), 'new copy');
+  assert.equal(fs.readFileSync(path.join(rootPath, '00 Existing files', 'letter.txt'), 'utf8'), 'original');
+});
+
+test('chapter folder retries, title edits, and repeat import reuse a single Windows-safe folder', async t => {
+  let blocked = true;
+  const io = { ...fs, mkdirSync(target, options) {
+    if (blocked && path.basename(target) === '03 Feedback sent') throw new Error('Simulated chapter write denial');
+    return fs.mkdirSync(target, options);
+  } };
+  const { rootPath, policy } = fixture(t, io);
+  const plan = await policy.planLocalProjectSetup();
+  const { fileToken } = policy.createLocalProjectFromPlan(plan.planToken, contents());
+  const chapters = [{ id: 'CH00', title: 'Introduction: Overview?' }];
+  fs.writeFileSync(path.join(rootPath, filename), contents({ chapters }));
+  assert.throws(() => policy.ensureLocalChapterFolders(fileToken, chapters), /Simulated chapter write denial/);
+  blocked = false;
+  policy.ensureLocalChapterFolders(fileToken, chapters);
+  chapters[0].title = 'New title';
+  fs.writeFileSync(path.join(rootPath, filename), contents({ chapters }));
+  policy.ensureLocalChapterFolders(fileToken, chapters);
+  assert.deepEqual(fs.readdirSync(path.join(rootPath, '02 Chapters')), ['CH00 - Introduction Overview']);
+  assert.equal(fs.readdirSync(path.join(rootPath, '02 Chapters', 'CH00 - Introduction Overview')).length, 5);
+  assert.throws(() => policy.ensureLocalChapterFolders(fileToken, [{ id: '../Escape' }]), /chapter ID/);
+  assert.throws(() => policy.ensureLocalChapterFolders(fileToken, [{ id: 'CH01' }]), /not saved/);
+});
+
+test('older projects and detached Save As files cannot scaffold chapter folders', t => {
+  const { rootPath, filePolicy, policy } = fixture(t);
+  const oldFile = path.join(rootPath, filename);
+  const detachedFile = path.join(rootPath, 'detached.betp.json');
+  fs.writeFileSync(oldFile, contents({ managedFolderLayout: undefined }));
+  fs.writeFileSync(detachedFile, contents());
+  const chapters = [{ id: 'CH01', title: 'New chapter' }];
+  policy.ensureLocalChapterFolders(filePolicy.rememberLocalProjectFile(oldFile), chapters);
+  assert.throws(() => policy.ensureLocalChapterFolders(filePolicy.rememberLocalProjectFile(detachedFile), chapters), /original Tracker file/);
+  assert.deepEqual(fs.readdirSync(rootPath).sort(), [filename, 'detached.betp.json']);
+});

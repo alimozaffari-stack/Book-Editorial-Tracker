@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-02
+
+- Choose a Windows folder and review the editorial and publisher folder structure before creating a local project.
+- Preview the move of existing material into **00 Existing files** before confirming setup in a populated folder.
+- Create a chapter's folders when its chapter record is added by hand or imported.
+
 ## 0.4.1 - 2026-12-02
 
 - Show the build version in the persistent footer across the app.

@@ -14,6 +14,7 @@ const {
 } = require('./stage-source-policy.cjs');
 const { copyChapterMaterial, resolveChapterMaterial, EXTENSIONS: CHAPTER_MATERIAL_EXTENSIONS } = require('./chapter-material-files.cjs');
 const { createProjectFilePolicy } = require('./project-file-policy.cjs');
+const { createProjectSetupPolicy } = require('./project-setup-policy.cjs');
 const { createSharedProjectLockPolicy } = require('./shared-project-lock.cjs');
 const {
   buildDocx,
@@ -148,6 +149,14 @@ ipcMain.handle('choose-project-file', async () => projectFilePolicy().chooseProj
 ipcMain.handle('choose-shared-project-file', async () => projectFilePolicy().chooseSharedProjectFile());
 ipcMain.handle('save-project-file', async (_event, payload) => projectFilePolicy().saveProjectFile(payload?.fileToken, payload?.expectedHash, payload?.contents));
 ipcMain.handle('save-project-file-as', async (_event, contents) => projectFilePolicy().saveProjectFileAs(contents));
+let localProjectSetupPolicy;
+function projectSetupPolicy() {
+  localProjectSetupPolicy ??= createProjectSetupPolicy({ dialog, filePolicy: projectFilePolicy() });
+  return localProjectSetupPolicy;
+}
+ipcMain.handle('plan-local-project-setup', () => projectSetupPolicy().planLocalProjectSetup());
+ipcMain.handle('create-local-project-from-plan', (_event, planToken, contents) => projectSetupPolicy().createLocalProjectFromPlan(planToken, contents));
+ipcMain.handle('ensure-local-chapter-folders', (_event, fileToken, chapters) => projectSetupPolicy().ensureLocalChapterFolders(fileToken, chapters));
 ipcMain.handle('save-shared-project-file-as', async (_event, contents) => projectFilePolicy().saveSharedProjectFileAs(contents));
 const acquiredSharedLocks = new Map();
 ipcMain.handle('acquire-shared-project-lock', async (_event, fileToken, editorLabel, instanceId) => {

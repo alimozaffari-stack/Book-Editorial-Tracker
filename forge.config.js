@@ -28,7 +28,7 @@ function findElectronZipDir(cacheRoot) {
   return undefined;
 }
 
-const electronZipDir = findElectronZipDir(
+const electronZipDir = process.env.ELECTRON_ZIP_DIR || findElectronZipDir(
   process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'electron', 'Cache') : undefined,
 );
 const forgeOutDir = process.env.BET_FORGE_OUT_DIR

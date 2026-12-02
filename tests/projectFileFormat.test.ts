@@ -79,6 +79,12 @@ test('portable project file rejects unknown versions', () => {
   assert.throws(() => validatePortableProjectFile({ ...portable(), version: 2 }), /Unsupported project file version/);
 });
 
+test('managed folder layout is an optional project-file opt-in', () => {
+  assert.equal(parsePortableProjectFile(serializePortableProjectFile(portable())).managedFolderLayout, undefined);
+  assert.equal(parsePortableProjectFile(serializePortableProjectFile(portable({ managedFolderLayout: true }))).managedFolderLayout, true);
+  assert.throws(() => validatePortableProjectFile({ ...portable(), managedFolderLayout: 'true' }), /Invalid project folder layout flag/);
+});
+
 test('portable project file rejects unsafe paths anywhere in chapter data', () => {
   const unsafe = chapter();
   unsafe.submissions = [{

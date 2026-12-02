@@ -9,6 +9,7 @@ export interface PortableProjectFile {
   projectRevision: number;
   savedAt: string;
   savedBy: string;
+  managedFolderLayout?: true;
   project: ProjectState;
   chapters: Chapter[];
   activity: ActivityViewEvent[];
@@ -100,6 +101,7 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
   if (!Number.isInteger(file.projectRevision) || (file.projectRevision as number) < 0) throw new Error('Invalid project revision.');
   if (!isIsoTimestamp(file.savedAt)) throw new Error('Invalid saved timestamp.');
   if (typeof file.savedBy !== 'string' || !file.savedBy.trim() || file.savedBy.length > 120) throw new Error('Invalid saved-by label.');
+  if (file.managedFolderLayout !== undefined && file.managedFolderLayout !== true) throw new Error('Invalid project folder layout flag.');
   const project = validateProjectState(file.project);
   if (!Array.isArray(file.chapters)) throw new Error('Invalid chapter records.');
   if (file.chapters.length > MAX_PORTABLE_CHAPTERS) throw new Error('A portable project file may contain at most 50 chapters.');
@@ -114,6 +116,7 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
     projectRevision: file.projectRevision as number,
     savedAt: file.savedAt as string,
     savedBy: (file.savedBy as string).trim(),
+    ...(file.managedFolderLayout === true ? { managedFolderLayout: true as const } : {}),
     project,
     chapters,
     activity,
