@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const MAX_BYTES = 25 * 1024 * 1024;
+const MAX_TOKENS = 50;
 const TOKEN_FILE = 'project-file-tokens.json';
 const FORMAT = 'book-editorial-tracker-project';
 const LOCAL_MODE = 'local';
@@ -113,9 +114,24 @@ function createProjectFilePolicy(options) {
   function rememberFile(filePath, mode = LOCAL_MODE) {
     if (!path.isAbsolute(filePath)) throw new Error('Project file paths must be absolute in the main process.');
     if (mode === LOCAL_MODE && isGoogleDrivePath(filePath)) throw new Error('Choose a local project file outside Google Drive.');
-    const token = crypto.randomUUID();
+    const normalizedPath = path.normalize(filePath);
     const tokens = loadTokens();
+    let token;
+    for (const [existingToken, raw] of Object.entries(tokens)) {
+      const entry = normalizeTokenEntry(raw);
+      if (entry && entry.mode === mode && path.normalize(entry.filePath) === normalizedPath) {
+        token = existingToken;
+        delete tokens[existingToken];
+      }
+    }
+    if (!token) token = crypto.randomUUID();
     tokens[token] = { filePath, mode };
+    const keys = Object.keys(tokens);
+    if (keys.length > MAX_TOKENS) {
+      for (const staleKey of keys.slice(0, keys.length - MAX_TOKENS)) {
+        delete tokens[staleKey];
+      }
+    }
     saveTokens(tokens);
     return token;
   }

@@ -212,3 +212,60 @@ test('writeProjectFileAtomically throws error when all attempts collide', () => 
     crypto.randomUUID = originalRandomUUID;
   }
 });
+
+test('remembering the same path and mode reuses its token and refreshes recents order without growing tokens', () => {
+  const root = tempRoot();
+  const fileA = path.join(root, 'book-a.betp.json');
+  const fileB = path.join(root, 'book-b.betp.json');
+  const unnormalizedA = path.join(root, 'sub', '..', 'book-a.betp.json');
+  fs.writeFileSync(fileA, validContents('A'), 'utf8');
+  fs.writeFileSync(fileB, validContents('B'), 'utf8');
+
+  const policy = createProjectFilePolicy({ userDataPath: root });
+  const tokenA1 = policy.rememberProjectFileForTest(fileA);
+  const tokenB = policy.rememberProjectFileForTest(fileB);
+  const tokenA2 = policy.rememberProjectFileForTest(unnormalizedA);
+  const sharedA = policy.rememberSharedProjectFileForTest(fileA);
+
+  assert.equal(tokenA2, tokenA1);
+  assert.notEqual(sharedA, tokenA1);
+
+  const stored = JSON.parse(fs.readFileSync(path.join(root, 'project-file-tokens.json'), 'utf8'));
+  assert.deepEqual(Object.keys(stored), [tokenB, tokenA1, sharedA]);
+  assert.deepEqual(policy.listRecentProjects().map((item) => ({ token: item.token, mode: item.mode })), [
+    { token: sharedA, mode: 'shared' },
+    { token: tokenA1, mode: 'local' },
+    { token: tokenB, mode: 'local' },
+  ]);
+});
+
+test('project-file-tokens.json is capped at 50 entries and evicts the oldest tokens', () => {
+  const root = tempRoot();
+  const policy = createProjectFilePolicy({ userDataPath: root });
+  const tokens = [];
+
+  for (let i = 0; i < 60; i++) {
+    const filePath = path.join(root, `book-${i}.betp.json`);
+    tokens.push({ i, filePath, token: policy.rememberProjectFileForTest(filePath) });
+  }
+
+  const stored = JSON.parse(fs.readFileSync(path.join(root, 'project-file-tokens.json'), 'utf8'));
+  assert.equal(Object.keys(stored).length, 50);
+
+  for (const evicted of tokens.slice(0, 10)) {
+    assert.throws(() => policy.resolveTokenPath(evicted.token), /not found/);
+  }
+  for (const kept of tokens.slice(10)) {
+    assert.equal(policy.resolveTokenPath(kept.token), kept.filePath);
+  }
+
+  // Refreshing the oldest retained entry moves it to the end so it survives a subsequent eviction.
+  const refreshed = tokens[10];
+  assert.equal(policy.rememberProjectFileForTest(refreshed.filePath), refreshed.token);
+  const newestFile = path.join(root, 'book-60.betp.json');
+  const newestToken = policy.rememberProjectFileForTest(newestFile);
+
+  assert.equal(policy.resolveTokenPath(refreshed.token), refreshed.filePath);
+  assert.equal(policy.resolveTokenPath(newestToken), newestFile);
+  assert.throws(() => policy.resolveTokenPath(tokens[11].token), /not found/);
+});

@@ -159,3 +159,76 @@ test('older projects and detached Save As files cannot scaffold chapter folders'
   assert.throws(() => policy.ensureLocalChapterFolders(filePolicy.rememberLocalProjectFile(detachedFile), chapters), /original Tracker file/);
   assert.deepEqual(fs.readdirSync(rootPath).sort(), [filename, 'detached.betp.json']);
 });
+
+test('linkSync ENOTSUP, EXDEV, and EPERM errors throw a clear filesystem message and roll back', async t => {
+  for (const code of ['ENOTSUP', 'EXDEV', 'EPERM']) {
+    const io = { ...fs, linkSync() {
+      const error = new Error(`Simulated ${code}`);
+      error.code = code;
+      throw error;
+    } };
+    const { rootPath, policy } = fixture(t, io);
+    fs.writeFileSync(path.join(rootPath, 'manuscript.docx'), 'draft');
+    const plan = await policy.planLocalProjectSetup();
+    assert.throws(
+      () => policy.createLocalProjectFromPlan(plan.planToken, contents()),
+      new RegExp(`does not support safe atomic moves.*local NTFS folder or move existing files manually first.*${code}.*Setup changes were reversed`),
+    );
+    assert.deepEqual(fs.readdirSync(rootPath), ['manuscript.docx']);
+  }
+});
+
+test('existing 00 Existing files folder is rejected during setup planning', async t => {
+  const { rootPath, policy } = fixture(t);
+  fs.mkdirSync(path.join(rootPath, '00 existing files'));
+  await assert.rejects(() => policy.planLocalProjectSetup(), /already contains "00 Existing files"/);
+  assert.deepEqual(fs.readdirSync(rootPath), ['00 existing files']);
+});
+
+test('drive root selection is rejected during setup planning', async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bet-root-test-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const driveRoot = path.parse(base).root;
+  const filePolicy = createProjectFilePolicy({ userDataPath: path.join(base, 'profile') });
+  const policy = createProjectSetupPolicy({
+    filePolicy,
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [driveRoot] }) },
+  });
+  await assert.rejects(() => policy.planLocalProjectSetup(), /Choose a book folder inside the drive/);
+});
+
+test('invalid project contents preserve pending plan until valid contents are supplied', async t => {
+  const { rootPath, policy } = fixture(t);
+  const plan = await policy.planLocalProjectSetup();
+  assert.throws(
+    () => policy.createLocalProjectFromPlan(plan.planToken, contents({ chapters: [{ id: 'CH01', title: 'Premature' }] })),
+    /new, empty project/,
+  );
+  const result = policy.createLocalProjectFromPlan(plan.planToken, contents());
+  assert.equal(result.hash, hashProjectFileContents(contents()));
+  assert.ok(fs.existsSync(path.join(rootPath, filename)));
+});
+
+test('ensureLocalChapterFolders reads chapter root directory once across multiple chapters', async t => {
+  let chapterRootReads = 0;
+  const io = { ...fs, readdirSync(target, options) {
+    if (path.basename(target) === '02 Chapters') chapterRootReads++;
+    return fs.readdirSync(target, options);
+  } };
+  const { rootPath, policy } = fixture(t, io);
+  const plan = await policy.planLocalProjectSetup();
+  const { fileToken } = policy.createLocalProjectFromPlan(plan.planToken, contents());
+  const chapters = [
+    { id: 'CH01', title: 'First Chapter' },
+    { id: 'CH02', title: 'Second Chapter' },
+    { id: 'CH03', title: 'Third Chapter' },
+  ];
+  fs.writeFileSync(path.join(rootPath, filename), contents({ chapters }));
+  policy.ensureLocalChapterFolders(fileToken, chapters);
+  assert.equal(chapterRootReads, 1);
+  assert.deepEqual(fs.readdirSync(path.join(rootPath, '02 Chapters')).sort(), [
+    'CH01 - First Chapter',
+    'CH02 - Second Chapter',
+    'CH03 - Third Chapter',
+  ]);
+});

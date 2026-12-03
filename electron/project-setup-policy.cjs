@@ -58,7 +58,14 @@ function moveWithoutReplacement(from, to, stat, io) {
   if (!stat.isFile()) throw new Error(`Move this special item manually first: ${from}`);
   // renameSync can overwrite an unexpected file. A same-volume hard link creates
   // the destination exclusively and keeps the original bytes, metadata and streams.
-  io.linkSync(from, to);
+  try {
+    io.linkSync(from, to);
+  } catch (error) {
+    if (error && (error.code === 'EPERM' || error.code === 'ENOTSUP' || error.code === 'EXDEV')) {
+      throw new Error(`This drive or filesystem does not support safe atomic moves (for example FAT, exFAT, or a network share). Choose a local NTFS folder or move existing files manually first (${error.code}).`);
+    }
+    throw error;
+  }
   try {
     const movedIdentity = JSON.stringify(identity(stat));
     if ([from, to].some(item => JSON.stringify(identity(io.lstatSync(item))) !== movedIdentity)) {
@@ -136,12 +143,12 @@ function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
   function createLocalProjectFromPlan(planToken, contents) {
     const plan = pending;
     if (!plan || plan.planToken !== planToken) throw new Error('Choose the project folder again to review the current contents.');
-    pending = undefined;
     const parsed = parseProjectFileContents(contents);
     if (parsed.managedFolderLayout !== true || parsed.projectRevision !== 1 || parsed.chapters.length
       || parsed.activity.length !== 1 || parsed.activity[0]?.action !== 'project-started') {
       throw new Error('Folder setup needs a new, empty project.');
     }
+    pending = undefined;
     const { rootPath, filePath, before, folders, moves } = plan;
     if (JSON.stringify(snapshot(rootPath, io)) !== JSON.stringify(before)) {
       throw new Error('The selected folder changed. Choose it again to review the updated contents.');
@@ -221,21 +228,37 @@ function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
         if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(`A folder is blocked at ${fullPath}.`);
       }
     }
+    const chaptersById = new Map();
+    const prefixIds = new Map();
+    for (const chapter of parsed.chapters) {
+      if (typeof chapter?.id !== 'string') continue;
+      chaptersById.set(chapter.id, chapter);
+      const prefixKey = chapterFolderPrefix(chapter.id).toLowerCase();
+      let ids = prefixIds.get(prefixKey);
+      if (!ids) {
+        ids = new Set();
+        prefixIds.set(prefixKey, ids);
+      }
+      ids.add(chapter.id);
+    }
+    const existingFolders = io.readdirSync(rootPath);
     for (const entry of chapters) {
       if (typeof entry?.id !== 'string' || !entry.id.trim() || entry.id.length >= 100 || /[\/\\]/.test(entry.id)) {
         throw new Error('The chapter ID cannot be used as part of a Windows folder name.');
       }
-      const chapter = parsed.chapters.find(({ id }) => id === entry.id);
+      const chapter = chaptersById.get(entry.id);
       if (!chapter || typeof chapter.title !== 'string') throw new Error(`Chapter "${entry.id}" is not saved in this project.`);
-      const prefix = `${chapterFolderPrefix(entry.id)} - `;
-      if (parsed.chapters.some(other => other.id !== chapter.id
-        && chapterFolderPrefix(other.id).toLowerCase() === chapterFolderPrefix(chapter.id).toLowerCase())) {
+      const folderPrefix = chapterFolderPrefix(entry.id);
+      if ((prefixIds.get(folderPrefix.toLowerCase())?.size ?? 0) > 1) {
         throw new Error(`Chapter folder names collide for chapter "${entry.id}".`);
       }
-      const matches = io.readdirSync(rootPath).filter(name => name.toLowerCase().startsWith(prefix.toLowerCase()));
+      const prefix = `${folderPrefix} - `;
+      const matches = existingFolders.filter(name => name.toLowerCase().startsWith(prefix.toLowerCase()));
       if (matches.length > 1) throw new Error(`More than one folder matches chapter "${entry.id}".`);
-      const chapterPath = path.join(rootPath, matches[0] ?? `${prefix}${safeTitle(chapter.title)}`);
+      const folderName = matches[0] ?? `${prefix}${safeTitle(chapter.title)}`;
+      const chapterPath = path.join(rootPath, folderName);
       ensureDirectory(chapterPath);
+      if (!matches[0]) existingFolders.push(folderName);
       for (const name of CHAPTER_FOLDERS) ensureDirectory(path.join(chapterPath, name));
     }
   }

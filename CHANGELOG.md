@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 - 2026-12-03
+
+- Fix control-character validation in `isSafeText`, fail closed on navigation before local server readiness with exact origin checks, persist `selectedProjectRoot` only after a successful scan, and allow `..`-prefixed `.docx` filenames inside the selected project root.
+- Cap `project-file-tokens.json` at 50 entries and reuse existing `(mode, path)` tokens while preserving most-recent ordering.
+- Report a clear message when `linkSync` fails with `EPERM`, `ENOTSUP`, or `EXDEV` during folder setup, validate project contents before expiring the setup plan, and read chapter folders once when scaffolding multiple chapters.
+
 ## 0.5.0 - 2026-12-02
 
 - Choose a Windows folder and review the editorial and publisher folder structure before creating a local project.

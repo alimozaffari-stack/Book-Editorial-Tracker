@@ -33,7 +33,7 @@ function packagedFirebaseProfilePath() {
 }
 
 function isSafeText(value, maxLength = 256) {
-  return typeof value === 'string' && value.length > 0 && value.length <= maxLength && !/[\\u0000-\\u001F\\u007F]/.test(value);
+  return typeof value === 'string' && value.length > 0 && value.length <= maxLength && !/[\u0000-\u001F\u007F]/.test(value);
 }
 
 function normalizeHttpsAuthDomain(value) {
@@ -335,9 +335,8 @@ function restoreProjectRoot() {
   } catch { selectedProjectRoot = undefined; }
 }
 
-function scanSelectedProjectRoot() {
-  if (!selectedProjectRoot) return null;
-  const root = selectedProjectRoot;
+function scanSelectedProjectRoot(root = selectedProjectRoot) {
+  if (!root) return null;
   const rootStat = fs.lstatSync(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Choose a regular project folder, not a link or junction.');
   const ignored = new Set(['node_modules', '.git', 'tracker chapter materials', 'reports', 'audit-reports', 'scan-reports', 'verification', 'dist', 'out', 'book editorial tracker', 'editorial review tracker', 'book-editorial-tracker', 'editorial-review-tracker']);
@@ -365,9 +364,10 @@ function scanSelectedProjectRoot() {
 ipcMain.handle('scan-project-folder', async () => {
   const result = await dialog.showOpenDialog({ title: 'Choose project folder', properties: ['openDirectory'] });
   if (result.canceled || !result.filePaths[0]) return null;
-  selectedProjectRoot = result.filePaths[0];
-  const scan = scanSelectedProjectRoot();
-  rememberProjectRoot(selectedProjectRoot);
+  const candidateRoot = result.filePaths[0];
+  const scan = scanSelectedProjectRoot(candidateRoot);
+  selectedProjectRoot = candidateRoot;
+  rememberProjectRoot(candidateRoot);
   return scan;
 });
 
@@ -377,9 +377,9 @@ ipcMain.handle('inspect-project-docx', async (_event, relativePath) => {
   if (!selectedProjectRoot || typeof relativePath !== 'string') throw new Error('Choose the project folder again.');
   const resolved = path.resolve(selectedProjectRoot, relativePath);
   const relative = path.relative(selectedProjectRoot, resolved);
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || path.extname(resolved).toLowerCase() !== '.docx') throw new Error('Invalid project-relative Word document.');
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || path.extname(resolved).toLowerCase() !== '.docx') throw new Error('Invalid project-relative Word document.');
   const realRoot = fs.realpathSync(selectedProjectRoot); const realFile = fs.realpathSync(resolved); const realRelative = path.relative(realRoot, realFile);
-  if (!realRelative || realRelative.startsWith('..') || path.isAbsolute(realRelative)) throw new Error('The selected Word document resolves outside the project folder.');
+  if (!realRelative || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) throw new Error('The selected Word document resolves outside the project folder.');
   const stat = fs.lstatSync(resolved);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 25 * 1024 * 1024) throw new Error('The selected Word document is unavailable or larger than 25 MiB.');
   const bytes = fs.readFileSync(resolved);
@@ -648,7 +648,15 @@ async function processManuscript(event, request, checkOnly) {
     log(`renderer_startup_error level=${level} line=${line} source=${sourceId} message=${message.slice('renderer_startup_error '.length)}`);
   });
     window.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(localAppServer?.url || '')) {
+    let isSameOrigin = false;
+    if (localAppServer?.url) {
+      try {
+        isSameOrigin = new URL(url).origin === new URL(localAppServer.url).origin;
+      } catch {
+        isSameOrigin = false;
+      }
+    }
+    if (!isSameOrigin) {
       event.preventDefault();
       if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     }
