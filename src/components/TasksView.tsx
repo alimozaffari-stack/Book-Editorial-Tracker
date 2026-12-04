@@ -1,3 +1,6 @@
+import { projectOverview } from '../domain/projectOverview';
+import { ProjectOverview } from './ProjectOverview';
+import type { TaskReportCategory } from '../domain/remainingTasks';
 import React, { useState } from 'react';
 import { Chapter } from '../types';
 import { CheckCircle2, Circle, AlertCircle } from 'lucide-react';
@@ -5,8 +8,8 @@ import { deriveChapterProgress } from '../domain/chapterProgress';
 
 import { additionalTaskCategories, allTasks, chapterTasks, filterTaskReport, reportCategories, taskCategories, taskReportCsv } from '../domain/remainingTasks';
 
-export function TasksView({ chapters }: { chapters: Chapter[] }) {
-  const [category, setCategory] = useState<typeof reportCategories[number]>(allTasks);
+export function TasksView({ chapters, initialCategory = allTasks }: { chapters: Chapter[]; initialCategory?: TaskReportCategory }) {
+  const [category, setCategory] = useState<TaskReportCategory>(initialCategory);
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -35,15 +38,16 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
       <div>
         <h1 className="text-2xl font-semibold text-gray-900 mb-6">Remaining Tasks</h1>
         
+        <ProjectOverview overview={projectOverview(chapters)} onReport={selectCategory} />
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-8">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Overall Volume Tasks</h2>
+          <h2 className="text-lg font-semibold text-gray-900 mb-4">Recorded tasks by category</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {tasksSummary.map(task => (
               <button type="button" key={task.label} aria-controls="task-report" aria-pressed={category === task.label} onClick={() => selectCategory(task.label)} className={`flex items-center justify-between p-4 text-left rounded-lg border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${category === task.label ? 'border-indigo-600 bg-indigo-50' : 'border-gray-100 bg-gray-50 hover:border-indigo-300'}`}>
                 <span className="font-medium text-gray-700">{task.label}</span>
                 <div className="flex items-center space-x-2">
                   <span className="text-2xl font-bold text-indigo-600">{task.missing}</span>
-                  <span className="text-sm text-gray-500">remaining</span>
+                  <span className="text-sm text-gray-500">recorded</span>
                 </div>
               </button>
             ))}

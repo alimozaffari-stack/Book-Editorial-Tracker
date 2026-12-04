@@ -1,10 +1,10 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.1 hardens Electron main-process navigation and path guards, bounds recent project token storage, and improves error handling and performance during guided local project setup.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.4 puts current editorial work and manuscript readiness at the top of the main project views.
 
 ## Download
 
-Download the Windows portable package from [GitHub Releases](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases). Extract the ZIP and open **Book Editorial Tracker.exe**. Enter your name for the edit history, then create a project or open a recent local or shared project.
+Download the Windows x64 **Setup.exe** from [GitHub Releases](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/latest). Open Book Editorial Tracker and enter your name for the edit history. If you already have a book, open its existing project file or select it from recent projects. Upgrading requires no CSV import.
 
 ![Opening screen with recent projects](docs/screenshots/11-recent-projects.png)
 
@@ -32,6 +32,14 @@ From **Chapters**, choose **Compile Manuscript** to export a Word document, Mark
 ![Compiler identifying missing chapter sources](docs/screenshots/12-compiler-sources.png)
 
 Deleted chapters can be restored with **Undo deletion** while the project remains open. Multiple deletions can be undone in reverse order.
+
+## Current work, readiness and recorded milestones
+
+Dashboard, Chapters, Tasks and Compile Manuscript use the same project overview. **Open contributor chapters** includes work whose next action is still unclassified. On Dashboard, select **Next action unclassified** to see those chapters in Tasks. Select **Introduction work** for the introduction. Unconfirmed image-list or indexing requirements have a separate report. A zero in a recorded task category means no action of that type has been recorded.
+
+The Dashboard charts and Chapter milestone labels show recorded history. Chapters distinguishes stage-history records from milestones derived from legacy fields. Use the separate current-work and compilation indicators for today’s decisions.
+
+**Eligible for publisher compilation** is an editorial decision. A file reference records which document is expected. Compile Manuscript checks whether the document is available and matches its saved fingerprint. Missing or unmatched files stay on the roster and block an incomplete publisher compilation. The app does not record publisher delivery when a file is checked or exported. A combined Word export is an internal working copy.
 
 ## Saving and recovery
 

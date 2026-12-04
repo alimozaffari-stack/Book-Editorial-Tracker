@@ -1,3 +1,5 @@
+import { projectOverview } from '../domain/projectOverview';
+import { ProjectOverview } from './ProjectOverview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FolderSearch, X } from 'lucide-react';
 import type { Chapter, ChapterStage } from '../types';
@@ -6,7 +8,6 @@ import {
   compilerStageOptions,
   defaultCompilerStages,
   latestCompilerSource,
-  publisherRoster,
   publisherDocument,
   type CompilerMode,
 } from '../domain/manuscriptCompiler';
@@ -26,7 +27,8 @@ interface CompileManuscriptModalProps {
 }
 
 export default function CompileManuscriptModal({ chapters, projectName, onClose }: CompileManuscriptModalProps) {
-  const roster = useMemo(() => publisherRoster(chapters), [chapters]);
+  const overview = useMemo(() => projectOverview(chapters), [chapters]);
+  const roster = overview.eligible;
   const [mode, setMode] = useState<CompilerMode>(() => chapters.some(c => c.manuscriptReadiness) ? 'publisher' : 'stages');
   const publisher = mode === 'publisher';
   const conflicts = chapters.filter(c => (c.manuscriptReadiness === 'ready' && !roster.includes(c))
@@ -54,7 +56,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
     () => chapters.filter(chapter => !latestCompilerSource(chapter, selectedStages)),
     [chapters, selectedStages],
   );
-  const sourceCount = publisher ? roster.filter(publisherDocument).length : chapters.length - omittedChapters.length;
+  const sourceCount = publisher ? overview.references.length : chapters.length - omittedChapters.length;
   const pending = publisher ? roster.length - sourceCount : 0;
   const blockedReason = publisher ? (sourceCount ? '' : 'Record an approved Word file for a publisher-ready chapter.')
     : selectedStages.size === 0
@@ -73,6 +75,9 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
   const [checked, setChecked] = useState<typeof checkRequest | undefined>(undefined);
   const [checkError, setCheckError] = useState('');
   const checking = !blockedReason && checked !== checkRequest;
+  const verifiedFiles = publisher && !checking && !checkError
+    ? sourceCount - new Set([...missingFiles.map(item => item.chapterId), ...(unavailableSource ? [unavailableSource.chapterId] : [])]).size
+    : undefined;
   useEffect(() => {
     let active = true;
     setCheckError('');
@@ -226,6 +231,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
           <button type="button" onClick={close} disabled={working} aria-label="Close compiler" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100"><X aria-hidden="true" className="h-5 w-5" /></button>
         </div>
         <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+          <ProjectOverview overview={overview} verifiedFiles={verifiedFiles} />
           <div className="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">
             {publisher ? <>
               <p>{roster.length} eligible for publisher compilation · {sourceCount} file reference{sourceCount === 1 ? '' : 's'} recorded · {pending} file{pending === 1 ? '' : 's'} pending</p>

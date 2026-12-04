@@ -1,3 +1,4 @@
+import { allTasks, type TaskReportCategory } from './domain/remainingTasks';
 import React, { useRef, useState, useEffect } from 'react';
 import { Chapter, ChapterStageRecord, ProjectState } from './types';
 import { Dashboard } from './components/Dashboard';
@@ -47,6 +48,7 @@ function AppContent() {
   const isPublicBuild = import.meta.env.VITE_APP_VARIANT === 'public';
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [taskCategory, setTaskCategory] = useState<TaskReportCategory>(allTasks);
   const [materialsDirty, setMaterialsDirty] = useState(false);
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -776,6 +778,7 @@ function AppContent() {
                 type="button"
                 onClick={() => {
                   if (tab !== activeTab && materialsDirty && !window.confirm('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
+                  if (tab === 'tasks') setTaskCategory(allTasks);
                   setActiveTab(tab);
                   setNavigationOpen(false);
                   requestAnimationFrame(() => mainContent.current?.focus());
@@ -872,7 +875,7 @@ function AppContent() {
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
-            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={setEditingChapter} onViewChapters={() => setActiveTab('chapters')} />}
+            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={setEditingChapter} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} />}
             {activeTab === 'chapters' && <ChapterList chapters={chapters} onOpenMaterials={() => setActiveTab('materials')} projectName={project?.name ?? 'Compiled manuscript'} onEdit={setEditingChapter} onBatchUpdate={handleBatchUpdateChapterFields} onCreate={handleCreateChapters} onDelete={handleDeleteChapters} onImportChapters={() => handleProjectChoice('import-csv-json')} canEdit={canEdit} canDelete={canDelete} />}
             {activeTab === 'materials' && <ChapterMaterialsView chapters={chapters} onExport={saveLocalExport} editable={canEdit} onDirtyChange={setMaterialsDirty}
               onSave={chapter => handleSaveChapter(chapter, false)}
@@ -888,7 +891,7 @@ function AppContent() {
                 });
               } : undefined}
             />}
-            {activeTab === 'tasks' && <TasksView chapters={chapters} />}
+            {activeTab === 'tasks' && <TasksView key={taskCategory} chapters={chapters} initialCategory={taskCategory} />}
             {activeTab === 'bios' && <BiosView chapters={chapters} />}
             {activeTab === 'abstracts' && <AbstractsView chapters={chapters} />}
             {activeTab === 'activity' && <ActivityView

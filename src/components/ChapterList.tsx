@@ -1,3 +1,5 @@
+import { projectOverview } from '../domain/projectOverview';
+import { ProjectOverview } from './ProjectOverview';
 import React, { useEffect, useRef, useState } from "react";
 import { Chapter } from "../types";
 import {
@@ -180,6 +182,8 @@ export function ChapterList({
     }
   };
 
+  const overview = projectOverview(chapters);
+
   return (
     <div className="p-6 max-w-7xl mx-auto">
       {showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} onClose={() => {
@@ -197,6 +201,7 @@ export function ChapterList({
         </div>
       </div>
 
+      <ProjectOverview overview={overview} />
       {chapters.length > 0 && (
         <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-2">
           <label className="block w-full max-w-xs text-sm font-medium text-gray-700">
@@ -364,7 +369,7 @@ export function ChapterList({
                       className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                     />
                   )}
-                  Chapter and stage
+                  Chapter and recorded milestone
                   </div>
                 </th>
                 {secondaryColumns.map(([key, label]) => !hiddenColumns.has(key) && (
@@ -413,6 +418,16 @@ export function ChapterList({
                       <span className="mt-2 inline-block rounded bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-800">
                         {progress.currentStage.label}
                       </span>
+                      {progress.currentStage.key !== "no-confirmed-history" && <p className="mt-1 text-xs text-gray-600">
+                        {progress.currentStage.record ? "Stage history record" : "Legacy milestone field"}
+                      </p>}
+                      {overview.eligible.includes(chapter) && <p className="mt-1 text-xs font-medium text-indigo-800">
+                        Eligible for publisher compilation · {overview.references.includes(chapter) ? "file reference recorded" : "file reference missing"}
+                      </p>}
+                      {overview.open.includes(chapter) && <p className="mt-1 text-xs text-gray-700">
+                        Open editorial work{overview.unclassified.includes(chapter) && " · next action unclassified"}
+                      </p>}
+                      {overview.introductions.includes(chapter) && <p className="mt-1 text-xs text-gray-700">Introduction work</p>}
                       {issueCount > 0 && (
                         <details className="mt-2 max-w-52 text-xs">
                           <summary className="cursor-pointer rounded bg-amber-50 px-2 py-1 font-medium text-amber-900">

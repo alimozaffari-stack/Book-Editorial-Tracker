@@ -5,7 +5,8 @@ export const taskCategories = ['Abstracts', 'Chapter Submissions', 'Feedback to 
 export const allTasks = 'All remaining tasks';
 export const additionalTaskCategories = ['Editor Updates', 'Chapter Content Review', 'Unclassified Editorial Actions', 'Introduction', 'Production Requirements to Check', 'Work Status to Check'] as const;
 export const reportCategories = [allTasks, ...taskCategories, ...additionalTaskCategories] as const;
-type Category = (typeof reportCategories)[number];
+export type TaskReportCategory = (typeof reportCategories)[number];
+type Category = TaskReportCategory;
 type Task = { category: Category; action: string; reason: string };
 export type TaskReportRow = { chapter: Chapter; tasks: Task[] };
 

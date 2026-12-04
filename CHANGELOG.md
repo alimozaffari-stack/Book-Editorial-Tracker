@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.4 - 2026-12-04
+
+- Surface open editorial work and unclassified actions consistently across Dashboard, Chapters, Tasks and Compile Manuscript.
+- Separate introduction work, production requirement checks and recorded milestone history from current editorial actions.
+- Show recorded and missing file references alongside the compiler’s independent file verification results.
+
 ## 0.5.3 - 2026-12-04
 
 - Keep open editorial work visible in older projects even when a next action has not been recorded. Separate chapter content review from production requirements that need checking.
