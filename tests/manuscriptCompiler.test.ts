@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCompileManuscriptRequest, latestCompilerSource } from '../src/domain/manuscriptCompiler';
+import { buildCompileManuscriptRequest, latestCompilerSource, publisherRoster } from '../src/domain/manuscriptCompiler';
 import type { Chapter, ChapterStageRecord } from '../src/types';
 
 const chapter = (id: string, submissions: ChapterStageRecord[]): Chapter => ({
@@ -10,6 +10,30 @@ const chapter = (id: string, submissions: ChapterStageRecord[]): Chapter => ({
   dateFeedbackSent: '', feedbackLink: '', revision01Submitted: '', dateRevision01Submitted: '', followUpContacted: '',
   dateFollowUpContacted: '', decisionToProceed: '', reasonIfNo: '', imageListSubmitted: '', imagesMeetQc: '',
   indexingTermsSubmitted: '', abstractText: `Abstract ${id}`,
+});
+
+test('publisher roster keeps eligible chapters without stage history visible; export uses only the approved file fingerprint', () => {
+  const items = Array.from({ length: 12 }, (_, i) => chapter('X' + i, []));
+  for (const item of items.slice(1, 9)) {
+    item.editorialWorkStatus = 'settled';
+    item.manuscriptReadiness = 'ready';
+  }
+  for (const item of items.slice(1, 3)) {
+    item.manuscriptReadyFile = 'approved/' + item.id + '.docx';
+    item.manuscriptReadyFileSha256 = 'c'.repeat(64);
+  }
+  items[0].editorialWorkScope = 'introduction';
+  items[9].editorialWorkStatus = 'open';
+  items[9].manuscriptReadiness = 'ready';
+  items[10].editorialWorkStatus = 'settled';
+  items[10].manuscriptReadiness = 'not-ready';
+  items[11].editorialWorkStatus = 'settled';
+  assert.deepEqual(publisherRoster(items).map(c => c.id), items.slice(1, 9).map(c => c.id));
+  const linked = buildCompileManuscriptRequest(items, 'Test', 'docx', new Set(), true, true, 'publisher');
+  assert.deepEqual(linked.chapters.map(c => c.id), ['X1', 'X2']);
+  assert.deepEqual(linked.chapters.map(c => c.source.stage), ['publisher-ready-file', 'publisher-ready-file']);
+  assert.equal(linked.chapters[0].source.sourceSha256, 'c'.repeat(64));
+  assert.equal(linked.chapters[0].source.effectiveOn, undefined);
 });
 
 const record = (id: string, stage: ChapterStageRecord['stage'], effectiveOn: string, state: ChapterStageRecord['state'] = 'active'): ChapterStageRecord => ({

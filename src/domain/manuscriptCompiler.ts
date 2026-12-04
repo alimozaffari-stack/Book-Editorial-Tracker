@@ -44,6 +44,25 @@ export function latestCompilerSource(
     .sort(compareStageRecords)[0];
 }
 
+export type CompilerMode = 'stages' | 'publisher';
+
+export function publisherRoster(chapters: Chapter[]): Chapter[] {
+  return chapters.filter(chapter => chapter.manuscriptReadiness === 'ready'
+    && chapter.editorialWorkStatus !== 'open' && chapter.editorialWorkStatus !== 'not-started')
+    .sort(compareChaptersBySequence);
+}
+
+export function publisherDocument(chapter: Chapter): CompileManuscriptSource | undefined {
+  const file = chapter.manuscriptReadyFile;
+  if (!file || !chapter.manuscriptReadyFileSha256 || !/^[a-f0-9]{64}$/i.test(chapter.manuscriptReadyFileSha256)) return;
+  return {
+    stage: 'publisher-ready-file',
+    sourceFileName: file.split('/').pop(),
+    sourceRelativePath: /^https:\/\//i.test(file) ? undefined : file,
+    sourceSha256: chapter.manuscriptReadyFileSha256,
+  };
+}
+
 export function buildCompileManuscriptRequest(
   chapters: Chapter[],
   projectName: string,
@@ -51,7 +70,9 @@ export function buildCompileManuscriptRequest(
   selectedStages: ReadonlySet<ChapterStage>,
   includeAbstracts: boolean,
   includeMetadata: boolean,
+  mode: CompilerMode = 'stages',
 ): CompileManuscriptRequest {
+  if (mode === 'publisher') chapters = publisherRoster(chapters);
   const totalAbstractLength = chapters.reduce((acc, c) => acc + (c.abstractText?.length || 0), 0);
   if (chapters.length > 100) throw new Error('Maximum compiler limit is 100 chapters.');
   if (totalAbstractLength > 500000) throw new Error('Aggregate abstract length exceeds 500,000 characters limit.');
@@ -65,7 +86,7 @@ export function buildCompileManuscriptRequest(
       .slice()
       .sort(compareChaptersBySequence)
       .flatMap(chapter => {
-        const source = latestCompilerSource(chapter, selectedStages);
+        const source = mode === 'publisher' ? publisherDocument(chapter) : latestCompilerSource(chapter, selectedStages);
         if (!source) return [];
         return [{
           id: chapter.id,

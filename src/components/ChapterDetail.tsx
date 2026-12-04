@@ -101,9 +101,11 @@ export function ChapterDetail({
     const { name, value } = e.target;
     setFormData((prev) => {
       if (!prev) return null;
-      const optional = ['editorialWorkStatus', 'editorialWorkScope', 'editorialNextAction', 'imageListRequirement', 'indexingTermsRequirement', 'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256'];
+      const optional = ['editorialWorkStatus', 'editorialWorkScope', 'editorialNextAction', 'editorialActionNote', 'imageListRequirement', 'indexingTermsRequirement', 'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256'];
       const next = { ...prev, [name]: optional.includes(name) && !value ? undefined : value };
       if (name === 'editorialWorkStatus' && value !== 'open' && value !== 'not-started') delete next.editorialNextAction;
+      const introductionWork = next.editorialWorkScope === 'introduction' && next.editorialWorkStatus !== 'settled';
+      if (next.editorialNextAction !== prev.editorialNextAction || (!next.editorialNextAction && !introductionWork)) delete next.editorialActionNote;
       return next;
     });
   };
@@ -298,13 +300,20 @@ export function ChapterDetail({
                 {(formData.editorialWorkStatus === 'open' || formData.editorialWorkStatus === 'not-started') && (
                   <label className="block text-sm font-medium text-gray-700">Next editorial action
                     <select name="editorialNextAction" value={formData.editorialNextAction ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2">
-                      <option value="">Needs review</option>
+                      <option value="">Unclassified</option>
                       <option value="abstract">Request abstract</option>
                       <option value="initial-manuscript">Request initial manuscript</option>
                       <option value="send-feedback">Send feedback</option>
                       <option value="revision">Revision / editorial work</option>
                       <option value="editor-update">Editor update</option>
+                      <option value="content-review">Review chapter content</option>
                     </select>
+                  </label>
+                )}
+                {((formData.editorialWorkScope === 'introduction' && formData.editorialWorkStatus !== 'settled') ||
+                  (formData.editorialNextAction && (formData.editorialWorkStatus === 'open' || formData.editorialWorkStatus === 'not-started'))) && (
+                  <label className="block text-sm font-medium text-gray-700">Editorial action note
+                    <textarea name="editorialActionNote" maxLength={2000} value={formData.editorialActionNote ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2" />
                   </label>
                 )}
               </div>

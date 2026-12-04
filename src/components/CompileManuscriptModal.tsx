@@ -6,6 +6,9 @@ import {
   compilerStageOptions,
   defaultCompilerStages,
   latestCompilerSource,
+  publisherRoster,
+  publisherDocument,
+  type CompilerMode,
 } from '../domain/manuscriptCompiler';
 
 const allCompilerStages = new Set(compilerStageOptions.map(option => option.value));
@@ -23,6 +26,11 @@ interface CompileManuscriptModalProps {
 }
 
 export default function CompileManuscriptModal({ chapters, projectName, onClose }: CompileManuscriptModalProps) {
+  const roster = useMemo(() => publisherRoster(chapters), [chapters]);
+  const [mode, setMode] = useState<CompilerMode>(() => chapters.some(c => c.manuscriptReadiness) ? 'publisher' : 'stages');
+  const publisher = mode === 'publisher';
+  const conflicts = chapters.filter(c => (c.manuscriptReadiness === 'ready' && !roster.includes(c))
+    || (c.manuscriptReadiness === 'not-ready' && c.editorialWorkStatus === 'settled'));
   const [format, setFormat] = useState<CompileManuscriptFormat>('docx');
   const [template, setTemplate] = useState<File | null>(null);
   const [selectedStages, setSelectedStages] = useState<Set<ChapterStage>>(() => new Set(defaultCompilerStages));
@@ -46,20 +54,22 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
     () => chapters.filter(chapter => !latestCompilerSource(chapter, selectedStages)),
     [chapters, selectedStages],
   );
-  const sourceCount = chapters.length - omittedChapters.length;
-  const blockedReason = selectedStages.size === 0
+  const sourceCount = publisher ? roster.filter(publisherDocument).length : chapters.length - omittedChapters.length;
+  const pending = publisher ? roster.length - sourceCount : 0;
+  const blockedReason = publisher ? (sourceCount ? '' : 'Record an approved Word file for a publisher-ready chapter.')
+    : selectedStages.size === 0
     ? 'Select at least one stage under Source and content options.'
     : sourceCount === 0
       ? 'No sources match these stages. Change the stages or attach a Word document to a chapter.'
       : '';
   const hasRecordedHash = /^[a-f0-9]{64}$/i.test(unavailableSource?.source.sourceSha256 ?? '');
   const locateLabel = hasRecordedHash ? 'Locate source file' : 'Choose source folder';
-  const saveLabel = sourceCount
+  const saveLabel = publisher ? `Save publisher manuscript as ${formatNames[format]}` : sourceCount
     ? `Save ${sourceCount} chapter${sourceCount === 1 ? '' : 's'} as ${formatNames[format]}`
     : 'Save export';
   const [checkVersion, setCheckVersion] = useState(0);
-  const checkRequest = useMemo(() => ({ chapters, projectName, selectedStages, legacyFolderToken, checkVersion }),
-    [chapters, projectName, selectedStages, legacyFolderToken, checkVersion]);
+  const checkRequest = useMemo(() => ({ chapters, projectName, selectedStages, legacyFolderToken, checkVersion, mode }),
+    [chapters, projectName, selectedStages, legacyFolderToken, checkVersion, mode]);
   const [checked, setChecked] = useState<typeof checkRequest | undefined>(undefined);
   const [checkError, setCheckError] = useState('');
   const checking = !blockedReason && checked !== checkRequest;
@@ -72,7 +82,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
       const verify = async () => {
         try {
           if (!window.editorialTracker?.checkCompilerSources) throw new Error('Open the desktop app to check source files.');
-          const request = buildCompileManuscriptRequest(checkRequest.chapters, checkRequest.projectName, 'docx', checkRequest.selectedStages, false, false);
+          const request = buildCompileManuscriptRequest(checkRequest.chapters, checkRequest.projectName, 'docx', checkRequest.selectedStages, false, false, checkRequest.mode);
           const result = await window.editorialTracker.checkCompilerSources({ ...request, legacyFolderToken: checkRequest.legacyFolderToken });
           if (active) {
             setUnavailableSource(result.unavailableSource);
@@ -89,7 +99,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
     }
     return () => { active = false; };
   }, [checkRequest, blockedReason]);
-  const saveDisabled = working || checking || Boolean(checkError || unavailableSource || blockedReason);
+  const saveDisabled = working || checking || Boolean(checkError || unavailableSource || blockedReason || pending);
   const saveAppearance = saveDisabled
     ? 'cursor-not-allowed bg-gray-100 text-gray-600'
     : unavailableSource
@@ -142,7 +152,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
     setUnavailableSource(undefined);
     try {
       const request = buildCompileManuscriptRequest(
-        chapters, projectName, format, selectedStages, includeAbstracts, includeMetadata,
+        chapters, projectName, format, selectedStages, includeAbstracts, includeMetadata, mode,
       );
       request.legacyFolderToken = legacyFolderToken;
       if (format === 'docx' && template) {
@@ -158,7 +168,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
         return;
       }
       setSavedPath(result.filePath ?? '');
-      const omitted = chapters.length - result.includedChapters;
+      const omitted = (publisher ? roster.length : chapters.length) - result.includedChapters;
       setMessage(`Saved ${result.includedChapters} chapter${result.includedChapters === 1 ? '' : 's'}. ${omitted ? `${omitted} omitted.` : ''}`.trim());
     } catch (error) {
       const detail = error instanceof Error
@@ -198,7 +208,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
     : '';
   const footerMessage = busy ? 'Checking sources and preparing the export…'
     : locating ? 'Checking the selected source…'
-      : checking ? 'Checking selected source files…' : checkError || recoveryMessage || blockedReason || message || 'All selected source files are available.';
+      : checking ? 'Checking selected source files…' : checkError || recoveryMessage || blockedReason || (pending ? 'Identify the pending publisher files before saving the full manuscript.' : '') || message || 'All selected source files are available.';
 
   return (
     <dialog
@@ -211,14 +221,18 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
         <div className="flex shrink-0 items-start justify-between border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <h2 id="compile-manuscript-title" className="text-xl font-semibold text-gray-900">Compile Manuscript</h2>
-            <p className="mt-1 text-sm text-gray-600">Use the latest linked document from the stages you choose.</p>
+            <label className="mt-1 block text-sm">Chapter selection <select disabled={working} value={mode} onChange={e => { setMode(e.target.value as CompilerMode); clearResult(); }}><option value="publisher">Ready for publisher submission</option><option value="stages">Selected production stages</option></select></label>
           </div>
           <button type="button" onClick={close} disabled={working} aria-label="Close compiler" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100"><X aria-hidden="true" className="h-5 w-5" /></button>
         </div>
         <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
           <div className="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">
-            <p>{sourceCount} of {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} linked to a source in the selected stages.</p>
-            {selectedStages.size > 0 && omittedChapters.length > 0 && (
+            {publisher ? <>
+              <p>{roster.length} eligible for publisher compilation · {sourceCount} file reference{sourceCount === 1 ? '' : 's'} recorded · {pending} file{pending === 1 ? '' : 's'} pending</p>
+              <ul>{roster.map(chapter => <li key={chapter.id}>{chapter.id} · {chapter.title} — {!publisherDocument(chapter) ? 'File pending' : missingFiles.some(item => item.chapterId === chapter.id) || unavailableSource?.chapterId === chapter.id ? 'Locate matching file' : checking || checkError ? 'File reference recorded' : 'File verified'}</li>)}</ul>
+              {conflicts.length > 0 && <p>Review conflicting editorial and readiness decisions: {conflicts.map(c => c.id).join(', ')}.</p>}
+            </> : <p>{sourceCount} of {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} linked to a source in the selected stages.</p>}
+            {!publisher && selectedStages.size > 0 && omittedChapters.length > 0 && (
               <details className="mt-2">
                 <summary className="cursor-pointer font-medium">{omittedChapters.length} chapter{omittedChapters.length === 1 ? '' : 's'} will be omitted</summary>
                 <ul className="mt-2 list-disc space-y-1 pl-5">
@@ -285,7 +299,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
 
           <details className="rounded-lg border border-gray-200 px-4 py-3">
             <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">Source and content options</summary>
-            <fieldset disabled={working} className="mt-4">
+            {!publisher && <fieldset disabled={working} className="mt-4">
               <legend className="mb-2 text-sm font-medium text-gray-900">Which stages can supply a document?</legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {compilerStageOptions.map(option => (
@@ -295,7 +309,7 @@ export default function CompileManuscriptModal({ chapters, projectName, onClose 
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </fieldset>}
 
             <fieldset disabled={working} className="mt-4">
               <legend className="mb-2 text-sm font-medium text-gray-900">Extra content</legend>

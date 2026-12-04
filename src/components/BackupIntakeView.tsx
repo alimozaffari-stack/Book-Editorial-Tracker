@@ -1,3 +1,4 @@
+import { EditorialProposalIntake } from './EditorialProposalIntake';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { Chapter, ChapterImportPlan, ProjectState } from '../types';
 import { EditorialHistoryIntake } from './EditorialHistoryIntake';
@@ -359,6 +360,7 @@ export function BackupIntakeView({
       </div>
     </>}
     {canEdit && project && <EditorialHistoryIntake project={project} chapters={chapters} actor={userEmail} onSave={onSaveHistory} />}
+    {canEdit && project && <EditorialProposalIntake project={project} chapters={chapters} onSave={onSaveHistory} />}
     {canEdit && project && <ManuscriptReadinessIntake project={project} chapters={chapters} onSave={onSaveHistory} />}
     {projectPlan && !showInventoryReview && inventoryRows.length > 0 && (
       <div className="mt-4 rounded-xl border bg-white p-5">

@@ -1,9 +1,9 @@
 type CompileManuscriptFormat = 'md' | 'docx' | 'zip';
 
 interface CompileManuscriptSource {
-  stage: import('./types').ChapterStage;
+  stage: import('./types').ChapterStage | 'publisher-ready-file';
   roundNumber?: number;
-  effectiveOn: string;
+  effectiveOn?: string;
   sourceFileName?: string;
   sourceRelativePath?: string;
   sourceSha256?: string;

@@ -1,6 +1,6 @@
 const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
 const { spawn } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startLocalAppServer } = require('./local-server.cjs');
@@ -430,7 +430,7 @@ const compilerFormats = {
   docx: { extension: 'docx', name: 'Word document' },
   zip: { extension: 'zip', name: 'ZIP archive' },
 };
-const compilerStages = new Set(['abstract', 'initial-manuscript', 'feedback-sent', 'revision', 'final-manuscript', 'publisher-submission', 'typeset-submission']);
+const compilerStages = new Set(['abstract', 'initial-manuscript', 'feedback-sent', 'revision', 'final-manuscript', 'publisher-submission', 'typeset-submission', 'publisher-ready-file']);
 const legacyCompilerFolders = new WeakMap();
 
 function compilerText(value, maxLength) {
@@ -498,6 +498,7 @@ async function processManuscript(event, request, checkOnly) {
     const sources = [];
     for (const chapter of request.chapters) {
       const source = chapter?.source;
+      if (source?.stage === 'publisher-ready-file' && !isSha256(source.sourceSha256)) throw new Error('Publisher compilation requires the approved document fingerprint.');
       if (!compilerText(chapter?.id, 100) || !compilerText(chapter?.title, 500) || !compilerStages.has(source?.stage)) {
         throw new Error('A chapter in the manuscript compiler request is invalid.');
       }
@@ -520,6 +521,9 @@ async function processManuscript(event, request, checkOnly) {
       }
       if (checkOnly) continue;
       const bytes = fs.readFileSync(resolved.filePath);
+      if (source.stage === 'publisher-ready-file' && createHash('sha256').update(bytes).digest('hex') !== source.sourceSha256.toLowerCase()) {
+        return { cancelled: false, includedChapters: 0, unavailableSource: { chapterId: chapter.id, source } };
+      }
       if (request.format === 'docx' && (combinedSourceBytes += bytes.length) > 256 * 1024 * 1024) {
         throw new Error('The combined Word sources exceed the 256 MiB safety limit.');
       }

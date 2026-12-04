@@ -6,9 +6,27 @@ import {createChapter} from '../src/utils/chapterImport';
 import {planReadiness,readinessTemplate,exportReadiness} from '../src/domain/manuscriptReadinessCsv';
 import {isSafeChapterMetadata} from '../src/domain/chapterValidation';
 import {Dashboard} from '../src/components/Dashboard';
+import CompileManuscriptModal from '../src/components/CompileManuscriptModal';
 import type {ProjectState} from '../src/types';
 const project:ProjectState={name:'Fictional',generationId:'test-project',startedAt:'2026-01-01',startedBy:'Test',updatedAt:'2026-01-01'};
 const chapter=createChapter({id:'CH01',title:'Fictional',contributorName:'Example'});
+
+test('publisher compiler shows the full approved roster and blocks saving when an exact source is pending', () => {
+  const ready = { ...chapter, manuscriptReadiness: 'ready' as const, editorialWorkStatus: 'settled' as const };
+  const rows = [
+    { ...ready, id: 'P01', manuscriptReadyFile: 'approved/one.docx', manuscriptReadyFileSha256: 'b'.repeat(64) },
+    { ...ready, id: 'P02' },
+    { ...ready, id: 'P03', editorialWorkStatus: 'open' as const },
+  ];
+  const html = renderToStaticMarkup(<CompileManuscriptModal chapters={rows} projectName="Example" onClose={() => {}} />);
+  assert.match(html, /2 eligible for publisher compilation · 1 file reference recorded · 1 file pending/);
+  assert.match(html, /P01 · Fictional — File reference recorded/);
+  assert.match(html, /P02 · Fictional — File pending/);
+  assert.match(html, /conflicting editorial and readiness decisions: P03/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*?Save publisher manuscript as Word/);
+  const dashboard = renderToStaticMarkup(<Dashboard chapters={rows} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  assert.match(dashboard, /2 eligible for publisher compilation/);
+});
 const row=(status:string,file='',sha='')=>`${readinessTemplate}1,test-project,CH01,Example,${status},${file},${sha}\n`;
 test('readiness is independent from worklist and production stage; pending and linked remain distinct',()=>{
  const settled={...chapter,editorialWorkScope:'contributor' as const,editorialWorkStatus:'settled' as const};

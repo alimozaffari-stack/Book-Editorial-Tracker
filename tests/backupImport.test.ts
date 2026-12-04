@@ -61,10 +61,17 @@ test('backupCollectionCounts reports users and activity as informational only', 
 test('backup chapter intake retains reviewed tasks, editorial scope and the readiness decision', () => {
   const chapter = {
     ...createChapter({ id: 'CH01', title: 'Example', contributorName: 'Example Author' }),
-    editorialWorkScope: 'contributor', editorialWorkStatus: 'open', editorialNextAction: 'editor-update',
+    editorialWorkScope: 'contributor', editorialWorkStatus: 'open', editorialNextAction: 'editor-update', editorialActionNote: 'Check the revised conclusion.',
     imageListRequirement: 'required', indexingTermsRequirement: 'not-applicable', manuscriptReadiness: 'not-ready',
   };
   const backup = (record: unknown) => ({ format: 'editorial-review-tracker-backup', version: 2, collections: { chapters: [record] } });
   assert.deepEqual(chaptersFromBackup(backup(chapter)), [chapter]);
+  const introduction = { ...chapter, editorialWorkScope: 'introduction', editorialWorkStatus: 'not-started', editorialActionNote: 'Verify which draft to use.' };
+  delete (introduction as Partial<typeof chapter>).editorialNextAction;
+  assert.deepEqual(chaptersFromBackup(backup(introduction)), [introduction]);
+  for (const overrides of [{ editorialActionNote: 'x'.repeat(2001) }, { editorialActionNote: '   ' },
+    { editorialWorkStatus: 'settled' }, { editorialNextAction: undefined }]) {
+    assert.throws(() => chaptersFromBackup(backup({ ...chapter, ...overrides })), /invalid chapter metadata/i);
+  }
   assert.throws(() => chaptersFromBackup(backup({ ...chapter, editorialNextAction: 'invalid' })), /invalid chapter metadata/i);
 });

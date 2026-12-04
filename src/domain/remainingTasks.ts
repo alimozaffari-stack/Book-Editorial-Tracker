@@ -3,7 +3,8 @@ import { deriveChapterProgress } from './chapterProgress';
 
 export const taskCategories = ['Abstracts', 'Chapter Submissions', 'Feedback to Send', 'Revisions', 'Image Lists', 'Indexing Terms'] as const;
 export const allTasks = 'All remaining tasks';
-export const reportCategories = [allTasks, ...taskCategories, 'Editor Updates', 'Introduction', 'Needs review'] as const;
+export const additionalTaskCategories = ['Editor Updates', 'Chapter Content Review', 'Unclassified Editorial Actions', 'Introduction', 'Production Requirements to Check', 'Work Status to Check'] as const;
+export const reportCategories = [allTasks, ...taskCategories, ...additionalTaskCategories] as const;
 type Category = (typeof reportCategories)[number];
 type Task = { category: Category; action: string; reason: string };
 export type TaskReportRow = { chapter: Chapter; tasks: Task[] };
@@ -14,6 +15,7 @@ const actions = {
   'send-feedback': ['Feedback to Send', 'Send feedback'],
   revision: ['Revisions', 'Revision / editorial work'],
   'editor-update': ['Editor Updates', 'Editor update'],
+  'content-review': ['Chapter Content Review', 'Review chapter content'],
 } as const;
 
 function productionTask(category: 'Image Lists' | 'Indexing Terms', label: string, receipt: string, requirement: Chapter['imageListRequirement']): Task[] {
@@ -21,7 +23,7 @@ function productionTask(category: 'Image Lists' | 'Indexing Terms', label: strin
   if (requirement === 'required' && receipt === 'No') {
     return [{ category, action: 'Request ' + label, reason: 'Marked required and recorded as outstanding.' }];
   }
-  return [{ category: 'Needs review', action: 'Check ' + label,
+  return [{ category: 'Production Requirements to Check', action: 'Check ' + label,
     reason: requirement === 'required' ? 'This is required. Receipt is unconfirmed.' : 'Applicability has not been reviewed.' }];
 }
 
@@ -31,15 +33,18 @@ export function chapterTasks(chapter: Chapter): Task[] {
   if (chapter.editorialWorkScope === 'introduction') {
     if (chapter.editorialWorkStatus !== 'settled') {
       tasks.push({ category: 'Introduction', action: action?.[1] ?? 'Introduction',
-        reason: chapter.editorialWorkStatus === 'not-started' ? 'Introduction has not started.' : 'Review introduction work separately.' });
+        reason: chapter.editorialActionNote || (chapter.editorialWorkStatus === 'not-started' ? 'Introduction has not started.' : 'Review introduction work separately.') });
     }
   } else if (chapter.editorialWorkStatus !== 'settled') {
     const open = chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started';
     if (open && action) {
-      tasks.push({ category: action[0], action: action[1], reason: 'Recorded as the current editorial action.' });
+      tasks.push({ category: action[0], action: action[1], reason: chapter.editorialActionNote || 'Recorded as the current editorial action.' });
+    } else if (open) {
+      tasks.push({ category: 'Unclassified Editorial Actions', action: 'Classify next editorial action',
+        reason: 'Editorial work is outstanding. The next action has not been recorded.' });
     } else {
-      tasks.push({ category: 'Needs review', action: 'Review editorial action',
-        reason: open ? 'Editorial work is open. Select the current action in the chapter.' : 'Editorial work status is unclassified.' });
+      tasks.push({ category: 'Work Status to Check', action: 'Check editorial work status',
+        reason: 'Editorial work status has not been recorded.' });
     }
   }
   return [...tasks, ...productionTask('Image Lists', 'image list', chapter.imageListSubmitted, chapter.imageListRequirement),
@@ -51,7 +56,7 @@ export function filterTaskReport(chapters: Chapter[], category: Category, query 
   return chapters.flatMap(chapter => {
     if (search && ![chapter.id, chapter.title, chapter.contributorName].some(v => (v ?? '').toLocaleLowerCase().includes(search))) return [];
     const tasks = chapterTasks(chapter).filter(task => category === allTasks
-      ? task.category !== 'Needs review' && task.category !== 'Introduction' : task.category === category);
+      ? task.category !== 'Production Requirements to Check' && task.category !== 'Work Status to Check' && task.category !== 'Introduction' : task.category === category);
     return tasks.length ? [{ chapter, tasks }] : [];
   });
 }

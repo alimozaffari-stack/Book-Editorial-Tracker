@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3 - 2026-12-04
+
+- Keep open editorial work visible in older projects even when a next action has not been recorded. Separate chapter content review from production requirements that need checking.
+- Preview evidence-backed editorial actions and publisher-readiness decisions before applying each change.
+- Use the same readiness roster in the dashboard and compiler, with pending or unavailable files shown explicitly. A combined Word export is an internal working copy.
+
 ## 0.5.1 - 2026-12-03
 
 - Fix control-character validation in `isSafeText`, fail closed on navigation before local server readiness with exact origin checks, persist `selectedProjectRoot` only after a successful scan, and allow `..`-prefixed `.docx` filenames inside the selected project root.

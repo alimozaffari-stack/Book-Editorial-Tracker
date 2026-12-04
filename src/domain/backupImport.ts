@@ -25,7 +25,7 @@ const chapterStringFields: Array<keyof Chapter> = [
   'publisherSubmission', 'publisherSubmissionDate', 'typesetSubmission', 'typesetSubmissionDate', 'biographicalStatement', 'bioText',
   'abstractText', 'institutionalAffiliation', 'contactPerson', 'followUpContacted', 'dateFollowUpContacted', 'decisionToProceed', 'reasonIfNo',
   'imageListSubmitted', 'imagesMeetQc', 'indexingTermsSubmitted', 'updatedAt', 'updatedBy',
-  'editorialWorkScope', 'editorialWorkStatus', 'editorialNextAction', 'imageListRequirement', 'indexingTermsRequirement',
+  'editorialWorkScope', 'editorialWorkStatus', 'editorialNextAction', 'editorialActionNote', 'imageListRequirement', 'indexingTermsRequirement',
   'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256',
 ];
 const stages = new Set<ChapterStage>(['abstract', 'initial-manuscript', 'feedback-sent', 'revision', 'final-manuscript', 'publisher-submission', 'typeset-submission']);

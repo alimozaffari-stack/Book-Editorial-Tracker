@@ -52,7 +52,8 @@ export interface Chapter {
   indexingTermsSubmitted: string;
   editorialWorkStatus?: 'settled' | 'open' | 'not-started';
   editorialWorkScope?: 'contributor' | 'introduction';
-  editorialNextAction?: 'abstract' | 'initial-manuscript' | 'send-feedback' | 'revision' | 'editor-update';
+  editorialActionNote?: string;
+  editorialNextAction?: 'abstract' | 'initial-manuscript' | 'send-feedback' | 'revision' | 'editor-update' | 'content-review';
   imageListRequirement?: 'required' | 'not-applicable';
   indexingTermsRequirement?: 'required' | 'not-applicable';
   manuscriptReadiness?: 'ready' | 'not-ready';

@@ -3,7 +3,7 @@ import { Chapter } from '../types';
 import { CheckCircle2, Circle, AlertCircle } from 'lucide-react';
 import { deriveChapterProgress } from '../domain/chapterProgress';
 
-import { allTasks, chapterTasks, filterTaskReport, reportCategories, taskCategories, taskReportCsv } from '../domain/remainingTasks';
+import { additionalTaskCategories, allTasks, chapterTasks, filterTaskReport, reportCategories, taskCategories, taskReportCsv } from '../domain/remainingTasks';
 
 export function TasksView({ chapters }: { chapters: Chapter[] }) {
   const [category, setCategory] = useState<typeof reportCategories[number]>(allTasks);
@@ -12,6 +12,13 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
   const [message, setMessage] = useState('');
   const results = filterTaskReport(chapters, category, query);
   const tasksSummary = taskCategories.map(task => ({ label: task, missing: filterTaskReport(chapters, task, '').length }));
+  function selectCategory(label: typeof category) {
+    setCategory(label);
+    setMessage('');
+    const heading = document.getElementById('task-report-heading');
+    heading?.focus();
+    heading?.scrollIntoView({ block: 'start' });
+  }
   const exportReport = async () => {
     if (!window.editorialTracker) { setMessage('Report downloads are available in the desktop app.'); return; }
     setSaving(true); setMessage('');
@@ -32,7 +39,7 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Overall Volume Tasks</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {tasksSummary.map(task => (
-              <button type="button" key={task.label} aria-controls="task-report" aria-pressed={category === task.label} onClick={() => { setCategory(task.label); setMessage(''); const heading = document.getElementById('task-report-heading'); heading?.focus(); heading?.scrollIntoView({ block: 'start' }); }} className={`flex items-center justify-between p-4 text-left rounded-lg border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${category === task.label ? 'border-indigo-600 bg-indigo-50' : 'border-gray-100 bg-gray-50 hover:border-indigo-300'}`}>
+              <button type="button" key={task.label} aria-controls="task-report" aria-pressed={category === task.label} onClick={() => selectCategory(task.label)} className={`flex items-center justify-between p-4 text-left rounded-lg border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${category === task.label ? 'border-indigo-600 bg-indigo-50' : 'border-gray-100 bg-gray-50 hover:border-indigo-300'}`}>
                 <span className="font-medium text-gray-700">{task.label}</span>
                 <div className="flex items-center space-x-2">
                   <span className="text-2xl font-bold text-indigo-600">{task.missing}</span>
@@ -42,8 +49,8 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
             ))}
           </div>
           <div className="mt-4 flex flex-wrap gap-4">
-            {(['Editor Updates', 'Introduction', 'Needs review'] as const).map(label => (
-              <button type="button" key={label} aria-controls="task-report" aria-pressed={category === label} className="text-sm font-medium text-indigo-700 underline" onClick={() => setCategory(label)}>
+            {additionalTaskCategories.map(label => (
+              <button type="button" key={label} aria-controls="task-report" aria-pressed={category === label} className="text-sm font-medium text-indigo-700 underline" onClick={() => selectCategory(label)}>
                 {label} ({filterTaskReport(chapters, label).length})
               </button>
             ))}
@@ -52,7 +59,7 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
 
         <section id="task-report" className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-8" aria-labelledby="task-report-heading">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div><h2 id="task-report-heading" tabIndex={-1} className="text-lg font-semibold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">Work in progress report</h2><p className="mt-1 text-sm text-gray-600">Select a category to see the recorded action and its reason. Introduction work and records needing review have separate reports.</p></div>
+            <div><h2 id="task-report-heading" tabIndex={-1} className="text-lg font-semibold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">Work in progress report</h2><p className="mt-1 text-sm text-gray-600">All remaining tasks includes open chapters awaiting an action. Choose a category to see introduction work, unconfirmed production requirements or missing work statuses separately.</p></div>
             <button type="button" onClick={exportReport} disabled={saving} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50">{saving ? 'Saving...' : 'Save report as CSV'}</button>
           </div>
           <div className="mt-4 flex flex-wrap gap-4">
@@ -98,7 +105,7 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
                       {remaining.map(task => (
                         <span key={task.action} className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-white border border-gray-200 text-gray-600 shadow-sm">
                           <Circle className="w-3 h-3 mr-1.5 text-gray-400" />
-                          {task.category === 'Needs review' ? 'Needs review · ' : ''}{task.action}
+                          {task.action}
                         </span>
                       ))}
                     </div>
