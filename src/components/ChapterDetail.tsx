@@ -101,7 +101,10 @@ export function ChapterDetail({
     const { name, value } = e.target;
     setFormData((prev) => {
       if (!prev) return null;
-      return { ...(prev as any), [name]: (name === 'editorialWorkStatus' || name === 'editorialWorkScope' || name === 'manuscriptReadiness' || name === 'manuscriptReadyFile' || name === 'manuscriptReadyFileSha256') && !value ? undefined : value } as Chapter;
+      const optional = ['editorialWorkStatus', 'editorialWorkScope', 'editorialNextAction', 'imageListRequirement', 'indexingTermsRequirement', 'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256'];
+      const next = { ...prev, [name]: optional.includes(name) && !value ? undefined : value };
+      if (name === 'editorialWorkStatus' && value !== 'open' && value !== 'not-started') delete next.editorialNextAction;
+      return next;
     });
   };
 
@@ -292,6 +295,18 @@ export function ChapterDetail({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <label className="block text-sm font-medium text-gray-700">Chapter group<select name="editorialWorkScope" value={formData.editorialWorkScope ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unclassified</option><option value="contributor">Contributor chapter</option><option value="introduction">Introduction</option></select></label>
                 <label className="block text-sm font-medium text-gray-700">Editorial work status<select name="editorialWorkStatus" value={formData.editorialWorkStatus ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unclassified</option><option value="open">Open editorial action</option><option value="settled">Settled — no open editorial action</option><option value="not-started">Not started</option></select></label>
+                {(formData.editorialWorkStatus === 'open' || formData.editorialWorkStatus === 'not-started') && (
+                  <label className="block text-sm font-medium text-gray-700">Next editorial action
+                    <select name="editorialNextAction" value={formData.editorialNextAction ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2">
+                      <option value="">Needs review</option>
+                      <option value="abstract">Request abstract</option>
+                      <option value="initial-manuscript">Request initial manuscript</option>
+                      <option value="send-feedback">Send feedback</option>
+                      <option value="revision">Revision / editorial work</option>
+                      <option value="editor-update">Editor update</option>
+                    </select>
+                  </label>
+                )}
               </div>
             </section>
             <section className="mb-8" aria-labelledby="manuscript-ready-heading">
@@ -730,6 +745,16 @@ export function ChapterDetail({
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-5"
                   />
                 </div>
+                {(['imageListRequirement', 'indexingTermsRequirement'] as const).map(key => (
+                  <label key={key} className="block text-sm font-medium text-gray-700">
+                    {key === 'imageListRequirement' ? 'Image list requirement' : 'Indexing terms requirement'}
+                    <select name={key} value={formData[key] ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2">
+                      <option value="">Unreviewed</option>
+                      <option value="required">Required</option>
+                      <option value="not-applicable">Not applicable</option>
+                    </select>
+                  </label>
+                ))}
                 <SelectField
                   label="Image List Submitted"
                   name="imageListSubmitted"

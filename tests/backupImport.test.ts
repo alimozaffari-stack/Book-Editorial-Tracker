@@ -57,3 +57,14 @@ test('chaptersFromBackup rejects malformed backups', () => {
 test('backupCollectionCounts reports users and activity as informational only', () => {
   assert.deepEqual(backupCollectionCounts({ collections: { chapters: [1], users: [1, 2], auditEvents: [1, 2, 3] } }), { chapters: 1, users: 2, auditEvents: 3 });
 });
+
+test('backup chapter intake retains reviewed tasks, editorial scope and the readiness decision', () => {
+  const chapter = {
+    ...createChapter({ id: 'CH01', title: 'Example', contributorName: 'Example Author' }),
+    editorialWorkScope: 'contributor', editorialWorkStatus: 'open', editorialNextAction: 'editor-update',
+    imageListRequirement: 'required', indexingTermsRequirement: 'not-applicable', manuscriptReadiness: 'not-ready',
+  };
+  const backup = (record: unknown) => ({ format: 'editorial-review-tracker-backup', version: 2, collections: { chapters: [record] } });
+  assert.deepEqual(chaptersFromBackup(backup(chapter)), [chapter]);
+  assert.throws(() => chaptersFromBackup(backup({ ...chapter, editorialNextAction: 'invalid' })), /invalid chapter metadata/i);
+});

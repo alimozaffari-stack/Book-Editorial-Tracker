@@ -16,12 +16,14 @@ export function isSafeChapterId(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length < 100 && !/[\\/]/.test(value);
 }
 
-export function isSafeChapterMetadata(chapter: Pick<Chapter, 'id' | 'title' | 'folderUrl' | 'feedbackLink' | 'materials' | 'contributorDeclarations' | 'historyResolutions' | 'editorialWorkStatus' | 'editorialWorkScope' | 'manuscriptReadiness' | 'manuscriptReadyFile' | 'manuscriptReadyFileSha256'>): boolean {
+export function isSafeChapterMetadata(chapter: Pick<Chapter, 'id' | 'title' | 'folderUrl' | 'feedbackLink' | 'materials' | 'contributorDeclarations' | 'historyResolutions' | 'editorialNextAction' | 'imageListRequirement' | 'indexingTermsRequirement' | 'editorialWorkStatus' | 'editorialWorkScope' | 'manuscriptReadiness' | 'manuscriptReadyFile' | 'manuscriptReadyFileSha256'>): boolean {
   return isSafeChapterId(chapter.id) && typeof chapter.title === 'string' && chapter.title.trim().length > 0 && chapter.title.length < 500
     && isSafeProjectReference(chapter.folderUrl ?? '') && isSafeProjectReference(chapter.feedbackLink ?? '')
     && !chapterMaterialsError(chapter) && isSafeHistoryResolutions(chapter.historyResolutions)
     && (chapter.editorialWorkStatus === undefined || ['settled', 'open', 'not-started'].includes(chapter.editorialWorkStatus))
     && (chapter.editorialWorkScope === undefined || ['contributor', 'introduction'].includes(chapter.editorialWorkScope))
+    && (chapter.editorialNextAction === undefined || ['abstract', 'initial-manuscript', 'send-feedback', 'revision', 'editor-update'].includes(chapter.editorialNextAction))
+    && [chapter.imageListRequirement, chapter.indexingTermsRequirement].every(value => value === undefined || value === 'required' || value === 'not-applicable')
     && (chapter.manuscriptReadiness === undefined || ['ready', 'not-ready'].includes(chapter.manuscriptReadiness))
     && (chapter.manuscriptReadyFile ? chapter.manuscriptReadiness === 'ready' && isSafeHistorySource(chapter.manuscriptReadyFile) && /\.docx$/i.test(chapter.manuscriptReadyFile.trim()) && /^[a-f0-9]{64}$/i.test(chapter.manuscriptReadyFileSha256 ?? '') : !chapter.manuscriptReadyFileSha256);
 }

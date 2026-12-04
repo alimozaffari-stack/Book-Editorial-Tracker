@@ -89,6 +89,25 @@ test('LocalFileTrackerBackend creates, saves, reopens, edits, and saves syntheti
   assert.equal(afterReopen.chapters[0].manuscriptReadiness, 'ready');
   assert.equal(afterReopen.chapters[0].manuscriptReadyFile, undefined);
   assert.equal(afterReopen.chapters[0].title, 'Updated title');
+  const reviewed = await reopened.saveChapter({
+    ...afterReopen.chapters[0], editorialWorkStatus: 'open', editorialNextAction: 'revision',
+    imageListRequirement: 'required', indexingTermsRequirement: 'not-applicable',
+  }, 3, 'Local Editor');
+  assert.equal(reviewed.kind, 'ok');
+  const current = parsePortableProjectFile(storedContents).chapters[0];
+  assert.equal(current.editorialNextAction, 'revision');
+  assert.equal(current.imageListRequirement, 'required');
+  assert.equal(current.indexingTermsRequirement, 'not-applicable');
+  delete current.editorialNextAction;
+  delete current.imageListRequirement;
+  delete current.indexingTermsRequirement;
+  assert.equal((await reopened.saveChapter(current, 4, 'Local Editor')).kind, 'ok');
+  const cleared = parsePortableProjectFile(storedContents).chapters[0];
+  assert.equal(cleared.editorialNextAction, undefined);
+  assert.equal(cleared.imageListRequirement, undefined);
+  assert.equal(cleared.indexingTermsRequirement, undefined);
+  assert.equal(cleared.editorialWorkScope, 'contributor');
+  assert.equal(cleared.manuscriptReadiness, 'ready');
 });
 
 test('bulk undo restores the entire group in order, preserves later edits and refuses ID conflicts', async () => {

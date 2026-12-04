@@ -3,56 +3,15 @@ import { Chapter } from '../types';
 import { CheckCircle2, Circle, AlertCircle } from 'lucide-react';
 import { deriveChapterProgress } from '../domain/chapterProgress';
 
-export function getRemainingTasks(chapter: Chapter) {
-  const tasks = [];
-  const stage = deriveChapterProgress(chapter).currentStage.key;
-  if (stage === 'no-confirmed-history') tasks.push('Abstract');
-  if (['no-confirmed-history', 'abstract'].includes(stage)) tasks.push('Initial manuscript');
-  if (['no-confirmed-history', 'abstract', 'initial-manuscript'].includes(stage)) tasks.push('Send feedback');
-  if (['no-confirmed-history', 'abstract', 'initial-manuscript', 'feedback-sent'].includes(stage)) tasks.push('Revision');
-  if (chapter.imageListSubmitted !== 'Yes') tasks.push('Images');
-  if (chapter.indexingTermsSubmitted !== 'Yes') tasks.push('Indexing Terms');
-  return tasks;
-}
-
-export const taskCategories = [
-  { label: 'Abstracts', task: 'Abstract' },
-  { label: 'Chapter Submissions', task: 'Initial manuscript' },
-  { label: 'Feedback to Send', task: 'Send feedback' },
-  { label: 'Revisions', task: 'Revision' },
-  { label: 'Images', task: 'Images' },
-  { label: 'Indexing Terms', task: 'Indexing Terms' },
-] as const;
-
-export function filterTaskReport(chapters: Chapter[], category: string, query: string): Chapter[] {
-  const search = query.trim().toLocaleLowerCase();
-  const task = taskCategories.find(item => item.label === category)?.task;
-  return chapters.filter(chapter => {
-    const remaining = getRemainingTasks(chapter);
-    return (task ? remaining.includes(task) : remaining.length > 0)
-      && (!search || [chapter.id, chapter.title, chapter.contributorName].some(value => (value ?? '').toLocaleLowerCase().includes(search)));
-  });
-}
-
-function csvCell(value: string): string {
-  const safe = /^[\s\u0000-\u001f]*[=+\-@]/.test(value) ? `'${value}` : value;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
-
-export function taskReportCsv(chapters: Chapter[], category: string): string {
-  return '\uFEFF' + [
-    ['Report category', 'Chapter ID', 'Chapter title', 'Contributor', 'Current stage', 'Remaining tasks'],
-    ...chapters.map(chapter => [category, chapter.id, chapter.title, chapter.contributorName, deriveChapterProgress(chapter).currentStage.label, getRemainingTasks(chapter).join('; ')]),
-  ].map(row => row.map(value => csvCell(value ?? '')).join(',')).join('\r\n') + '\r\n';
-}
+import { allTasks, chapterTasks, filterTaskReport, reportCategories, taskCategories, taskReportCsv } from '../domain/remainingTasks';
 
 export function TasksView({ chapters }: { chapters: Chapter[] }) {
-  const [category, setCategory] = useState('All remaining tasks');
+  const [category, setCategory] = useState<typeof reportCategories[number]>(allTasks);
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const results = filterTaskReport(chapters, category, query);
-  const tasksSummary = taskCategories.map(task => ({ ...task, missing: filterTaskReport(chapters, task.label, '').length }));
+  const tasksSummary = taskCategories.map(task => ({ label: task, missing: filterTaskReport(chapters, task, '').length }));
   const exportReport = async () => {
     if (!window.editorialTracker) { setMessage('Report downloads are available in the desktop app.'); return; }
     setSaving(true); setMessage('');
@@ -82,20 +41,27 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
               </button>
             ))}
           </div>
+          <div className="mt-4 flex flex-wrap gap-4">
+            {(['Editor Updates', 'Introduction', 'Needs review'] as const).map(label => (
+              <button type="button" key={label} aria-controls="task-report" aria-pressed={category === label} className="text-sm font-medium text-indigo-700 underline" onClick={() => setCategory(label)}>
+                {label} ({filterTaskReport(chapters, label).length})
+              </button>
+            ))}
+          </div>
         </div>
 
         <section id="task-report" className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-8" aria-labelledby="task-report-heading">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div><h2 id="task-report-heading" tabIndex={-1} className="text-lg font-semibold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">Work in progress report</h2><p className="mt-1 text-sm text-gray-600">Select a category above or choose one below. Later recorded stages count earlier stages as complete. Unrecorded items may need checking.</p></div>
+            <div><h2 id="task-report-heading" tabIndex={-1} className="text-lg font-semibold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">Work in progress report</h2><p className="mt-1 text-sm text-gray-600">Select a category to see the recorded action and its reason. Introduction work and records needing review have separate reports.</p></div>
             <button type="button" onClick={exportReport} disabled={saving} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50">{saving ? 'Saving...' : 'Save report as CSV'}</button>
           </div>
           <div className="mt-4 flex flex-wrap gap-4">
-            <label className="text-sm font-medium text-gray-700">Category<select value={category} onChange={event => { setCategory(event.target.value); setMessage(''); }} className="mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm"><option>All remaining tasks</option>{taskCategories.map(item => <option key={item.label}>{item.label}</option>)}</select></label>
+            <label className="text-sm font-medium text-gray-700">Category<select value={category} onChange={event => { setCategory(event.target.value as typeof category); setMessage(''); }} className="mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm">{reportCategories.map(label => <option key={label}>{label}</option>)}</select></label>
             <label className="text-sm font-medium text-gray-700 flex-1 min-w-48">Find a chapter or contributor<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Chapter ID, title or contributor" className="mt-1 block w-full rounded border border-gray-300 p-2 text-sm" /></label>
           </div>
           <p className="mt-4 text-sm text-gray-600" aria-live="polite">{results.length} {results.length === 1 ? 'chapter' : 'chapters'} match{results.length === 1 ? 'es' : ''}. The CSV contains these results.</p>
           {message && <p role="status" className="mt-2 text-sm text-gray-700">{message}</p>}
-          {results.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[36rem] text-left text-sm"><thead><tr className="border-b text-gray-600"><th scope="col" className="py-2 pr-4">Chapter</th><th scope="col" className="py-2 pr-4">Contributor</th><th scope="col" className="py-2 pr-4">Current stage</th><th scope="col" className="py-2">Remaining tasks</th></tr></thead><tbody>{results.map(chapter => <tr key={chapter.id} className="border-b border-gray-100 align-top"><td className="py-3 pr-4"><span className="font-medium">{chapter.id}</span><br />{chapter.title}</td><td className="py-3 pr-4">{chapter.contributorName || 'Not recorded'}</td><td className="py-3 pr-4">{deriveChapterProgress(chapter).currentStage.label}</td><td className="py-3">{getRemainingTasks(chapter).join(', ')}</td></tr>)}</tbody></table></div> : <p className="mt-3 rounded bg-gray-50 p-4 text-sm text-gray-600">No chapters match this report. Try another category or clear your search.</p>}
+          {results.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[36rem] text-left text-sm"><thead><tr className="border-b text-gray-600"><th scope="col" className="py-2 pr-4">Chapter</th><th scope="col" className="py-2 pr-4">Contributor</th><th scope="col" className="py-2 pr-4">Current stage</th><th scope="col" className="py-2">Remaining tasks</th></tr></thead><tbody>{results.map(({chapter, tasks}) => <tr key={chapter.id} className="border-b border-gray-100 align-top"><td className="py-3 pr-4"><span className="font-medium">{chapter.id}</span><br />{chapter.title}</td><td className="py-3 pr-4">{chapter.contributorName || 'Not recorded'}</td><td className="py-3 pr-4">{deriveChapterProgress(chapter).currentStage.label}</td><td className="py-3">{tasks.map(task => <div key={task.action}>{task.action}<p className="text-sm text-gray-600">{task.reason}</p></div>)}</td></tr>)}</tbody></table></div> : <p className="mt-3 rounded bg-gray-50 p-4 text-sm text-gray-600">No chapters match this report. Try another category or clear your search.</p>}
         </section>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -104,7 +70,7 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
           </div>
           <div className="divide-y divide-gray-100">
             {chapters.map(chapter => {
-              const remaining = getRemainingTasks(chapter);
+              const remaining = chapterTasks(chapter);
               const isComplete = remaining.length === 0;
               
               return (
@@ -117,12 +83,12 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
                     {isComplete ? (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
                         <CheckCircle2 className="w-4 h-4 mr-1" />
-                        Complete
+                        No recorded actions
                       </span>
                     ) : (
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
                         <AlertCircle className="w-4 h-4 mr-1" />
-                        {remaining.length} tasks
+                        {remaining.length} {remaining.length === 1 ? 'item' : 'items'}
                       </span>
                     )}
                   </div>
@@ -130,9 +96,9 @@ export function TasksView({ chapters }: { chapters: Chapter[] }) {
                   {!isComplete && (
                     <div className="mt-4 flex flex-wrap gap-2">
                       {remaining.map(task => (
-                        <span key={task} className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-white border border-gray-200 text-gray-600 shadow-sm">
+                        <span key={task.action} className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-white border border-gray-200 text-gray-600 shadow-sm">
                           <Circle className="w-3 h-3 mr-1.5 text-gray-400" />
-                          {task}
+                          {task.category === 'Needs review' ? 'Needs review · ' : ''}{task.action}
                         </span>
                       ))}
                     </div>

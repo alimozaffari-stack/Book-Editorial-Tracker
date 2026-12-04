@@ -38,7 +38,7 @@ function nextId(prefix: string): string {
 }
 
 function changedFields(incoming: Chapter, current: Chapter): string[] {
-  return Object.keys(incoming).filter(key =>
+  return [...new Set([...Object.keys(current), ...Object.keys(incoming)])].filter(key =>
     !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions'].includes(key)
     && (key === 'materials' || key === 'contributorDeclarations' || key === 'historyResolutions'
       ? key === 'historyResolutions' ? JSON.stringify(incoming.historyResolutions ?? []) !== JSON.stringify(current?.historyResolutions ?? []) : !sameEditableChapterField(key, incoming, current)

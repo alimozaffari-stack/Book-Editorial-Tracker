@@ -1,7 +1,7 @@
 import { Chapter, ChapterStage, ChapterStageRecord, WordCountSource } from '../types';
 import { createChapter } from '../utils/chapterImport';
 import { isSafeProjectReference } from './projectReference';
-import { isSafeChapterId, isSafeStageRecord, isSafeHistoryResolutions } from './chapterValidation';
+import { isSafeChapterId, isSafeChapterMetadata, isSafeStageRecord, isSafeHistoryResolutions } from './chapterValidation';
 import { chapterMaterialsError } from './chapterMaterials';
 import { validateProjectState } from './projectState';
 
@@ -25,6 +25,8 @@ const chapterStringFields: Array<keyof Chapter> = [
   'publisherSubmission', 'publisherSubmissionDate', 'typesetSubmission', 'typesetSubmissionDate', 'biographicalStatement', 'bioText',
   'abstractText', 'institutionalAffiliation', 'contactPerson', 'followUpContacted', 'dateFollowUpContacted', 'decisionToProceed', 'reasonIfNo',
   'imageListSubmitted', 'imagesMeetQc', 'indexingTermsSubmitted', 'updatedAt', 'updatedBy',
+  'editorialWorkScope', 'editorialWorkStatus', 'editorialNextAction', 'imageListRequirement', 'indexingTermsRequirement',
+  'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256',
 ];
 const stages = new Set<ChapterStage>(['abstract', 'initial-manuscript', 'feedback-sent', 'revision', 'final-manuscript', 'publisher-submission', 'typeset-submission']);
 const wordSources = new Set<WordCountSource>(['docx-properties', 'calculated', 'manual']);
@@ -85,6 +87,7 @@ export function chaptersFromBackup(input: unknown): Chapter[] {
     if (raw.historyResolutions !== undefined) normalized.historyResolutions = raw.historyResolutions;
     if (raw.materials !== undefined) normalized.materials = raw.materials;
     if (raw.contributorDeclarations !== undefined) normalized.contributorDeclarations = raw.contributorDeclarations;
+    if (!isSafeChapterMetadata(normalized)) throw new Error('The backup contains invalid chapter metadata.');
     return { ...normalized, id: raw.id.trim(), title: raw.title.trim(), contributorName: raw.contributorName.trim() };
   });
 }

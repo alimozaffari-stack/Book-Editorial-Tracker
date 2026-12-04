@@ -52,6 +52,9 @@ export interface Chapter {
   indexingTermsSubmitted: string;
   editorialWorkStatus?: 'settled' | 'open' | 'not-started';
   editorialWorkScope?: 'contributor' | 'introduction';
+  editorialNextAction?: 'abstract' | 'initial-manuscript' | 'send-feedback' | 'revision' | 'editor-update';
+  imageListRequirement?: 'required' | 'not-applicable';
+  indexingTermsRequirement?: 'required' | 'not-applicable';
   manuscriptReadiness?: 'ready' | 'not-ready';
   manuscriptReadyFile?: string;
   manuscriptReadyFileSha256?: string;
