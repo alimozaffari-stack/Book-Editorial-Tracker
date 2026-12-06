@@ -1,5 +1,5 @@
 import type { Chapter } from '../types';
-import { publisherDocument, publisherRoster } from './manuscriptCompiler';
+import { publisherDocument, publisherEligibilityConflicts, publisherRoster } from './manuscriptCompiler';
 import { chapterTasks } from './remainingTasks';
 
 export function projectOverview(chapters: Chapter[]) {
@@ -7,10 +7,12 @@ export function projectOverview(chapters: Chapter[]) {
   const open = contributors.filter(chapter =>
     chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started');
   const eligible = publisherRoster(chapters);
+  const conflicts = publisherEligibilityConflicts(chapters);
   const introductions = chapters.filter(chapter =>
     chapter.editorialWorkScope === 'introduction' && chapter.editorialWorkStatus !== 'settled');
   return {
     eligible,
+    conflicts,
     settled: contributors.filter(chapter => chapter.editorialWorkStatus === 'settled'),
     open,
     introductions,

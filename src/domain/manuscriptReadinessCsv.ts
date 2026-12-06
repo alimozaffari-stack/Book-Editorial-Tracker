@@ -1,6 +1,7 @@
 import { Chapter, ProjectState } from '../types';
 import { parseRows } from '../utils/chapterImport';
 import { isSafeChapterMetadata, isSafeHistorySource } from './chapterValidation';
+import { isPublisherEligible } from './manuscriptCompiler';
 
 const columns=['format_version','project_id','chapter_id','contributor_name','readiness','chapter_file','file_sha256'];
 export const readinessTemplate=columns.join(',')+'\n';
@@ -27,7 +28,8 @@ export function planReadiness(csv:string,project:ProjectState,chapters:Chapter[]
     if(!['','ready','not-ready'].includes(status))return fail('Readiness must be ready, not-ready or blank.');
     if(file&&(!isSafeHistorySource(file)||!/\.docx$/i.test(file.trim())))return fail('Chapter file must be a safe HTTPS or project-relative .docx reference.');
     if(sha&&!/^[a-f0-9]{64}$/i.test(sha))return fail('File SHA-256 must be 64 hexadecimal characters.');
-    if(file && (status || chapter.manuscriptReadiness)!=='ready')return fail('A chapter file requires Ready.');
+    const effectiveReadiness = (status || chapter.manuscriptReadiness || undefined) as Chapter['manuscriptReadiness'];
+    if (file && !isPublisherEligible({ ...chapter, manuscriptReadiness: effectiveReadiness }) && effectiveReadiness !== 'ready') return fail('A chapter file requires Ready or a settled contributor chapter.');
     const changes:Partial<Chapter>={};
     for(const [key,value] of [['manuscriptReadiness',status],['manuscriptReadyFile',file],['manuscriptReadyFileSha256',sha]] as const){if(!value)continue; const previous=chapter[key]??''; if(previous&&previous!==value)return fail(`${key} already has a different value; edit the chapter manually.`,'conflict'); if(!previous)(changes as Record<string,string>)[key]=value;}
     if(status==='not-ready'&&chapter.manuscriptReadyFile)return fail('Existing file conflicts with not-ready.','conflict');

@@ -138,6 +138,7 @@ async function resolveStageSourceFile({
   sourceSha256,
   selectedProjectRoot,
   indexPath,
+  failOnRelativeHashMismatch = false,
 }) {
   const hasRelativePath = typeof sourceRelativePath === 'string' && sourceRelativePath.length > 0;
   const hasHash = typeof sourceSha256 === 'string' && sourceSha256.length > 0;
@@ -149,6 +150,9 @@ async function resolveStageSourceFile({
       if (!isSha256(sourceSha256)) return relativeResult;
       const verified = await verifyLocatedStageFile(relativeResult.filePath, sourceSha256);
       if (verified.ok) return verified;
+      if (failOnRelativeHashMismatch) {
+        return { ok: false, message: verified.message, changedOnDisk: true };
+      }
       relativeFailureMessage = verified.message;
     } else {
       relativeFailureMessage = relativeResult.message;
@@ -185,11 +189,11 @@ async function resolveIndexedStageFile(sourceSha256, indexPath) {
     const indexContent = fs.readFileSync(indexPath, 'utf8');
     const index = JSON.parse(indexContent);
     
-    if (!index.entries || !index.entries[sourceSha256]) {
+    const normalizedHash = sourceSha256.toLowerCase();
+    const filePath = index.entries?.[sourceSha256] ?? index.entries?.[normalizedHash];
+    if (!filePath) {
       return { ok: false, message: 'This document is not available on this computer. Choose the project folder in Backups & intake, or select the document again.' };
     }
-    
-    const filePath = index.entries[sourceSha256];
     
     // Check if file exists
     if (!fs.existsSync(filePath)) {

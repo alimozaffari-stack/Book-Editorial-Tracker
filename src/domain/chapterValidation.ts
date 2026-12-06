@@ -29,7 +29,13 @@ export function isSafeChapterMetadata(chapter: Pick<Chapter, 'id' | 'title' | 'f
         || (!!chapter.editorialNextAction && (chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started')))))
     && [chapter.imageListRequirement, chapter.indexingTermsRequirement].every(value => value === undefined || value === 'required' || value === 'not-applicable')
     && (chapter.manuscriptReadiness === undefined || ['ready', 'not-ready'].includes(chapter.manuscriptReadiness))
-    && (chapter.manuscriptReadyFile ? chapter.manuscriptReadiness === 'ready' && isSafeHistorySource(chapter.manuscriptReadyFile) && /\.docx$/i.test(chapter.manuscriptReadyFile.trim()) && /^[a-f0-9]{64}$/i.test(chapter.manuscriptReadyFileSha256 ?? '') : !chapter.manuscriptReadyFileSha256);
+    && (chapter.manuscriptReadyFile
+      ? (chapter.manuscriptReadiness === 'ready'
+          || (!chapter.manuscriptReadiness && chapter.editorialWorkScope === 'contributor' && chapter.editorialWorkStatus === 'settled'))
+        && isSafeHistorySource(chapter.manuscriptReadyFile)
+        && /\.docx$/i.test(chapter.manuscriptReadyFile.trim())
+        && /^[a-f0-9]{64}$/i.test(chapter.manuscriptReadyFileSha256 ?? '')
+      : !chapter.manuscriptReadyFileSha256);
 }
 
 export function isSafeStageRecord(record: ChapterStageRecord): boolean {

@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const JSZip = require('jszip');
 const { combineDocx } = require('./ooxml-combine.cjs');
 
@@ -130,18 +131,36 @@ function safeFileName(value, fallback) {
 
 async function buildSourceArchive(projectName, sources, options) {
   const zip = new JSZip();
-  for (const item of sources) {
-    zip.file(`${safeFileName(item.section.id, 'chapter')}/${safeFileName(item.sourceFileName, 'source.docx')}`, item.bytes);
-  }
+  const seenPaths = new Set();
+  const manifestChapters = [];
+  sources.forEach((item, index) => {
+    const entryPath = `${safeFileName(item.section.id, 'chapter')}/${safeFileName(item.sourceFileName, 'source.docx')}`;
+    const collisionKey = entryPath.toLowerCase();
+    if (seenPaths.has(collisionKey)) {
+      throw new Error(`Duplicate archive entry path: ${entryPath}`);
+    }
+    seenPaths.add(collisionKey);
+    zip.file(entryPath, item.bytes);
+    manifestChapters.push({
+      sequence: index + 1,
+      id: item.section.id,
+      title: item.section.title,
+      entryPath,
+      bytes: item.bytes.length,
+      sha256: crypto.createHash('sha256').update(item.bytes).digest('hex'),
+      contributorName: item.section.contributorName,
+      contributorEmail: item.section.contributorEmail,
+      institutionalAffiliation: item.section.institutionalAffiliation,
+      stage: item.section.stage,
+      roundNumber: item.section.roundNumber,
+      effectiveOn: item.section.effectiveOn,
+    });
+  });
   if (options.includeMetadata) {
     zip.file('manuscript-metadata.json', JSON.stringify({
       projectName,
       compiledAt: new Date().toISOString(),
-      chapters: sources.map(({ section }) => ({
-        id: section.id, title: section.title, contributorName: section.contributorName,
-        contributorEmail: section.contributorEmail, institutionalAffiliation: section.institutionalAffiliation,
-        stage: section.stage, roundNumber: section.roundNumber, effectiveOn: section.effectiveOn,
-      })),
+      chapters: manifestChapters,
     }, null, 2));
   }
   if (options.includeAbstracts) {

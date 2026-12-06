@@ -19,13 +19,22 @@ interface CompileManuscriptChapter {
   source: CompileManuscriptSource;
 }
 
+interface CompileManuscriptProjectContext {
+  fileToken: string;
+  storageMode: 'local' | 'shared';
+  expectedProjectRevision: number;
+  expectedProjectHash: string;
+}
+
 interface CompileManuscriptRequest {
+  mode?: 'publisher' | 'stages';
   format: CompileManuscriptFormat;
   projectName: string;
   includeAbstracts: boolean;
   includeMetadata: boolean;
   template?: { fileName: string; bytes: Uint8Array };
   legacyFolderToken?: string;
+  projectContext?: CompileManuscriptProjectContext;
   chapters: CompileManuscriptChapter[];
 }
 

@@ -46,20 +46,62 @@ export function latestCompilerSource(
 
 export type CompilerMode = 'stages' | 'publisher';
 
+export function isPublisherEligible(
+  chapter: Pick<Chapter, 'editorialWorkScope' | 'editorialWorkStatus' | 'manuscriptReadiness'>,
+): boolean {
+  if (chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started') return false;
+  if (chapter.editorialWorkScope === 'introduction' && chapter.editorialWorkStatus !== 'settled') return false;
+  if (chapter.manuscriptReadiness === 'not-ready') return false;
+  if (chapter.manuscriptReadiness === 'ready') return true;
+  return chapter.editorialWorkScope === 'contributor' && chapter.editorialWorkStatus === 'settled';
+}
+
 export function publisherRoster(chapters: Chapter[]): Chapter[] {
-  return chapters.filter(chapter => chapter.manuscriptReadiness === 'ready'
-    && chapter.editorialWorkStatus !== 'open' && chapter.editorialWorkStatus !== 'not-started')
+  return chapters.filter(isPublisherEligible).sort(compareChaptersBySequence);
+}
+
+export function publisherEligibilityConflicts(chapters: Chapter[]): Chapter[] {
+  return chapters
+    .filter(chapter =>
+      (chapter.manuscriptReadiness === 'ready' && !isPublisherEligible(chapter))
+      || (chapter.manuscriptReadiness === 'not-ready' && chapter.editorialWorkStatus === 'settled'))
     .sort(compareChaptersBySequence);
 }
 
 export function publisherDocument(chapter: Chapter): CompileManuscriptSource | undefined {
-  const file = chapter.manuscriptReadyFile;
-  if (!file || !chapter.manuscriptReadyFileSha256 || !/^[a-f0-9]{64}$/i.test(chapter.manuscriptReadyFileSha256)) return;
+  const file = chapter.manuscriptReadyFile?.trim();
+  const sha256 = chapter.manuscriptReadyFileSha256?.trim();
+  if (!file || !sha256 || !/^[a-f0-9]{64}$/i.test(sha256)) return;
   return {
     stage: 'publisher-ready-file',
     sourceFileName: file.split('/').pop(),
     sourceRelativePath: /^https:\/\//i.test(file) ? undefined : file,
-    sourceSha256: chapter.manuscriptReadyFileSha256,
+    sourceSha256: sha256.toLowerCase(),
+  };
+}
+
+export function buildPublisherSourceCheckRequest(
+  chapters: Chapter[],
+  projectName: string,
+  projectContext?: CompileManuscriptProjectContext,
+): CompileManuscriptRequest {
+  const roster = publisherRoster(chapters);
+  return {
+    mode: 'publisher',
+    format: 'docx',
+    projectName,
+    includeAbstracts: false,
+    includeMetadata: false,
+    ...(projectContext ? { projectContext } : {}),
+    chapters: roster.flatMap(chapter => {
+      const source = publisherDocument(chapter);
+      if (!source) return [];
+      return [{
+        id: chapter.id,
+        title: chapter.title,
+        source,
+      }];
+    }),
   };
 }
 
@@ -71,40 +113,51 @@ export function buildCompileManuscriptRequest(
   includeAbstracts: boolean,
   includeMetadata: boolean,
   mode: CompilerMode = 'stages',
+  projectContext?: CompileManuscriptProjectContext,
 ): CompileManuscriptRequest {
-  if (mode === 'publisher') chapters = publisherRoster(chapters);
-  const totalAbstractLength = chapters.reduce((acc, c) => acc + (c.abstractText?.length || 0), 0);
-  if (chapters.length > 100) throw new Error('Maximum compiler limit is 100 chapters.');
+  const targetChapters = mode === 'publisher' ? publisherRoster(chapters) : chapters;
+  const totalAbstractLength = targetChapters.reduce((acc, c) => acc + (c.abstractText?.length || 0), 0);
+  if (targetChapters.length > 100) throw new Error('Maximum compiler limit is 100 chapters.');
   if (totalAbstractLength > 500000) throw new Error('Aggregate abstract length exceeds 500,000 characters limit.');
 
+  const sorted = targetChapters.slice().sort(compareChaptersBySequence);
+  if (mode === 'publisher') {
+    if (sorted.length === 0) {
+      throw new Error('Publisher compilation requires at least one eligible chapter.');
+    }
+    const missingIds = sorted.filter(chapter => !publisherDocument(chapter)).map(chapter => chapter.id);
+    if (missingIds.length > 0) {
+      throw new Error(`Publisher compilation requires approved files for all eligible chapters; missing: ${missingIds.join(', ')}.`);
+    }
+  }
+
   return {
+    mode,
     format,
     projectName,
     includeAbstracts,
     includeMetadata,
-    chapters: chapters
-      .slice()
-      .sort(compareChaptersBySequence)
-      .flatMap(chapter => {
-        const source = mode === 'publisher' ? publisherDocument(chapter) : latestCompilerSource(chapter, selectedStages);
-        if (!source) return [];
-        return [{
-          id: chapter.id,
-          title: chapter.title,
-          contributorName: includeMetadata ? chapter.contributorName : undefined,
-          contributorEmail: includeMetadata ? chapter.contributorEmail : undefined,
-          institutionalAffiliation: includeMetadata ? chapter.institutionalAffiliation : undefined,
-          abstractText: includeAbstracts ? chapter.abstractText : undefined,
-          source: {
-            stage: source.stage,
-            roundNumber: source.roundNumber,
-            effectiveOn: source.effectiveOn,
-            sourceFileName: source.sourceFileName,
-            sourceRelativePath: source.sourceRelativePath,
-            sourceSha256: source.sourceSha256,
-          },
-        }];
-      }),
+    ...(projectContext ? { projectContext } : {}),
+    chapters: sorted.flatMap(chapter => {
+      const source = mode === 'publisher' ? publisherDocument(chapter) : latestCompilerSource(chapter, selectedStages);
+      if (!source) return [];
+      return [{
+        id: chapter.id,
+        title: chapter.title,
+        contributorName: includeMetadata ? chapter.contributorName : undefined,
+        contributorEmail: includeMetadata ? chapter.contributorEmail : undefined,
+        institutionalAffiliation: includeMetadata ? chapter.institutionalAffiliation : undefined,
+        abstractText: includeAbstracts ? chapter.abstractText : undefined,
+        source: {
+          stage: source.stage,
+          roundNumber: source.roundNumber,
+          effectiveOn: source.effectiveOn,
+          sourceFileName: source.sourceFileName,
+          sourceRelativePath: source.sourceRelativePath,
+          sourceSha256: source.sourceSha256,
+        },
+      }];
+    }),
   };
 }
 

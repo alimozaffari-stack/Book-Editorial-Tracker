@@ -75,6 +75,7 @@ function AppContent() {
   useEffect(() => { backendRef.current = backend; }, [backend]);
 
   const [projectRevision, setProjectRevision] = useState(0);
+  const [projectFileHash, setProjectFileHash] = useState('');
   const [deletions, setDeletions] = useState<{ generationId: string; entries: { chapter: Chapter; index: number }[] }[]>([]);
   const deletion = deletions[deletions.length - 1];
   const [undoBusy, setUndoBusy] = useState(false);
@@ -169,6 +170,7 @@ function AppContent() {
     setProject(null);
     setChapters([]);
     setActivity([]);
+    setProjectFileHash('');
     setStorageKind(null);
     setJsonBackupExportedAt(null);
     setEditingChapter(null);
@@ -191,6 +193,7 @@ function AppContent() {
       setChapters(snapshot.chapters);
       setActivity(snapshot.activity);
       setProjectRevision(snapshot.revision);
+      if (snapshot.fileHash) setProjectFileHash(snapshot.fileHash);
       if (backupRevision.current !== snapshot.revision) setJsonBackupExportedAt(null);
       setLocalSaveNeedsCopy(false);
       setRuntimeError(null);
@@ -887,7 +890,24 @@ function AppContent() {
               onChoose={handleProjectChoice}
             />}
             {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={setEditingChapter} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} />}
-            {activeTab === 'chapters' && <ChapterList chapters={chapters} onOpenMaterials={() => setActiveTab('materials')} projectName={project?.name ?? 'Compiled manuscript'} onEdit={setEditingChapter} onBatchUpdate={handleBatchUpdateChapterFields} onCreate={handleCreateChapters} onDelete={handleDeleteChapters} onImportChapters={() => handleProjectChoice('import-csv-json')} canEdit={canEdit} canDelete={canDelete} />}
+            {activeTab === 'chapters' && <ChapterList
+              chapters={chapters}
+              onOpenMaterials={() => setActiveTab('materials')}
+              projectName={project?.name ?? 'Compiled manuscript'}
+              projectContext={openedFileToken.current && projectFileHash ? {
+                fileToken: openedFileToken.current,
+                storageMode: isSharedMode ? 'shared' : 'local',
+                expectedProjectRevision: projectRevision,
+                expectedProjectHash: projectFileHash,
+              } : undefined}
+              onEdit={setEditingChapter}
+              onBatchUpdate={handleBatchUpdateChapterFields}
+              onCreate={handleCreateChapters}
+              onDelete={handleDeleteChapters}
+              onImportChapters={() => handleProjectChoice('import-csv-json')}
+              canEdit={canEdit}
+              canDelete={canDelete}
+            />}
             {activeTab === 'materials' && <ChapterMaterialsView chapters={chapters} onExport={saveLocalExport} editable={canEdit} onDirtyChange={setMaterialsDirty}
               onSave={chapter => handleSaveChapter(chapter, false)}
               onUpload={window.editorialTracker?.uploadChapterMaterial && openedFileToken.current ? async () => {

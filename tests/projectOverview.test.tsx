@@ -67,3 +67,63 @@ test('classification and report filters change action names without losing work 
   assert.deepEqual(ids(filterTaskReport(records, 'Editor Updates').map(row => row.chapter)), ['CH04','CH08']);
   assert.deepEqual(ids(filterTaskReport(records, 'Feedback to Send').map(row => row.chapter)), ['CH10']);
 });
+
+test('settled contributor with blank readiness is eligible while preserving explicit decisions, conflicts and unfinished introduction separation', async () => {
+  const { parsePortableProjectFile, serializePortableProjectFile } = await import('../src/storage/projectFileFormat');
+  const legacySettledBlank = createChapter({ id: 'CH01', title: 'Legacy settled blank', contributorName: 'Writer A' });
+  legacySettledBlank.editorialWorkScope = 'contributor';
+  legacySettledBlank.editorialWorkStatus = 'settled';
+
+  const legacySettledWithFile = createChapter({ id: 'CH02', title: 'Legacy settled with file', contributorName: 'Writer B' });
+  legacySettledWithFile.editorialWorkScope = 'contributor';
+  legacySettledWithFile.editorialWorkStatus = 'settled';
+  legacySettledWithFile.manuscriptReadyFile = 'sources/CH02.docx';
+  legacySettledWithFile.manuscriptReadyFileSha256 = 'b'.repeat(64);
+
+  const explicitNotReadyConflict = createChapter({ id: 'CH03', title: 'Settled but explicit not-ready', contributorName: 'Writer C' });
+  explicitNotReadyConflict.editorialWorkScope = 'contributor';
+  explicitNotReadyConflict.editorialWorkStatus = 'settled';
+  explicitNotReadyConflict.manuscriptReadiness = 'not-ready';
+
+  const openReadyConflict = createChapter({ id: 'CH04', title: 'Open but explicit ready', contributorName: 'Writer D' });
+  openReadyConflict.editorialWorkScope = 'contributor';
+  openReadyConflict.editorialWorkStatus = 'open';
+  openReadyConflict.manuscriptReadiness = 'ready';
+
+  const introUnfinished = createChapter({ id: 'CH00', title: 'Introduction', contributorName: 'Editors' });
+  introUnfinished.editorialWorkScope = 'introduction';
+  introUnfinished.editorialWorkStatus = 'not-started';
+
+  const introReadyConflict = createChapter({ id: 'CH00B', title: 'Introduction marked ready', contributorName: 'Editors' });
+  introReadyConflict.editorialWorkScope = 'introduction';
+  introReadyConflict.editorialWorkStatus = 'open';
+  introReadyConflict.manuscriptReadiness = 'ready';
+
+  const chapters = [introUnfinished, introReadyConflict, legacySettledBlank, legacySettledWithFile, explicitNotReadyConflict, openReadyConflict];
+  const timestamp = '2026-01-01T00:00:00.000Z';
+  const serialized = serializePortableProjectFile({
+    format: 'book-editorial-tracker-project',
+    version: 1,
+    projectRevision: 5,
+    savedAt: timestamp,
+    savedBy: 'Editor',
+    project: { name: 'Legacy Book', generationId: 'legacy-book', startedAt: timestamp, startedBy: 'Editor', updatedAt: timestamp },
+    chapters,
+    activity: [],
+  });
+  const reopened = parsePortableProjectFile(serialized);
+  assert.equal(reopened.chapters.find(c => c.id === 'CH01')?.manuscriptReadiness, undefined);
+  assert.equal(reopened.chapters.find(c => c.id === 'CH02')?.manuscriptReadiness, undefined);
+
+  const o = projectOverview(reopened.chapters);
+  assert.deepEqual(ids(o.eligible), ['CH01', 'CH02']);
+  assert.deepEqual(ids(o.references), ['CH02']);
+  assert.deepEqual(ids(o.missingReferences), ['CH01']);
+  assert.deepEqual(ids(o.open), ['CH04']);
+  assert.deepEqual(ids(o.introductions), ['CH00', 'CH00B']);
+  assert.deepEqual(ids(o.conflicts), ['CH00B', 'CH03', 'CH04']);
+  assert.equal(filterTaskReport(reopened.chapters, allTasks).some(row => row.chapter.id === 'CH01'), false);
+
+  const modalHtml = renderToStaticMarkup(<CompileManuscriptModal chapters={[introUnfinished, legacySettledBlank]} projectName="Legacy Book" onClose={() => {}} />);
+  assert.match(modalHtml, /1 eligible for publisher compilation · 0 file references recorded · 1 file pending/);
+});

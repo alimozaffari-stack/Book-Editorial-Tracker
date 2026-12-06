@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.7 - Candidate
+
+- Count settled contributor chapters with blank legacy readiness in the eligible publisher roster without overriding explicit decisions or marking unfinished introductions eligible, and surface contradictory editorial/readiness fields for review.
+- Enforce the full authorised publisher roster, project revision/hash, active file token, duplicate rejection, and fail-closed on-disk SHA-256 verification at the Electron desktop save boundary before writing any file; label production-stage mode clearly as partial/internal.
+- Require schema v2 release gate receipts with independently inspected full publisher ZIP evidence (ordered IDs, per-file SHA-256 checks, reopened repeat, and partial/changed-file rejections) and saved-and-reopened CSV and folder intake comparisons.
+
 ## 0.5.6 - Candidate
 
 - Read revision rounds from explicit labels and keep scanned folder names separate from dispatch evidence.

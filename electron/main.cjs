@@ -22,6 +22,11 @@ const {
   extractDocxText,
   markdownForSections,
 } = require('./manuscript-compiler.cjs');
+const {
+  findDuplicateIds,
+  resolveSavedProjectContext,
+  validatePublisherCompileRequest,
+} = require('./publisher-compile-policy.cjs');
 
 function firebaseProfilePath() {
   return path.join(app.getPath('userData'), 'firebase-profile.json');
@@ -143,21 +148,52 @@ function sharedProjectLockPolicy() {
   });
 }
 
+const activeProjectBySender = new WeakMap();
+function rememberActiveProject(event, fileToken, storageMode) {
+  if (event?.sender && typeof fileToken === 'string' && fileToken) {
+    activeProjectBySender.set(event.sender, { fileToken, storageMode });
+  }
+}
+
 ipcMain.handle('list-recent-projects', () => projectFilePolicy().listRecentProjects());
-ipcMain.handle('open-recent-project', (_event, token, mode) => projectFilePolicy().openRecentProject(token, mode));
-ipcMain.handle('choose-project-file', async () => projectFilePolicy().chooseProjectFile());
-ipcMain.handle('choose-shared-project-file', async () => projectFilePolicy().chooseSharedProjectFile());
+ipcMain.handle('open-recent-project', (event, token, mode) => {
+  const result = projectFilePolicy().openRecentProject(token, mode);
+  if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, mode);
+  return result;
+});
+ipcMain.handle('choose-project-file', async (event) => {
+  const result = await projectFilePolicy().chooseProjectFile();
+  if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, 'local');
+  return result;
+});
+ipcMain.handle('choose-shared-project-file', async (event) => {
+  const result = await projectFilePolicy().chooseSharedProjectFile();
+  if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, 'shared');
+  return result;
+});
 ipcMain.handle('save-project-file', async (_event, payload) => projectFilePolicy().saveProjectFile(payload?.fileToken, payload?.expectedHash, payload?.contents));
-ipcMain.handle('save-project-file-as', async (_event, contents) => projectFilePolicy().saveProjectFileAs(contents));
+ipcMain.handle('save-project-file-as', async (event, contents) => {
+  const result = await projectFilePolicy().saveProjectFileAs(contents);
+  if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, 'local');
+  return result;
+});
 let localProjectSetupPolicy;
 function projectSetupPolicy() {
   localProjectSetupPolicy ??= createProjectSetupPolicy({ dialog, filePolicy: projectFilePolicy() });
   return localProjectSetupPolicy;
 }
 ipcMain.handle('plan-local-project-setup', () => projectSetupPolicy().planLocalProjectSetup());
-ipcMain.handle('create-local-project-from-plan', (_event, planToken, contents) => projectSetupPolicy().createLocalProjectFromPlan(planToken, contents));
+ipcMain.handle('create-local-project-from-plan', (event, planToken, contents) => {
+  const result = projectSetupPolicy().createLocalProjectFromPlan(planToken, contents);
+  if (result?.fileToken) rememberActiveProject(event, result.fileToken, 'local');
+  return result;
+});
 ipcMain.handle('ensure-local-chapter-folders', (_event, fileToken, chapters) => projectSetupPolicy().ensureLocalChapterFolders(fileToken, chapters));
-ipcMain.handle('save-shared-project-file-as', async (_event, contents) => projectFilePolicy().saveSharedProjectFileAs(contents));
+ipcMain.handle('save-shared-project-file-as', async (event, contents) => {
+  const result = await projectFilePolicy().saveSharedProjectFileAs(contents);
+  if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, 'shared');
+  return result;
+});
 const acquiredSharedLocks = new Map();
 ipcMain.handle('acquire-shared-project-lock', async (_event, fileToken, editorLabel, instanceId) => {
   const result = await sharedProjectLockPolicy().acquireSharedProjectLock(fileToken, editorLabel, instanceId);
@@ -319,7 +355,7 @@ function saveStageDocumentIndex(index) {
 
 function rememberStageDocument(sha256, filePath) {
   const index = loadStageDocumentIndex();
-  index.entries[sha256] = fs.realpathSync(filePath);
+  index.entries[String(sha256).toLowerCase()] = fs.realpathSync(filePath);
   saveStageDocumentIndex(index);
 }
 
@@ -476,7 +512,19 @@ ipcMain.handle('compile-manuscript', (event, request) => processManuscript(event
 async function processManuscript(event, request, checkOnly) {
   try {
     const format = compilerFormats[request?.format];
-    if (!format || !Array.isArray(request?.chapters) || request.chapters.length === 0 || request.chapters.length > 1000) {
+    const chapters = Array.isArray(request?.chapters) ? request.chapters : null;
+    if (!format || !chapters || chapters.length > 1000) {
+      throw new Error('The manuscript compiler request is invalid.');
+    }
+    if (request.mode !== undefined && request.mode !== 'publisher' && request.mode !== 'stages') {
+      throw new Error('The manuscript compiler mode is invalid.');
+    }
+    const hasPublisherStage = chapters.some(chapter => chapter?.source?.stage === 'publisher-ready-file');
+    const isPublisherMode = request.mode === 'publisher' || hasPublisherStage;
+    if (request.mode === 'stages' && hasPublisherStage) {
+      throw new Error('Publisher-ready files cannot be exported through production-stage mode.');
+    }
+    if (!isPublisherMode && chapters.length === 0) {
       throw new Error('The manuscript compiler request is invalid.');
     }
     const options = { includeAbstracts: request.includeAbstracts === true, includeMetadata: request.includeMetadata === true };
@@ -496,18 +544,114 @@ async function processManuscript(event, request, checkOnly) {
     const sections = [];
     const unavailableSources = [];
     const sources = [];
-    for (const chapter of request.chapters) {
+
+    if (isPublisherMode && !checkOnly) {
+      const activeProject = event?.sender ? activeProjectBySender.get(event.sender) : undefined;
+      const validated = await validatePublisherCompileRequest({
+        request,
+        projectFilePolicy: projectFilePolicy(),
+        activeProject,
+        resolveSourceFile: resolveStageSourceFile,
+        selectedProjectRoot,
+        indexPath: stageDocumentIndexPath(),
+      });
+      for (const savedChapter of validated.authorisedRoster) {
+        const reqChapter = chapters.find(ch => String(ch?.id ?? '').trim().toLowerCase() === String(savedChapter.id).trim().toLowerCase());
+        const verified = validated.verifiedFilesById.get(String(savedChapter.id).trim());
+        if (!reqChapter || !verified) {
+          throw new Error(`Publisher export blocked before writing: ${savedChapter.id}: verified file missing.`);
+        }
+        const bytes = verified.bytes;
+        if (request.format === 'docx' && (combinedSourceBytes += bytes.length) > 256 * 1024 * 1024) {
+          throw new Error('The combined Word sources exceed the 256 MiB safety limit.');
+        }
+        const section = {
+          id: compilerText(savedChapter.id, 100),
+          title: compilerText(savedChapter.title, 500),
+          contributorName: options.includeMetadata ? compilerText(reqChapter.contributorName ?? savedChapter.contributorName, 300) : '',
+          contributorEmail: options.includeMetadata ? compilerText(reqChapter.contributorEmail ?? savedChapter.contributorEmail, 320) : '',
+          institutionalAffiliation: options.includeMetadata ? compilerText(reqChapter.institutionalAffiliation ?? savedChapter.institutionalAffiliation, 500) : '',
+          abstractText: options.includeAbstracts ? compilerText(reqChapter.abstractText ?? savedChapter.abstractText, 100000) : '',
+          stage: 'publisher-ready-file',
+          roundNumber: undefined,
+          stageLabel: 'Publisher ready file',
+          effectiveOn: '',
+          paragraphs: request.format === 'md' ? await extractDocxText(bytes) : [],
+          sourceBytes: request.format === 'docx' ? bytes : undefined,
+        };
+        sections.push(section);
+        sources.push({ section, sourceFileName: verified.sourceFileName, bytes });
+      }
+      const projectName = compilerText(request.projectName, 500) || compilerText(validated.savedProject.project?.name, 500) || 'Compiled manuscript';
+      const output = request.format === 'md'
+        ? Buffer.from(markdownForSections(projectName, sections, options), 'utf8')
+        : request.format === 'docx'
+          ? await buildDocx(projectName, sections, options)
+          : await buildSourceArchive(projectName, sources, options);
+      const result = await dialog.showSaveDialog({
+        title: 'Save compiled manuscript',
+        defaultPath: path.join(app.getPath('documents'), compilerFileName(projectName, format.extension)),
+        filters: [{ name: format.name, extensions: [format.extension] }],
+      });
+      if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
+      if ([selectedProjectRoot, legacyRoot].some(root => root && isPathInsideResolvedRoot(root, result.filePath))) {
+        throw new Error('Choose a Save As destination outside the selected project folder.');
+      }
+      fs.writeFileSync(result.filePath, output);
+      return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
+    }
+
+    if (!isPublisherMode) {
+      const duplicateIds = findDuplicateIds(chapters);
+      if (duplicateIds.length > 0) {
+        throw new Error(`Duplicate chapter IDs are not allowed: ${duplicateIds.join(', ')}.`);
+      }
+    }
+
+    let checkProjectDir;
+    if (isPublisherMode && checkOnly && request.projectContext) {
+      const activeProject = event?.sender ? activeProjectBySender.get(event.sender) : undefined;
+      const resolvedProject = resolveSavedProjectContext({
+        projectContext: request.projectContext,
+        projectFilePolicy: projectFilePolicy(),
+        activeProject,
+      });
+      checkProjectDir = resolvedProject.projectDir;
+    }
+
+    for (const chapter of chapters) {
       const source = chapter?.source;
       if (source?.stage === 'publisher-ready-file' && !isSha256(source.sourceSha256)) throw new Error('Publisher compilation requires the approved document fingerprint.');
       if (!compilerText(chapter?.id, 100) || !compilerText(chapter?.title, 500) || !compilerStages.has(source?.stage)) {
         throw new Error('A chapter in the manuscript compiler request is invalid.');
       }
-      const resolved = await resolveStageSourceFile({
-        sourceRelativePath: source.sourceRelativePath,
-        sourceSha256: source.sourceSha256,
-        selectedProjectRoot: isSha256(source.sourceSha256) ? selectedProjectRoot : legacyRoot,
-        indexPath: stageDocumentIndexPath(),
-      });
+      const rootCandidates = isSha256(source.sourceSha256)
+        ? [selectedProjectRoot, checkProjectDir].filter(Boolean)
+        : [legacyRoot].filter(Boolean);
+      let resolved;
+      for (const candidateRoot of rootCandidates) {
+        const attempt = await resolveStageSourceFile({
+          sourceRelativePath: source.sourceRelativePath,
+          sourceSha256: source.sourceSha256,
+          selectedProjectRoot: candidateRoot,
+          indexPath: stageDocumentIndexPath(),
+          failOnRelativeHashMismatch: isPublisherMode,
+        });
+        if (attempt.ok || attempt.changedOnDisk) {
+          resolved = attempt;
+          break;
+        }
+        resolved = attempt;
+      }
+      if (!resolved) {
+        resolved = await resolveStageSourceFile({
+          sourceRelativePath: source.sourceRelativePath,
+          sourceSha256: source.sourceSha256,
+          selectedProjectRoot: undefined,
+          indexPath: stageDocumentIndexPath(),
+          failOnRelativeHashMismatch: isPublisherMode,
+        });
+      }
       if (!resolved.ok) {
         if (checkOnly) {
           unavailableSources.push({ chapterId: compilerText(chapter.id, 100), source });
@@ -547,7 +691,7 @@ async function processManuscript(event, request, checkOnly) {
       sources.push({ section, sourceFileName: source.sourceFileName || path.basename(resolved.filePath), bytes });
     }
     if (checkOnly) return {
-      cancelled: false, includedChapters: request.chapters.length - unavailableSources.length,
+      cancelled: false, includedChapters: chapters.length - unavailableSources.length,
       unavailableSource: unavailableSources[0], unavailableSources,
     };
     const projectName = compilerText(request.projectName, 500) || 'Compiled manuscript';

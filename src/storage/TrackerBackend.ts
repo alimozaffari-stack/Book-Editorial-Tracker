@@ -10,6 +10,7 @@ export interface TrackerSnapshot {
   chapters: Chapter[];
   activity: ActivityViewEvent[];
   revision: number;
+  fileHash?: string;
 }
 
 export interface TrackerBackend {

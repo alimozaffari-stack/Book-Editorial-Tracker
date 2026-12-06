@@ -52,6 +52,7 @@ interface ChapterListProps {
   onImportChapters: () => void;
   onOpenMaterials?: () => void;
   projectName: string;
+  projectContext?: CompileManuscriptProjectContext;
   canEdit: boolean;
   canDelete: boolean;
 }
@@ -65,6 +66,7 @@ export function ChapterList({
   onImportChapters,
   onOpenMaterials,
   projectName,
+  projectContext,
   canEdit,
   canDelete,
 }: ChapterListProps) {
@@ -186,7 +188,7 @@ export function ChapterList({
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      {showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} onClose={() => {
+      {showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} projectContext={projectContext} onClose={() => {
         setShowCompiler(false);
         compileButton.current?.focus();
       }} />}

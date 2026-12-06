@@ -436,6 +436,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       chapters: this.file.chapters.map(chapter => ({ ...chapter, submissions: chapter.submissions ? [...chapter.submissions] : undefined })),
       activity: this.file.activity.map(event => ({ ...event })),
       revision: this.file.projectRevision,
+      fileHash: this.currentHash,
     };
   }
 
