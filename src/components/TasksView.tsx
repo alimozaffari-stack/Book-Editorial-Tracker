@@ -67,6 +67,7 @@ export function TasksView({ chapters, initialCategory = allTasks }: { chapters: 
         <section aria-labelledby="outstanding-heading" className="mb-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
           <h2 id="outstanding-heading" className="text-lg font-semibold text-gray-900">Outstanding work and checks</h2>
           <p className="mt-1 text-sm text-gray-600">Open work follows recorded editorial actions and required production items. Unconfirmed requirements have their own report.</p>
+          {projectOverview(chapters).unclassified.length > 0 && <p className="mt-2 text-sm font-medium text-amber-800">Some open chapters have no classified next action. A zero in an action category does not include those chapters.</p>}
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
             {[...taskCategories, ...additionalTaskCategories].map(label => (
               <button type="button" key={label} aria-controls="task-report" aria-pressed={category === label}

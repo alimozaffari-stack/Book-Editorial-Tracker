@@ -6,7 +6,7 @@ import { serializePortableProjectFile, parsePortableProjectFile, PortableProject
 import { TrackerBackend, TrackerSnapshot } from '../src/storage/TrackerBackend';
 import { Chapter } from '../src/types';
 
-function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => {}) {
+function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => {}, verifyScannedFile: () => Promise<boolean> = async () => true) {
   const initial: PortableProjectFile = {
     format: 'book-editorial-tracker-project', version: 1, projectRevision: 0,
     savedAt: '2026-01-01T00:00:00.000Z', savedBy: 'test',
@@ -26,8 +26,8 @@ function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => 
   };
   const backend: TrackerBackend = shared
     ? new SharedFolderTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', instanceId: 'instance', canEdit: true,
-      fileApi: { verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFile: (token, _instance, expected, _revision, contents) => save(token, expected, contents), saveSharedProjectFileAs: async () => ({ cancelled: true }) } })
-    : new LocalFileTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', fileApi: { saveProjectFile: save } });
+      fileApi: { verifyScannedFile, verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFile: (token, _instance, expected, _revision, contents) => save(token, expected, contents), saveSharedProjectFileAs: async () => ({ cancelled: true }) } })
+    : new LocalFileTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', fileApi: { verifyScannedFile, saveProjectFile: save } });
   let snapshot: TrackerSnapshot;
   backend.subscribe(value => { snapshot = value; }, error => { throw new Error(error); });
   return { backend, snapshot: () => snapshot!, disk: () => parsePortableProjectFile(disk), writes: () => writes, reject: () => { reject = true; } };
@@ -42,6 +42,33 @@ const chapter = (id: string): Chapter => ({
 
 for (const shared of [false, true]) {
   const mode = shared ? 'shared' : 'local';
+  test(`${mode}: changed scanned bytes are rejected and matching bytes save`, async () => {
+    let matches = false;
+    const f = fixture(shared, async () => {}, async () => matches);
+    await f.backend.createChapters([chapter('A')], 'test', 'manual');
+    const record = { id: 'initial', stage: 'initial-manuscript' as const, effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00.000Z', recordedBy: 'test', state: 'active' as const, wordCount: 0, sourceRelativePath: 'a.docx', sourceSha256: 'a'.repeat(64) };
+    const plan = { entries: [{ chapterId: 'A', selected: true, inspected: true, reviewed: true, record, file: { relativePath: 'a.docx', extension: '.docx', sizeBytes: 1, filesystemModifiedAt: '2026-01-01T00:00:00.000Z' }, disposition: 'Ready' as const, message: '' }], expectedRevisions: { A: 1 } };
+    const before = JSON.stringify(f.disk());
+    await assert.rejects(f.backend.applyProjectImport({ ...plan, entries: [{ ...plan.entries[0], reviewed: false }] }, 'test'), /Review and select/);
+    assert.equal(JSON.stringify(f.disk()), before);
+    await assert.rejects(f.backend.applyProjectImport(plan, 'test'), /changed or could not be verified/);
+    assert.equal(JSON.stringify(f.disk()), before);
+    matches = true;
+    await f.backend.applyProjectImport(plan, 'test');
+    assert.equal(f.disk().chapters[0].initialChapterSubmission, 'Yes');
+  });
+  test(`${mode}: scanned dispatch is rejected while a manual event remains available`, async () => {
+    const f = fixture(shared);
+    await f.backend.createChapters([chapter('A')], 'test', 'manual');
+    const record = { id: 'event', stage: 'feedback-sent' as const, roundNumber: 0, effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00.000Z', recordedBy: 'test', state: 'active' as const, wordCount: 0 };
+    const plan = { entries: [{ chapterId: 'A', selected: true, inspected: true, record, file: { relativePath: 'a.docx', extension: '.docx', sizeBytes: 1, filesystemModifiedAt: '2026-01-01T00:00:00.000Z' }, disposition: 'Ready' as const, message: '' }], expectedRevisions: { A: 1 } };
+    const before = JSON.stringify(f.disk());
+    await assert.rejects(f.backend.applyProjectImport(plan, 'test'), /cannot establish a dispatch/);
+    assert.equal(JSON.stringify(f.disk()), before);
+    const result = await f.backend.appendStageRecord('A', record, 1, 'test');
+    assert.equal(result.kind, 'ok');
+    assert.equal(f.disk().chapters[0].feedbackSent, 'Yes');
+  });
   test(`${mode}: subsequent mutation cannot replace the first failed recovery candidate`, async () => {
     const f = fixture(shared);
     f.reject();

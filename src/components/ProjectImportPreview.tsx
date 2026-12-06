@@ -105,6 +105,7 @@ export function ProjectImportPreview({
             explicitly. Google Drive for desktop may download cloud-only
             selected files.
           </p>
+          <p className="mt-1 text-sm text-gray-600">Inspection checks document metadata. It does not establish editorial readiness or confirm that feedback or a publisher package was sent. Record confirmed dispatches separately.</p>
         </div>
         <div className="flex gap-3 text-sm">
           <button

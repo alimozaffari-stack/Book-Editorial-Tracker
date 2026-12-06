@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
+import { enforceReleaseGate } from './scripts/release-gate.mjs';
 
 const require = createRequire(import.meta.url);
 const electronVersion = require('electron/package.json').version;
@@ -54,6 +55,11 @@ function shouldIgnorePath(resourcePath) {
 
 export default {
   ...(forgeOutDir ? { outDir: forgeOutDir } : {}),
+  hooks: {
+    preMake: async () => {
+      enforceReleaseGate(path.join(forgeOutDir ?? path.resolve('out'), 'Book Editorial Tracker-win32-x64'));
+    },
+  },
   packagerConfig: {
     // NuGet cannot package the large monolithic archive produced when all
     // runtime modules are inside app.asar. Keep application code in ASAR and

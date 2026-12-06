@@ -573,6 +573,10 @@ function AppContent() {
         initialHash,
         editorLabel,
         fileApi: {
+          verifyScannedFile: async (relativePath, expectedSha256) => {
+            const file = await window.editorialTracker?.inspectProjectDocx(relativePath);
+            return !!file && file.sha256.toLowerCase() === expectedSha256.toLowerCase();
+          },
           saveProjectFile: (token, expectedHash, nextContents) => {
             if (!window.editorialTracker?.saveProjectFile) throw new Error('Local file saving API is unavailable.');
             return window.editorialTracker.saveProjectFile(token, expectedHash, nextContents);
@@ -592,6 +596,10 @@ function AppContent() {
         canEdit: canEditShared,
         onOwnershipLost: (message) => markSharedOwnershipLost(message),
         fileApi: {
+          verifyScannedFile: async (relativePath, expectedSha256) => {
+            const file = await window.editorialTracker?.inspectProjectDocx(relativePath);
+            return !!file && file.sha256.toLowerCase() === expectedSha256.toLowerCase();
+          },
           verifySharedOwnership: (token, instanceId) => {
             if (!window.editorialTracker?.verifySharedProjectLock) throw new Error('Shared lock verification is unavailable.');
             return window.editorialTracker.verifySharedProjectLock(token, instanceId);

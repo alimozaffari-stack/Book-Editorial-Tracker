@@ -10,17 +10,12 @@ export function chapterIdFromFolder(name: string): string | undefined {
 
 export function proposalFromStageFolder(name: string): ProjectStageProposal | undefined {
   const label = name.toUpperCase();
+  // A folder name is not evidence that feedback or a publisher package was sent.
+  if (label.includes('FEEDBACK') || label.includes('PUBLISHER')) return undefined;
   if (label.includes('ABSTRACT')) return { stage: 'abstract' };
-  if (label.includes('FEEDBACK')) {
-    const explicitRound = /(?:ROUND|REV(?:ISION)?)[ _-]?(\d+)/i.exec(name)?.[1];
-    const stagePrefixRound = /^\d+[ _-]+(\d+)(?:[ _-]|$)/.exec(name)?.[1];
-    const round = explicitRound ?? stagePrefixRound;
-    return { stage: 'feedback-sent', roundNumber: round === undefined ? undefined : Number(round) };
-  }
   if (label.includes('1ST MANUSCRIPT') || label.includes('INITIAL MANUSCRIPT')) return { stage: 'initial-manuscript' };
-  if (label.includes('REVISION')) { const round = /(\d+)/.exec(name)?.[1]; return { stage: 'revision', roundNumber: round ? Number(round) : undefined }; }
+  if (label.includes('REVISION')) { const round = /\bREVISION[ _-]?(\d+)\b/i.exec(name.replaceAll('_', ' '))?.[1]; return { stage: 'revision', roundNumber: round ? Number(round) : undefined }; }
   if (label.includes('FINAL MANUSCR')) return { stage: 'final-manuscript' };
-  if (label.includes('PUBLISHER')) return { stage: 'publisher-submission' };
   if (label.includes('TYPESET')) return { stage: 'typeset-submission' };
   return undefined;
 }

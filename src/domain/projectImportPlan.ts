@@ -19,6 +19,7 @@ export interface ProjectImportEntry {
   message: string;
   selected: boolean;
   inspected: boolean;
+  reviewed?: boolean;
   record?: ChapterStageRecord;
 }
 export interface ProjectImportPlan { entries: ProjectImportEntry[]; expectedRevisions: Record<string, number>; }
@@ -284,12 +285,12 @@ export function markProjectFileInspected(
         : false;
     const disposition = suspectedDuplicate || requiresRound || entry.disposition === 'Needs review' ? 'Needs review' : 'Ready';
     const message = disposition === 'Ready' ? 'Inspected and ready to add.' : requiresRound ? 'Enter the feedback or revision round before selecting this record.' : 'Review the proposed stage and round before selecting this record.';
-    return { ...entry, disposition, message, selected: disposition === 'Ready' || (entry.selected && !requiresRound), inspected: true, record };
+    return { ...entry, disposition, message: 'Inspection complete. Review the stage, date and source, then select this record to add.', selected: false, reviewed: false, inspected: true, record };
   }) };
 }
 
 export function setProjectEntrySelected(plan: ProjectImportPlan, relativePath: string, selected: boolean): ProjectImportPlan {
-  return { ...plan, entries: plan.entries.map(entry => entry.file.relativePath === relativePath && entry.chapterId && entry.proposal && entry.file.extension === '.docx' && (entry.disposition === 'Ready' || entry.disposition === 'Needs review') ? { ...entry, selected } : entry) };
+  return { ...plan, entries: plan.entries.map(entry => entry.file.relativePath === relativePath && entry.chapterId && entry.proposal && entry.file.extension === '.docx' && (entry.disposition === 'Ready' || entry.disposition === 'Needs review') ? { ...entry, selected, reviewed: entry.inspected && selected } : entry) };
 }
 
 export function updateProjectEntryProposal(plan: ProjectImportPlan, relativePath: string, proposal?: ProjectStageProposal): ProjectImportPlan {
@@ -314,7 +315,7 @@ export function updateProjectInspectedRecord(
     if (stage === 'revision' && (!Number.isInteger(roundNumber) || (roundNumber ?? 0) < 1)) return { ...entry, proposal: { stage, roundNumber }, record, selected: false, message: 'Enter a whole-number revision round of 1 or more.' };
     if (stage === 'feedback-sent' && (!Number.isInteger(roundNumber) || (roundNumber ?? -1) < 0)) return { ...entry, proposal: { stage, roundNumber }, record, selected: false, message: 'Enter a whole-number feedback round of 0 or more.' };
     if (!isCalendarDate(effectiveOn) || !Number.isInteger(wordCount) || wordCount < 0) return { ...entry, proposal: { stage, roundNumber }, record, selected: false, message: 'Confirm a valid date and whole-number word count.' };
-    return { ...entry, proposal: { stage, roundNumber }, record, selected: true, message: 'Reviewed and selected to add.' };
+    return { ...entry, proposal: { stage, roundNumber }, record, selected: false, reviewed: false, message: 'Review the changed record and select it to add.' };
   }) };
 }
 

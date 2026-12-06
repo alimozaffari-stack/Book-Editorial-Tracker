@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.6 - Candidate
+
+- Read revision rounds from explicit labels and keep scanned folder names separate from dispatch evidence.
+- Require review and recheck a scanned document before adding its record.
+- Add a private acceptance receipt check to the release workflow.
+
 ## 0.5.5 - 2026-12-06
 
 - Separate recorded chapter evidence from outstanding work in Tasks and provide a filtered CSV for each report.

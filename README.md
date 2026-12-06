@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.5 separates recorded chapter evidence from outstanding work, moves the dashboard charts to the top and keeps navigation visible while scrolling.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.6 requires review of inspected scan records and rechecks selected documents before saving.
 
 ## Download
 

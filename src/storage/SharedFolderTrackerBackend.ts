@@ -15,6 +15,7 @@ import {
 } from './projectFileFormat';
 
 export interface SharedProjectFileApi {
+  verifyScannedFile?(relativePath: string, expectedSha256: string): Promise<boolean>;
   verifySharedOwnership(fileToken: string, instanceId: string): Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock | null }>;
   saveSharedProjectFile(fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string): Promise<{ ok: boolean; hash?: string; message: string }>;
   saveSharedProjectFileAs(contents: string): Promise<{ cancelled: boolean; fileToken?: string; hash?: string }>;
@@ -150,10 +151,15 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       const changedChapters: Chapter[] = [];
       for (const entry of selected) {
         if (!entry.chapterId || !entry.record || !entry.inspected) throw new Error('Every selected file must be inspected and matched before it can be added.');
+        if (entry.record.stage === 'feedback-sent' || entry.record.stage === 'publisher-submission' || entry.record.stage === 'typeset-submission') throw new Error('A scanned file cannot establish a dispatch. Record the event separately with its evidence.');
+        if (!entry.reviewed) throw new Error('Review and select each inspected record before saving.');
         const index = nextFile.chapters.findIndex(chapter => chapter.id === entry.chapterId);
         if (index < 0) throw new Error(`Nothing was changed. ${entry.chapterId} no longer exists.`);
         const current = nextFile.chapters[index];
         if ((current.dataRevision ?? 0) !== plan.expectedRevisions[entry.chapterId]) throw new Error(`Nothing was changed. ${entry.chapterId} changed after the preview.`);
+        if (!entry.record.sourceSha256 || !/^[a-f0-9]{64}$/i.test(entry.record.sourceSha256)) throw new Error('A scanned file needs a valid fingerprint before it can be added.');
+        if (entry.record.sourceRelativePath !== entry.file.relativePath || !this.fileApi.verifyScannedFile || !await this.fileApi.verifyScannedFile(entry.file.relativePath, entry.record.sourceSha256)) throw new Error('The scanned file changed or could not be verified. Nothing was saved. Inspect it again.');
+        if ((current.submissions ?? []).some(record => record.state === 'active' && record.sourceSha256?.toLowerCase() === entry.record!.sourceSha256!.toLowerCase())) throw new Error('This file is already recorded for the chapter.');
         if (!isSafeStageRecord(entry.record)) throw new Error('A selected stage record still needs a valid stage, round, or word count.');
         const updated = {
           ...applyStageHistoryProjections(current, [...(current.submissions ?? []), entry.record]),

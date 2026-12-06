@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { findElectronZipDir } from '../forge.config.js';
+import { enforceReleaseGate } from './release-gate.mjs';
 
 const require = createRequire(import.meta.url);
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -83,3 +84,4 @@ const result = spawnSync(process.execPath, [packagerPath, ...args], {
 if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
+enforceReleaseGate(path.join(rootDir, outDir, 'Book Editorial Tracker-win32-x64'));
