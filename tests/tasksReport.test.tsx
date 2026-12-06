@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { Chapter } from '../src/types';
+import type { Chapter, ChapterStageRecord } from '../src/types';
 import { TasksView } from '../src/components/TasksView';
-import { chapterTasks, allTasks, filterTaskReport, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
-import { createChapter } from '../src/utils/chapterImport';
+import { chapterTasks, allTasks, filterTaskReport, evidenceMetrics, openContributors, unclassifiedContributors, reportCategories, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
+import { createChapter, parseRows } from '../src/utils/chapterImport';
 
 function chapter(id: string, extra: Partial<Chapter> = {}): Chapter {
   return { ...createChapter({ id, title: 'Example ' + id, contributorName: 'Writer ' + id }), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled', ...extra };
@@ -102,4 +102,88 @@ test('chapter content review is explicitly selected and counted independently of
   const csv = taskReportCsv(review, 'Chapter Content Review');
   assert.match(csv, /Review chapter content/);
   assert.doesNotMatch(csv, /Check image list/);
+});
+
+function stage(stage: ChapterStageRecord['stage'], state: ChapterStageRecord['state'] = 'active'): ChapterStageRecord {
+  return { id: stage + '-' + state, stage, state, effectiveOn: '2025-06-01', recordedAt: '2025-06-02', recordedBy: 'editor' };
+}
+
+test('saved evidence is counted once per chapter, independently of current actions and latest stage', () => {
+  const legacy = chapter('A', {
+    updatedAbstractSubmitted: 'Yes', initialChapterSubmission: 'Yes', feedbackSent: 'Yes',
+    revision01Submitted: 'Yes', imageListSubmitted: 'Yes', indexingTermsSubmitted: 'Yes',
+  });
+  delete legacy.submissions;
+  delete legacy.editorialNextAction;
+  delete legacy.imageListRequirement;
+  delete legacy.indexingTermsRequirement;
+  const current = chapter('B', {
+    submissions: [stage('initial-manuscript'), stage('feedback-sent'), stage('revision'), { ...stage('revision'), roundNumber: 2 }],
+    abstractText: 'An abstract saved in the chapter.',
+    imageListSubmitted: 'N/A', indexingTermsRequirement: 'not-applicable',
+  });
+  const noReceipt = chapter('C', {
+    submissions: [stage('initial-manuscript', 'voided'), stage('feedback-sent', 'voided'), stage('revision', 'voided')],
+    feedbackLink: 'editorial/draft.docx', initialChapterDate: '2025-04-01', folderUrl: 'chapters/C',
+    manuscriptReadiness: 'ready', submittedWordCount: '3000',
+  });
+  const records = [legacy, current, noReceipt];
+  const before = JSON.stringify(records);
+  for (const [index, metric] of evidenceMetrics.entries()) {
+    const expected = index < 4 ? ['A', 'B'] : ['A'];
+    const positives = filterTaskReport(records, metric.recorded);
+    assert.deepEqual(positives.map(row => row.chapter.id), expected, metric.recorded);
+    const negatives = filterTaskReport(records, metric.missing);
+    assert.deepEqual(negatives.map(row => row.chapter.id), records.filter(ch => !expected.includes(ch.id)).map(ch => ch.id));
+    if (index >= 4) assert.match(negatives.find(r => r.chapter.id === 'B')!.tasks[0].reason, /not applicable/i);
+    assert.deepEqual(filterTaskReport(records, metric.recorded, 'no such author'), []);
+  }
+  assert.equal(JSON.stringify(records), before);
+  assert.match(filterTaskReport([{ ...noReceipt, initialChapterSubmission: 'Yes' }], 'Chapter submissions received')[0].tasks[0].reason, /Voided stage entries are excluded/);
+  const revisionOnly = chapter('D', { submissions: [stage('revision')] });
+  assert.deepEqual(filterTaskReport([revisionOnly], 'Chapter submissions received'), []);
+  assert.deepEqual(filterTaskReport([revisionOnly], 'Feedback sent'), []);
+  assert.equal(filterTaskReport([chapter('E', { submissions: [stage('abstract')] })], 'Abstracts on record').length, 1);
+});
+
+test('each recorded or missing evidence button, report rows and CSV use the same chapter selection', () => {
+  const sample = [
+    chapter('F1', { initialAbstractSubmitted: 'Yes', initialChapterSubmission: 'Yes', feedbackSent: 'Yes', revision01Submitted: 'Yes', imageListSubmitted: 'Yes', indexingTermsSubmitted: 'Yes' }),
+    chapter('F2', { title: 'Complete draft sought', initialChapterDate: '2025-03-01' }),
+  ];
+  for (const metric of evidenceMetrics) {
+    for (const category of [metric.recorded, metric.missing]) {
+      const expected = category === metric.recorded ? 'F1' : 'F2';
+      const html = renderToStaticMarkup(<TasksView chapters={sample} initialCategory={category} />);
+      assert.ok(html.includes('aria-label="' + category + ': 1"'), category);
+      const table = html.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1];
+      assert.ok(table?.includes('>' + expected + '</span>'), category);
+      assert.equal(table.includes('>' + (expected === 'F1' ? 'F2' : 'F1') + '</span>'), false);
+      for (const query of ['', 'writer f1', 'writer f2', 'no match']) {
+        const rows = filterTaskReport(sample, category, query);
+        const csv = parseRows(taskReportCsv(rows, category));
+        const expectedIds = ['', 'writer ' + expected.toLowerCase()].includes(query) ? [expected] : [];
+        assert.deepEqual(rows.map(r => r.chapter.id), expectedIds);
+        assert.deepEqual(csv.slice(1).map(cells => cells[1]), expectedIds);
+        for (const cells of csv.slice(1)) assert.equal(cells[0], category);
+      }
+    }
+  }
+});
+
+test('overview drill-downs include exactly their open contributors across mixed scopes and production tasks', () => {
+  const records = [
+    chapter('F1', {editorialWorkStatus:'open'}),
+    chapter('F2', {editorialWorkStatus:'open', editorialWorkScope:undefined}),
+    chapter('F3', {editorialWorkStatus:'not-started', editorialNextAction:'content-review'}),
+    chapter('F4', {editorialWorkScope:'introduction',editorialWorkStatus:'open'}),
+    chapter('F5', {imageListRequirement:'required',imageListSubmitted:'No'}),
+  ];
+  assert.deepEqual(filterTaskReport(records, openContributors).map(r => r.chapter.id), ['F1', 'F3']);
+  assert.deepEqual(filterTaskReport(records, unclassifiedContributors).map(r => r.chapter.id), ['F1']);
+  assert.deepEqual(filterTaskReport(records, allTasks).map(r => r.chapter.id), ['F1','F2','F3','F5']);
+  for (const category of reportCategories) {
+    const rows = filterTaskReport(records, category, 'writer f');
+    assert.deepEqual(parseRows(taskReportCsv(rows, category)).slice(1).map(cells => cells[1]), rows.map(r => r.chapter.id));
+  }
 });

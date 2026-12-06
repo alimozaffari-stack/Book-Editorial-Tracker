@@ -8,8 +8,8 @@ export function ProjectOverview({ overview, onReport, verifiedFiles }: {
 }) {
   const items = [
     { label: 'Eligible for publisher compilation', chapters: overview.eligible },
-    { label: 'Open contributor chapters', chapters: overview.open, category: 'All remaining tasks' },
-    { label: 'Next action unclassified', chapters: overview.unclassified, category: 'Unclassified Editorial Actions' },
+    { label: 'Open contributor chapters', chapters: overview.open, category: 'Open contributor chapters' },
+    { label: 'Next action unclassified', chapters: overview.unclassified, category: 'Open contributors without a classified action' },
     { label: 'Introduction work', chapters: overview.introductions, category: 'Introduction' },
     { label: 'File references recorded', chapters: overview.references },
     { label: 'File references missing', chapters: overview.missingReferences },

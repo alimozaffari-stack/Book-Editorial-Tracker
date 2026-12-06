@@ -64,7 +64,7 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
         {draft && <button type="button" className="rounded-md border border-gray-300 px-3 py-2 text-sm" disabled={busy} onClick={() => select(draft.id)}>Reload chapter records</button>}
       </div>}
     {draft && <form onSubmit={save}>
-      <div className="sticky top-8 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 bg-slate-50 px-3 py-2">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 bg-slate-50 px-3 py-2">
         {editable && <button type="submit" disabled={!changed || busy} className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:bg-slate-200 disabled:text-slate-600">Save materials</button>}
         {message ? <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-red-800' : 'text-sm text-green-800'}>{message.text}</p>
           : editable && <p role="status" className="text-sm text-slate-600">{busy ? 'Working…' : changed ? 'Unsaved changes' : 'No unsaved changes'}</p>}

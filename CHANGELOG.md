@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.5 - 2026-12-06
+
+- Separate recorded chapter evidence from outstanding work in Tasks and provide a filtered CSV for each report.
+- Show both recorded production-stage charts first on Dashboard.
+- Keep project navigation and the version footer accessible while scrolling long views.
+
 ## 0.5.4 - 2026-12-04
 
 - Surface open editorial work and unclassified actions consistently across Dashboard, Chapters, Tasks and Compile Manuscript.

@@ -36,6 +36,8 @@ test('release docs include checklist commands and current changelog themes', () 
 test('persistent footer version is sourced from the build-time app version constant', () => {
   assert.match(appSource, /import\.meta\.env\.VITE_APP_VERSION/);
   assert.match(appSource, /Version \{appVersion\}/);
-  assert.match(appSource, /<footer className="fixed inset-x-0 bottom-0/);
+  // The footer occupies its own row so long views and short menus can scroll above it.
+  assert.match(appSource, /grid h-dvh grid-rows-\[minmax\(0,1fr\)_auto\]/);
+  assert.match(appSource, /<footer [^>]*aria-label="Application information"/);
   assert.equal((appSource.match(/Version \{appVersion\}/g) ?? []).length, 1);
 });

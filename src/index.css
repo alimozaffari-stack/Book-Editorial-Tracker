@@ -9,3 +9,8 @@
   border-bottom: 1px solid #e5e7eb;
   -webkit-app-region: drag;
 }
+
+.project-sidebar button:focus-visible {
+  outline: 2px solid var(--color-indigo-700);
+  outline-offset: -2px;
+}

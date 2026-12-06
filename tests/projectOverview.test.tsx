@@ -49,8 +49,8 @@ test('legacy-shaped book shows three open chapters, eight eligible and unresolve
       'Next action unclassified', 'Introduction work', 'File references recorded', 'File references missing']) assert.ok(html.includes(label));
     assert.match(html, /CH04, CH08, CH10/);
   }
-  assert.ok(rendered[0].indexOf('Current work and readiness') < rendered[0].indexOf('Recorded milestones'));
-  assert.match(rendered[1], /Recorded tasks by category/);
+  assert.ok(rendered[0].indexOf('Recorded milestones') < rendered[0].indexOf('Current work and readiness'));
+  assert.match(rendered[1], /Chapter evidence/);
   assert.equal(JSON.stringify(fixture), before);
 });
 

@@ -53,6 +53,9 @@ function AppContent() {
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
+  useEffect(() => {
+    mainContent.current?.scrollTo({ top: 0, left: 0 });
+  }, [activeTab]);
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
@@ -761,16 +764,16 @@ function AppContent() {
     );
   }
   return (
-    <div className="min-h-screen pt-8 bg-gray-50 flex flex-col md:flex-row font-sans">
-      <aside className="w-full md:w-64 bg-white border-r border-gray-200 flex-shrink-0 flex flex-col">
-        <div className="flex items-center gap-3 border-b border-gray-100 p-3 md:p-6">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-gray-50 pt-8 font-sans md:flex-row">
+      <aside className="project-sidebar flex max-h-[65%] min-h-0 w-full shrink-0 flex-col border-r border-gray-200 bg-white md:max-h-none md:w-64">
+        <div className="flex shrink-0 items-center gap-3 border-b border-gray-100 p-3 md:p-6">
           <img src={editorialMark} alt="" className="h-8 w-8 shrink-0 rounded-lg md:h-10 md:w-10" />
           <p className="text-sm font-bold leading-tight text-gray-900 md:text-lg">Book Editorial <span className="md:block">Tracker</span></p>
           <button type="button" aria-expanded={navigationOpen} aria-controls="tracker-menu" onClick={() => setNavigationOpen(open => !open)} className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 md:hidden">
             <Menu aria-hidden="true" className="h-4 w-4" /> Menu
           </button>
         </div>
-        <div id="tracker-menu" className={navigationOpen ? 'block md:flex md:flex-1 md:flex-col' : 'hidden md:flex md:flex-1 md:flex-col'}>
+        <div id="tracker-menu" className={`min-h-0 overflow-y-auto overscroll-contain md:flex md:flex-1 md:flex-col ${navigationOpen ? 'block' : 'hidden'}`}>
           <nav aria-label="Project navigation" className="grid grid-cols-2 gap-1 p-2 md:block md:flex-1 md:space-y-1 md:p-4">
             {trackerNavigation.map(({ tab, label, Icon }) => (
               <button
@@ -781,7 +784,7 @@ function AppContent() {
                   if (tab === 'tasks') setTaskCategory(allTasks);
                   setActiveTab(tab);
                   setNavigationOpen(false);
-                  requestAnimationFrame(() => mainContent.current?.focus());
+                  requestAnimationFrame(() => mainContent.current?.focus({ preventScroll: true }));
                 }}
                 aria-current={activeTab === tab ? 'page' : undefined}
                 className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors md:gap-3 md:px-4 md:py-3 ${activeTab === tab
@@ -806,7 +809,7 @@ function AppContent() {
         </div>
       </aside>
 
-      <main ref={mainContent} tabIndex={-1} className={activeTab === 'materials' ? "min-w-0 flex-1" : "min-w-0 flex-1 overflow-y-auto"}>
+      <main ref={mainContent} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-700">
         <div className="px-6 pt-3 text-xs text-gray-500" role="status">{refreshFailed ? <span>Data could not refresh - <button className="font-medium text-indigo-700 underline" onClick={() => { setIsLoading(true); setListenerAttempt(value => value + 1); }}>Try again</button></span> : lastRefresh ? `Last refreshed ${lastRefresh}` : 'Loading live data...'}</div>
         {deletion && deletion.generationId === project?.generationId && <div className="mx-6 mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm">
           <span role="status">{deletion.entries.length} {deletion.entries.length === 1 ? 'chapter deleted' : 'chapters deleted'}.</span>
@@ -936,13 +939,15 @@ export default function App() {
   const appVersion = import.meta.env.VITE_APP_VERSION;
   return (
     <ErrorBoundary>
-      <div className="min-h-screen pb-12">
-        <div className="app-titlebar" aria-hidden="true" />
-        <AppContent />
+      <div className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-hidden">
+        <div className="min-h-0 overflow-y-auto">
+          <div className="app-titlebar" aria-hidden="true" />
+          <AppContent />
+        </div>
+        <footer className="relative z-50 border-t border-slate-200 bg-white px-4 py-2 text-center text-sm font-semibold text-slate-700" aria-label="Application information">
+          Version {appVersion} · Built by Ali Mozaffari, 2026
+        </footer>
       </div>
-      <footer className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 px-4 py-2 text-center text-sm font-semibold text-slate-700 backdrop-blur" aria-label="Application information">
-        Version {appVersion} · Built by Ali Mozaffari, 2026
-      </footer>
     </ErrorBoundary>
   );
 }

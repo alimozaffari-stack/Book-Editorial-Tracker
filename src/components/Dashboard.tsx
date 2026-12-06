@@ -60,6 +60,10 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, on
         </button>
       </header>
 
+      <section aria-label="Recorded milestones" className="@container">
+        <ProgressCharts stages={stages} total={chapters.length} />
+      </section>
+
       <ProjectOverview overview={overview} onReport={onReport} />
 
       <section aria-labelledby="editorial-worklist" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
@@ -79,18 +83,13 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, on
         <h2 id="manuscript-ready" className="text-base font-semibold text-gray-900">Ready for publisher submission</h2>
         <p className="mt-2 font-semibold">{eligible.length} eligible for publisher compilation</p>
         <p className="mt-1 text-sm text-gray-600">Editor-confirmed readiness; this does not record delivery to the publisher. A linked file is a reference, not proof that it was copied or sent.</p>
-        <dl className="mt-3 flex flex-wrap gap-8 text-sm"><div><dt>Ready, file reference recorded</dt><dd className="text-xl font-semibold">{overview.references.length}</dd></div><div><dt>Ready, file pending identification</dt><dd className="text-xl font-semibold">{overview.missingReferences.length}</dd></div><div><dt>Not ready</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'not-ready').length}</dd></div><div><dt>Unknown</dt><dd className="text-xl font-semibold">{chapters.filter(c => !c.manuscriptReadiness).length}</dd></div></dl>
+        <dl className="mt-3 flex flex-wrap gap-8 text-sm"><div><dt>Not ready</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'not-ready').length}</dd></div><div><dt>Unknown</dt><dd className="text-xl font-semibold">{chapters.filter(c => !c.manuscriptReadiness).length}</dd></div></dl>
         {settledWithoutReadiness > 0 && <p className="mt-3 text-sm text-gray-600">{settledWithoutReadiness} settled contributor {settledWithoutReadiness === 1 ? 'chapter has' : 'chapters have'} no recorded readiness decision. Review {settledWithoutReadiness === 1 ? 'it' : 'them'} individually.</p>}
         {chapters.some(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled' && c.manuscriptReadiness === 'not-ready') && <p className="mt-3 text-sm text-amber-800">Some settled editorial decisions have a separate not-ready status. Review both records.</p>}
         {chapters.some(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started') && c.manuscriptReadiness === 'ready') && <p className="mt-3 text-sm text-amber-800">Some chapters marked ready still have open editorial work. Review both records.</p>}
         <ul className="mt-3 space-y-1 text-sm">{eligible.map(c => <li key={c.id}><button type="button" onClick={() => onOpenChapter(c)} className="text-left text-indigo-700 hover:underline">{c.id}: {c.title}</button> — {overview.references.includes(c) ? 'File reference recorded' : 'File reference missing'}</li>)}</ul>
       </section>
 
-      <section aria-label="Recorded milestones">
-        <h2 className="mb-2 font-semibold text-gray-900">Recorded milestones</h2>
-        <p className="mb-3 text-sm text-gray-600">Stages across all chapters, including the introduction. See current editorial work and compilation readiness above.</p>
-        <ProgressCharts stages={stages} total={chapters.length} />
-      </section>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">
         <section aria-labelledby="dashboard-attention" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
           <h2 id="dashboard-attention" className="flex items-center gap-2 text-base font-semibold text-gray-900">
@@ -126,8 +125,8 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, on
             <p className="mt-3 text-sm text-gray-600">Word counts recorded for {wordCounts.length.toLocaleString()} of {chapters.length.toLocaleString()} chapters.</p>
           )}
           {stages.size > 0 && (
-            <>
-              <h3 className="mt-4 border-t border-gray-200 pt-4 text-sm font-semibold text-gray-900">Chapters by current stage</h3>
+            <details className="mt-4 border-t border-gray-200 pt-4">
+              <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">Chapters by current stage</summary>
               <dl className="mt-2 space-y-2 text-sm">
                 {[...stages].map(([label, count]) => (
                   <div key={label} className="flex justify-between gap-4">
@@ -136,7 +135,7 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, on
                   </div>
                 ))}
               </dl>
-            </>
+            </details>
           )}
         </section>
       </div>

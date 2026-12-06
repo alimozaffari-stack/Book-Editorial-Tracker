@@ -98,7 +98,7 @@ export function StorageModeChooser({
   };
 
   return (
-    <main className="min-h-screen bg-slate-50 px-5 pb-12 pt-10 sm:pt-16">
+    <main className="min-h-full bg-slate-50 px-5 pb-12 pt-10 sm:pt-16">
       <div className="mx-auto max-w-xl">
         <div className="mb-4 flex items-center gap-2.5 text-sm font-semibold text-gray-800">
           <BookOpen className="h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />

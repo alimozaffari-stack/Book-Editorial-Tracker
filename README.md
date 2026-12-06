@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.4 puts current editorial work and manuscript readiness at the top of the main project views.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.5 separates recorded chapter evidence from outstanding work, moves the dashboard charts to the top and keeps navigation visible while scrolling.
 
 ## Download
 
@@ -35,7 +35,7 @@ Deleted chapters can be restored with **Undo deletion** while the project remain
 
 ## Current work, readiness and recorded milestones
 
-Dashboard, Chapters, Tasks and Compile Manuscript use the same project overview. **Open contributor chapters** includes work whose next action is still unclassified. On Dashboard, select **Next action unclassified** to see those chapters in Tasks. Select **Introduction work** for the introduction. Unconfirmed image-list or indexing requirements have a separate report. A zero in a recorded task category means no action of that type has been recorded.
+Dashboard, Chapters, Tasks and Compile Manuscript use the same project overview. **Open contributor chapters** includes work whose next action is still unclassified. On Dashboard, select **Next action unclassified** to see those chapters in Tasks. Select **Introduction work** for the introduction. Unconfirmed image-list or indexing requirements have a separate report. In Tasks, select a count to see chapters with evidence of receipt or dispatch, chapters without that evidence, or chapters with an outstanding action. Search by chapter or contributor to narrow the results, then select **Save report as CSV** to download the rows on screen.
 
 The Dashboard charts and Chapter milestone labels show recorded history. Chapters distinguishes stage-history records from milestones derived from legacy fields. Use the separate current-work and compilation indicators for today’s decisions.
 
