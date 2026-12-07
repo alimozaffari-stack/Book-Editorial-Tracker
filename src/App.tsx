@@ -20,6 +20,7 @@ import { buildProjectBackup, chaptersToCsv, timestampedBackupFilename } from './
 import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPlan';
 import { ActivityViewEvent } from './domain/activityView';
 import { ProjectHelpView } from './components/ProjectHelpView';
+import CompileManuscriptModal from './components/CompileManuscriptModal';
 import { hashPortableProjectContents, parsePortableProjectFile, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
 import { LocalFileTrackerBackend } from './storage/LocalFileTrackerBackend';
@@ -53,14 +54,17 @@ function AppContent() {
   const [materialsDirty, setMaterialsDirty] = useState(false);
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [mainFocusFromPointer, setMainFocusFromPointer] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
-  const tasksReturnState = useRef<{ scrollTop: number; trigger: HTMLElement | null } | null>(null);
+  const chapterReturnState = useRef<{ scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean } | null>(null);
+  const compilerTrigger = useRef<HTMLElement | null>(null);
+  const [showCompiler, setShowCompiler] = useState(false);
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, left: 0 });
   }, [activeTab]);
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
   const [editingChapterSection, setEditingChapterSection] = useState<ChapterDetailSection | undefined>(undefined);
-  const [editingReturnToTasks, setEditingReturnToTasks] = useState(false);
+  const [editingCloseLabel, setEditingCloseLabel] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState<string | null>(null);
@@ -179,8 +183,10 @@ function AppContent() {
     setJsonBackupExportedAt(null);
     setEditingChapter(null);
     setEditingChapterSection(undefined);
-    setEditingReturnToTasks(false);
-    tasksReturnState.current = null;
+    setEditingCloseLabel(undefined);
+    chapterReturnState.current = null;
+    setShowCompiler(false);
+    compilerTrigger.current = null;
     setTasksQuery('');
     setNavigationOpen(false);
     setDeletions([]);
@@ -240,31 +246,68 @@ function AppContent() {
     return () => window.removeEventListener('beforeunload', preventLosingDraft);
   }, [backend]);
 
-  const openChapterDetail = (chapter: Chapter) => {
-    setEditingChapterSection(undefined);
-    setEditingReturnToTasks(false);
-    tasksReturnState.current = null;
+  const openCompilerModal = (trigger?: HTMLElement | null) => {
+    if (chapters.length === 0) return;
+    compilerTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setShowCompiler(true);
+  };
+
+  const closeCompilerModal = () => {
+    setShowCompiler(false);
+    const trigger = compilerTrigger.current;
+    compilerTrigger.current = null;
+    if (trigger && trigger.isConnected) {
+      requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+    }
+  };
+
+  const openChapterFromView = (
+    chapter: Chapter,
+    label: string,
+    section?: ChapterDetailSection,
+    trigger?: HTMLElement | null,
+    reopenCompiler = false,
+  ) => {
+    chapterReturnState.current = {
+      scrollTop: mainContent.current?.scrollTop ?? 0,
+      trigger: trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+      reopenCompiler,
+    };
+    if (reopenCompiler) {
+      // Keep CompileManuscriptModal mounted (paused) so format, template, and stage selections stay intact.
+    }
+    setEditingChapterSection(section);
+    setEditingCloseLabel(label);
     setEditingChapter(chapter);
+  };
+
+  const openChapterFromDashboard = (chapter: Chapter, trigger?: HTMLElement | null) => {
+    openChapterFromView(chapter, 'Back to Dashboard', undefined, trigger);
+  };
+
+  const openChapterFromChapters = (chapter: Chapter, trigger?: HTMLElement | null) => {
+    openChapterFromView(chapter, 'Back to Chapters', undefined, trigger);
   };
 
   const openChapterFromTasks = (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null) => {
-    tasksReturnState.current = {
-      scrollTop: mainContent.current?.scrollTop ?? 0,
-      trigger: trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
-    };
-    setEditingChapterSection(section);
-    setEditingReturnToTasks(true);
-    setEditingChapter(chapter);
+    openChapterFromView(chapter, 'Back to Tasks', section, trigger);
+  };
+
+  const openChapterFromCompiler = (chapter: Chapter, section?: ChapterDetailSection) => {
+    openChapterFromView(chapter, 'Back to Compile Manuscript', section ?? 'readiness', compilerTrigger.current, true);
   };
 
   const closeChapterDetail = () => {
-    const returnToTasks = editingReturnToTasks;
-    const saved = tasksReturnState.current;
-    tasksReturnState.current = null;
+    const saved = chapterReturnState.current;
+    chapterReturnState.current = null;
     setEditingChapter(null);
     setEditingChapterSection(undefined);
-    setEditingReturnToTasks(false);
-    if (returnToTasks && saved) {
+    setEditingCloseLabel(undefined);
+    if (saved?.reopenCompiler) {
+      setShowCompiler(true);
+      return;
+    }
+    if (saved) {
       requestAnimationFrame(() => {
         if (mainContent.current) mainContent.current.scrollTop = saved.scrollTop;
         if (saved.trigger && saved.trigger.isConnected) {
@@ -832,9 +875,10 @@ function AppContent() {
               <button
                 key={tab}
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
                   if (tab !== activeTab && materialsDirty && !window.confirm('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
                   if (tab === 'tasks') setTaskCategory(allTasks);
+                  setMainFocusFromPointer(event.detail > 0);
                   setActiveTab(tab);
                   setNavigationOpen(false);
                   requestAnimationFrame(() => mainContent.current?.focus({ preventScroll: true }));
@@ -862,7 +906,13 @@ function AppContent() {
         </div>
       </aside>
 
-      <main ref={mainContent} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-700">
+      <main
+        ref={mainContent}
+        tabIndex={-1}
+        onBlur={() => setMainFocusFromPointer(false)}
+        onKeyDown={() => { if (mainFocusFromPointer) setMainFocusFromPointer(false); }}
+        className={`min-h-0 min-w-0 flex-1 overflow-auto ${mainFocusFromPointer ? 'focus:outline-none' : 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'}`}
+      >
         <div className="px-6 pt-3 text-xs text-gray-500" role="status">{refreshFailed ? <span>Data could not refresh - <button className="font-medium text-indigo-700 underline" onClick={() => { setIsLoading(true); setListenerAttempt(value => value + 1); }}>Try again</button></span> : lastRefresh ? `Last refreshed ${lastRefresh}` : 'Loading live data...'}</div>
         {deletion && deletion.generationId === project?.generationId && <div className="mx-6 mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm">
           <span role="status">{deletion.entries.length} {deletion.entries.length === 1 ? 'chapter deleted' : 'chapters deleted'}.</span>
@@ -931,10 +981,11 @@ function AppContent() {
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
-            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={openChapterDetail} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} />}
+            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={openChapterFromDashboard} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
             {activeTab === 'chapters' && <ChapterList
               chapters={chapters}
               onOpenMaterials={() => setActiveTab('materials')}
+              onOpenCompiler={openCompilerModal}
               projectName={project?.name ?? 'Compiled manuscript'}
               projectContext={openedFileToken.current && projectFileHash ? {
                 fileToken: openedFileToken.current,
@@ -942,7 +993,7 @@ function AppContent() {
                 expectedProjectRevision: projectRevision,
                 expectedProjectHash: projectFileHash,
               } : undefined}
-              onEdit={openChapterDetail}
+              onEdit={openChapterFromChapters}
               onBatchUpdate={handleBatchUpdateChapterFields}
               onCreate={handleCreateChapters}
               onDelete={handleDeleteChapters}
@@ -972,6 +1023,7 @@ function AppContent() {
                 query={tasksQuery}
                 onQueryChange={setTasksQuery}
                 onOpenChapter={openChapterFromTasks}
+                onOpenCompiler={openCompilerModal}
               />
             )}
             {activeTab === 'bios' && <BiosView chapters={chapters} />}
@@ -999,11 +1051,27 @@ function AppContent() {
         )}
       </main>
 
+      {showCompiler && (
+        <CompileManuscriptModal
+          chapters={chapters}
+          projectName={project?.name ?? 'Compiled manuscript'}
+          projectContext={openedFileToken.current && projectFileHash ? {
+            fileToken: openedFileToken.current,
+            storageMode: isSharedMode ? 'shared' : 'local',
+            expectedProjectRevision: projectRevision,
+            expectedProjectHash: projectFileHash,
+          } : undefined}
+          onClose={closeCompilerModal}
+          onOpenChapter={openChapterFromCompiler}
+          paused={Boolean(editingChapter)}
+        />
+      )}
+
       {editingChapter && (
         <ChapterDetail
           chapter={editingChapter}
           initialSection={editingChapterSection}
-          closeLabel={editingReturnToTasks ? 'Back to Tasks' : undefined}
+          closeLabel={editingCloseLabel}
           onClose={closeChapterDetail}
           onSave={handleSaveChapter}
           onAppendStageRecord={handleAppendStageRecord}
@@ -1025,7 +1093,7 @@ export default function App() {
           <div className="app-titlebar" aria-hidden="true" />
           <AppContent />
         </div>
-        <footer className="relative z-50 border-t border-slate-200 bg-white px-4 py-2 text-center text-sm font-semibold text-slate-700" aria-label="Application information">
+        <footer className="relative z-50 border-t border-slate-200 bg-chrome px-4 py-2 text-center text-sm font-semibold text-slate-700" aria-label="Application information">
           Version {appVersion} · Built by Ali Mozaffari, 2026
         </footer>
       </div>

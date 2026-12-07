@@ -73,3 +73,12 @@ test('CSV matches project, identity and contributor and never overwrites or infe
  const updated={...chapter,manuscriptReadiness:'ready' as const}; assert.equal(planReadiness(exportReadiness(project,[updated]),project,[updated])[0].outcome,'unchanged');
  assert.equal(planReadiness(row('ready','chapters/final.docx','a'.repeat(64)),project,[updated])[0].outcome,'update');
 });
+
+test('ChapterList batch editor aligns leadEditor label, has no hardcoded personal names, and avoids connection-error copy', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../src/components/ChapterList.tsx', import.meta.url), 'utf8');
+  assert.match(source, /<option value="leadEditor">Lead editor<\/option>/);
+  assert.doesNotMatch(source, /Ali Mozaffari|David Harvey|Jeremy Smith/);
+  assert.doesNotMatch(source, /Check your connection/i);
+  assert.match(source, /datalist id="batch-lead-editor-options"/);
+});

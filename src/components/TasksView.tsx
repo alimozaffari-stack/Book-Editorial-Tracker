@@ -25,6 +25,7 @@ export interface TasksViewProps {
   query?: string;
   onQueryChange?: (query: string) => void;
   onOpenChapter?: (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null) => void;
+  onOpenCompiler?: (trigger?: HTMLElement | null) => void;
 }
 
 export function taskDestinationSection(category: TaskReportCategory): ChapterDetailSection | undefined {
@@ -93,6 +94,7 @@ export function TasksView({
   query: controlledQuery,
   onQueryChange,
   onOpenChapter,
+  onOpenCompiler,
 }: TasksViewProps) {
   const [internalCategory, setInternalCategory] = useState<TaskReportCategory>(initialCategory);
   const [internalQuery, setInternalQuery] = useState('');
@@ -200,7 +202,7 @@ export function TasksView({
                           <button
                             type="button"
                             onClick={event => openChapter(chapter, undefined, event)}
-                            className="rounded text-left text-base font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 hover:decoration-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                            className="rounded text-left text-base font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 hover:decoration-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                           >
                             <span className="tabular-nums">{chapter.id}</span> · {chapter.title}
                           </button>
@@ -231,7 +233,7 @@ export function TasksView({
                             type="button"
                             aria-label={`${chapter.id}: ${task.action}`}
                             onClick={event => openChapter(chapter, targetSection, event)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                               highlight
                                 ? 'bg-indigo-700 text-white hover:bg-indigo-800'
                                 : 'border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
@@ -274,7 +276,7 @@ export function TasksView({
                         <button
                           type="button"
                           onClick={event => openChapter(chapter, undefined, event)}
-                          className="rounded text-left text-sm font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                          className="rounded text-left text-sm font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         >
                           <span className="tabular-nums">{chapter.id}</span> · {chapter.title}
                         </button>
@@ -292,7 +294,7 @@ export function TasksView({
                         type="button"
                         aria-label={`${chapter.id}: Open introduction`}
                         onClick={event => openChapter(chapter, introSection, event)}
-                        className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:self-center"
+                        className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:self-center"
                       >
                         Open introduction
                         <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -338,10 +340,21 @@ export function TasksView({
           <div className="sm:pl-4">
             <dt className="text-sm font-medium text-slate-600">Compiler-verified files</dt>
             <dd className="mt-1 text-base font-semibold text-slate-900">
-              Check in Compile Manuscript
+              {onOpenCompiler && chapters.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={event => onOpenCompiler(event.currentTarget)}
+                  className="inline-flex items-center gap-1 rounded text-left text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  Check in Compile Manuscript
+                  <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                </button>
+              ) : (
+                'Check in Compile Manuscript'
+              )}
             </dd>
             <dd className="mt-0.5 text-xs text-slate-600">
-              Verified against files on disk in Chapters → Compile
+              Verifies each approved Word file on disk before export
             </dd>
           </div>
         </dl>
@@ -350,7 +363,7 @@ export function TasksView({
         <div id="task-report" aria-labelledby="task-report-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h3 id="task-report-heading" tabIndex={-1} className="text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">
+              <h3 id="task-report-heading" tabIndex={-1} className="text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
                 Filtered report and CSV export
               </h3>
               <p className="mt-0.5 text-sm text-slate-600">
@@ -361,19 +374,19 @@ export function TasksView({
               type="button"
               onClick={exportReport}
               disabled={saving}
-              className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:opacity-50"
+              className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Save report as CSV'}
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap items-end gap-4">
             <label className="text-sm font-medium text-slate-700">
               Report
               <select
                 value={category}
                 onChange={event => { setCategory(event.target.value as TaskReportCategory); setMessage(''); }}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-700"
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-focus"
               >
                 {reportCategories.map(label => (
                   <option value={label} key={label}>{reportLabel(label)}</option>
@@ -386,9 +399,18 @@ export function TasksView({
                 value={query}
                 onChange={event => setQuery(event.target.value)}
                 placeholder="Chapter ID, title or contributor"
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-indigo-700"
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-focus"
               />
             </label>
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                Clear search
+              </button>
+            )}
           </div>
 
           <p className="text-sm text-slate-600 tabular-nums" aria-live="polite">
@@ -415,7 +437,7 @@ export function TasksView({
                           <button
                             type="button"
                             onClick={event => openChapter(chapter, undefined, event)}
-                            className="rounded text-left text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                            className="rounded text-left text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                           >
                             <span className="font-semibold tabular-nums">{chapter.id}</span>
                             <br />
@@ -440,7 +462,7 @@ export function TasksView({
                                 <button
                                   type="button"
                                   onClick={event => openChapter(chapter, targetSection, event)}
-                                  className="rounded font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                                  className="rounded font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                                 >
                                   {task.action}
                                 </button>
@@ -466,7 +488,7 @@ export function TasksView({
 
         {/* Collapsible Record & Evidence Checks (flattened, no nested cards) */}
         <details className="border-t border-slate-200 pt-4 group">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded py-1 text-sm font-semibold text-slate-900 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded py-1 text-sm font-semibold text-slate-900 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
             <span>Chapter evidence — record checks</span>
             <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-600">
               Missing receipts are record checks, not open editorial tasks
@@ -492,7 +514,7 @@ export function TasksView({
                         aria-controls="task-report"
                         aria-pressed={category === label}
                         onClick={() => selectCategory(label)}
-                        className={`rounded px-1.5 py-0.5 text-left text-sm underline decoration-indigo-300 underline-offset-4 focus-visible:outline-2 focus-visible:outline-indigo-700 ${
+                        className={`rounded px-1.5 py-0.5 text-left text-sm underline decoration-indigo-300 underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus ${
                           category === label ? 'bg-indigo-50 text-indigo-900' : 'text-indigo-700 hover:bg-slate-50'
                         }`}
                       >
@@ -509,7 +531,7 @@ export function TasksView({
 
         {/* Collapsible Production Requirements & Zero-Count Categories */}
         <details className="border-t border-slate-200 pt-4 group">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded py-1 text-sm font-semibold text-slate-900 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded py-1 text-sm font-semibold text-slate-900 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
             <span>Production checks, readiness breakdown, and all report categories</span>
             <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-600 tabular-nums">
               {overview.productionChecks.length} unconfirmed requirements · {zeroCountCategories.length} empty categories
@@ -517,7 +539,7 @@ export function TasksView({
             </span>
           </summary>
           <div className="mt-3">
-            <ProjectOverview overview={overview} onReport={label => { setQuery(''); selectCategory(label); }} />
+            <ProjectOverview overview={overview} onReport={label => { setQuery(''); selectCategory(label); }} onOpenCompiler={chapters.length > 0 ? onOpenCompiler : undefined} />
           </div>
           <p className="mt-2 text-sm text-slate-600">
             Unconfirmed image-list or indexing-term requirements are audit checks, not editorial tasks. Zero-count categories remain available here.
@@ -529,7 +551,7 @@ export function TasksView({
                 key={label}
                 aria-controls="task-report"
                 aria-pressed={category === label}
-                className={`rounded px-1.5 py-1 text-left text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-indigo-700 ${
+                className={`rounded px-1.5 py-1 text-left text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus ${
                   category === label
                     ? 'bg-indigo-50 font-semibold text-indigo-900'
                     : count > 0

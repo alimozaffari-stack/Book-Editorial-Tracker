@@ -38,3 +38,38 @@ test('stage charts immediately follow the project heading ahead of editorial and
     previous = index;
   }
 });
+
+test('dashboard stage chart and summary follow canonical editorial order regardless of chapter input order', () => {
+  const outOfOrder = [
+    createChapter({ id: 'CH05', title: 'Five', contributorName: 'E', revision01Submitted: 'Yes' }),
+    createChapter({ id: 'CH04', title: 'Four', contributorName: 'D', feedbackSent: 'Yes' }),
+    createChapter({ id: 'CH03', title: 'Three', contributorName: 'C', initialAbstractSubmitted: 'Yes' }),
+    createChapter({ id: 'CH02', title: 'Two', contributorName: 'B', initialChapterSubmission: 'Yes' }),
+    createChapter({ id: 'CH06', title: 'Six', contributorName: 'F', revision01Submitted: 'Yes' }),
+    { ...createChapter({ id: 'CH01', title: 'One', contributorName: 'A' }), publisherSubmission: 'Yes' },
+    createChapter({ id: 'CH00', title: 'Zero', contributorName: 'Z' }),
+  ];
+  const html = renderToStaticMarkup(<Dashboard chapters={outOfOrder} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const legend = html.split('aria-label="Stage chart legend"')[1].split('</section>')[0];
+  const summary = html.split('Chapters by current stage')[1];
+  const expectedOrder = [
+    'No confirmed history',
+    'Abstract',
+    'Initial manuscript',
+    'Feedback sent',
+    'Revision 01',
+    'Publisher submission',
+  ];
+  let prevLegend = -1;
+  let prevSummary = -1;
+  for (const label of expectedOrder) {
+    const li = legend.indexOf(label);
+    const si = summary.indexOf(label);
+    assert.ok(li > prevLegend, `legend order for ${label}`);
+    assert.ok(si > prevSummary, `summary order for ${label}`);
+    prevLegend = li;
+    prevSummary = si;
+  }
+  assert.match(legend, /Revision 01<\/span><\/div><div[^>]*><span[^>]*>2<\/span>/);
+  assert.match(summary, /Revision 01<\/dt><dd[^>]*>2<\/dd>/);
+});

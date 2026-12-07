@@ -48,13 +48,18 @@ export function ActivityView({ project, events, syncError, onRetry }: ActivityVi
         {savedPath && <button className="text-sm text-indigo-700" onClick={() => window.editorialTracker?.openFolderForFile(savedPath)}>Open folder</button>}
       </div>
     </div>
-    <div className="mt-4 flex flex-wrap gap-2">
-      <label className="text-xs text-gray-600">Person<input placeholder="name@example.com" value={person} onChange={event => setPerson(event.target.value)} className="mt-1 block rounded border p-2 text-sm" /></label>
-      <label className="text-xs text-gray-600">Chapter<input placeholder="CH04" value={chapter} onChange={event => setChapter(event.target.value)} className="mt-1 block rounded border p-2 text-sm" /></label>
-      <label className="text-xs text-gray-600">Action<input placeholder="stage record" value={action} onChange={event => setAction(event.target.value)} className="mt-1 block rounded border p-2 text-sm" /></label>
+    <div className="mt-4 flex flex-wrap items-end gap-3">
+      <label className="text-xs font-medium text-slate-700">Person<input placeholder="Editor name" value={person} onChange={event => setPerson(event.target.value)} className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-focus" /></label>
+      <label className="text-xs font-medium text-slate-700">Chapter<input placeholder="CH04" value={chapter} onChange={event => setChapter(event.target.value)} className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-focus" /></label>
+      <label className="text-xs font-medium text-slate-700">Action<input placeholder="stage record" value={action} onChange={event => setAction(event.target.value)} className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-focus" /></label>
+      {(person || chapter || action) && (
+        <button type="button" onClick={() => { setPerson(''); setChapter(''); setAction(''); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+          Clear filters
+        </button>
+      )}
     </div>
     {(error || activeError) && <p className="mt-3 text-sm text-red-700" role="alert">{error || activeError}{!error && activeError && onRetry && <button onClick={onRetry} className="ml-2 font-medium underline">Try again</button>}</p>}
     {message && <p className="mt-3 text-sm text-gray-700" role="status">{message}</p>}
-    {filtered.length ? <ul className="mt-4 divide-y rounded border bg-white">{filtered.map(event => <li key={event.id} className="p-3"><p className="font-medium">{event.summary}</p>{[event.chapterId, ...(event.chapterIds ?? [])].filter((id): id is string => Boolean(id)).length > 0 && <p className="mt-1 text-xs text-gray-600">Affected chapters: {[event.chapterId, ...(event.chapterIds ?? [])].filter((id): id is string => Boolean(id)).join(', ')}</p>}<p className="text-xs text-gray-500">{event.actorEmail} - {event.clientAt ? new Date(event.clientAt).toLocaleString() : 'Time pending'}</p></li>)}</ul> : <p className="mt-4 rounded border bg-white p-5 text-sm text-gray-500">No activity matches these filters.</p>}
+    {filtered.length ? <ul className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">{filtered.map(event => <li key={event.id} className="min-w-0 p-4"><p className="max-w-[75ch] break-words [overflow-wrap:anywhere] font-medium text-slate-900 text-pretty">{event.summary}</p>{[event.chapterId, ...(event.chapterIds ?? [])].filter((id): id is string => Boolean(id)).length > 0 && <p className="mt-1 max-w-[75ch] break-words [overflow-wrap:anywhere] text-xs text-slate-600 text-pretty">Affected chapters: {[event.chapterId, ...(event.chapterIds ?? [])].filter((id): id is string => Boolean(id)).join(', ')}</p>}<p className="mt-1 break-words text-xs text-slate-600">{event.actorEmail} · {event.clientAt ? new Date(event.clientAt).toLocaleString() : 'Time pending'}</p></li>)}</ul> : <p className="mt-4 rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No activity matches these filters.</p>}
   </div>;
 }

@@ -45,6 +45,9 @@ export function StorageModeChooser({
 
   const [recent, setRecent] = useState<RecentProject[]>([]);
   useEffect(() => {
+    nameInput.current?.focus();
+  }, []);
+  useEffect(() => {
     let active = true;
     window.editorialTracker?.listRecentProjects?.().then(items => { if (active) setRecent(items); }).catch(() => {});
     return () => { active = false; };
@@ -108,30 +111,39 @@ export function StorageModeChooser({
         <h1 className="text-2xl font-semibold text-gray-900">Open or create a book project</h1>
 
         <div className="mt-6">
-          <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Your name for the edit history</label>
-          <input ref={nameInput} id="project-editor-name" value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Start here — enter your name" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-          <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Start here. Enter your name before opening or creating a project. Tracker records it alongside your edits.</p>
-          {nameError && <p role="alert" className="mt-2 text-sm text-red-700">Enter your name to open a project.</p>}
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Your name for the edit history</label>
+            <span className="text-xs font-medium text-indigo-700">Step 1 · Required first</span>
+          </div>
+          <input ref={nameInput} id="project-editor-name" value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Enter your name (e.g. Ali)" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
+          <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Enter your name before opening or creating a project. Tracker records it alongside your edits.</p>
+          {nameError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">Enter your name above before opening a project.</p>}
         </div>
 
-        {recent.length > 0 && <section aria-labelledby="recent-heading" className="mt-5">
-          <h2 id="recent-heading" className="text-sm font-semibold text-gray-900">Recent projects</h2>
-          <ul className="mt-2 divide-y divide-gray-200 rounded-lg border border-gray-200">
+        <div className="mt-6 border-t border-gray-200 pt-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-gray-900">Choose a project</h2>
+            {!label && <span className="text-xs text-gray-600">Enter your name above first</span>}
+          </div>
+        {recent.length > 0 && <section aria-labelledby="recent-heading" className="mt-3">
+          <h3 id="recent-heading" className="text-xs font-semibold uppercase tracking-wider text-gray-600">Recent projects</h3>
+          <ul className="mt-2 divide-y divide-gray-200 border-y border-gray-200">
             {recent.map(item => <li key={item.token}>
               <button type="button" disabled={busyWithSetup}
                 onClick={() => openProject(item.mode === 'shared' ? onOpenSharedProject : onOpenLocalProject, item.token)}
-                className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm text-indigo-700 hover:bg-gray-50 disabled:text-gray-600">
+                className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm text-indigo-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-600">
                 <span className="min-w-0 break-all">{item.name}{item.folder && <span className="block text-xs text-gray-600">{item.folder}</span>}</span>
-                <span className="text-xs text-gray-600">{item.mode === 'shared' ? 'Shared' : 'Local'}</span>
+                <span className="shrink-0 text-xs text-gray-600">{item.mode === 'shared' ? 'Shared' : 'Local'}</span>
               </button>
             </li>)}
           </ul>
         </section>}
-        <div className="mt-5 flex flex-wrap gap-2">
-          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Open local project</button>
-          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800">Open local project</button>
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
         </div>
         <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Use shared mode for a project in a shared or synced folder. One editor can save changes at a time.</p>
+        </div>
 
         <form className="mt-6 border-t border-gray-200 pt-5" onSubmit={event => event.preventDefault()}>
           <label htmlFor="new-book-project" className="block text-sm font-medium text-gray-900">New project name</label>
@@ -159,7 +171,16 @@ export function StorageModeChooser({
                   {plan.moves.map(move => <li key={move.from}>{move.from} → {move.to}</li>)}
                 </ul>
               </>}
-              <button type="button" disabled={busyWithSetup || !label || !name || !plan.planToken} onClick={() => void createProject()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Create project</button>
+              {(!label || !name) && (
+                <p className="mt-3 text-xs font-medium text-amber-800">
+                  {!label && !name
+                    ? 'Enter your name at the top and a new project name to enable Create project.'
+                    : !label
+                      ? 'Enter your name at the top to enable Create project.'
+                      : 'Enter a new project name above to enable Create project.'}
+                </p>
+              )}
+              <button type="button" disabled={busyWithSetup || !label || !name || !plan.planToken} onClick={() => void createProject()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800">Create project</button>
             </>}
             <button type="button" disabled={busyWithSetup} onClick={() => { setPlan(null); folderButton.current?.focus(); }} className="ml-2 rounded-lg px-3 py-2 font-medium hover:bg-gray-200 disabled:text-gray-500">Cancel</button>
           </section>}

@@ -79,6 +79,40 @@ export function findChapterDiscrepancies(chapter: Chapter): ChapterDiscrepancy[]
   return result;
 }
 
+export function derivedStageOrderRank(stage: DerivedCurrentStage): number {
+  if (stage.record) return chapterStageRank(stage.record);
+  switch (stage.key) {
+    case 'no-confirmed-history': return 0;
+    case 'abstract': return chapterStageRank({ stage: 'abstract' });
+    case 'initial-manuscript': return chapterStageRank({ stage: 'initial-manuscript' });
+    case 'feedback-sent': return chapterStageRank({ stage: 'feedback-sent', roundNumber: 0 });
+    case 'revision': return chapterStageRank({ stage: 'revision', roundNumber: 1 });
+    case 'final-manuscript': return chapterStageRank({ stage: 'final-manuscript' });
+    case 'publisher-submission': return chapterStageRank({ stage: 'publisher-submission' });
+    case 'typeset-submission': return chapterStageRank({ stage: 'typeset-submission' });
+    default: return 999;
+  }
+}
+
+export function orderedStageCounts(stages: DerivedCurrentStage[]): Map<string, number> {
+  const tally = new Map<string, { count: number; rank: number }>();
+  for (const stage of stages) {
+    const rank = derivedStageOrderRank(stage);
+    const existing = tally.get(stage.label);
+    if (existing) {
+      existing.count += 1;
+      existing.rank = Math.min(existing.rank, rank);
+    } else {
+      tally.set(stage.label, { count: 1, rank });
+    }
+  }
+  const sorted = [...tally.entries()].sort(
+    ([leftLabel, left], [rightLabel, right]) =>
+      left.rank - right.rank || leftLabel.localeCompare(rightLabel),
+  );
+  return new Map(sorted.map(([label, { count }]) => [label, count]));
+}
+
 export function deriveChapterProgress(chapter: Chapter): ChapterProgress {
   const currentStage = deriveCurrentStage(chapter);
   const records = (chapter.submissions ?? []).filter(record => record.state === 'active' && manuscriptStages.has(record.stage)).sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));

@@ -1,16 +1,195 @@
 @import "tailwindcss";
 
+:root {
+  /* Muted Warm Light — shared semantic tokens (see DESIGN.md) */
+  --bet-canvas: #f6f4ee;
+  --bet-chrome: #f1ede4;
+  --bet-sidebar: #fcfbf8;
+  --bet-surface: #fffdfa;
+  --bet-surface-subtle: #f3efe6;
+
+  --bet-border: #ded8cb;
+  --bet-border-strong: #c7bfb0;
+
+  --bet-ink: #1c1917;
+  --bet-ink-secondary: #3f3a34;
+  --bet-ink-muted: #575148;
+
+  --bet-accent: #1e3a5f;
+  --bet-accent-hover: #162c48;
+  --bet-accent-soft: #e8eff6;
+  --bet-accent-border: #b8cbe0;
+  --bet-link-underline: #8aa7c7;
+
+  --bet-focus: #1d4ed8;
+
+  --bet-success-bg: #e6f2ec;
+  --bet-success-ink: #166534;
+  --bet-success-border: #b7dec9;
+
+  --bet-warning-bg: #fdf6e7;
+  --bet-warning-ink: #92400e;
+  --bet-warning-border: #e8d09a;
+
+  --bet-danger-bg: #fae8e8;
+  --bet-danger-ink: #9f1239;
+  --bet-danger-border: #e7b8bf;
+}
+
+@theme {
+  /* Semantic palette utilities */
+  --color-canvas: #f6f4ee;
+  --color-chrome: #f1ede4;
+  --color-sidebar: #fcfbf8;
+  --color-surface: #fffdfa;
+  --color-surface-subtle: #f3efe6;
+  --color-ink: #1c1917;
+  --color-ink-secondary: #3f3a34;
+  --color-ink-muted: #575148;
+  --color-accent: #1e3a5f;
+  --color-accent-hover: #162c48;
+  --color-accent-soft: #e8eff6;
+  --color-accent-border: #b8cbe0;
+  --color-focus: #1d4ed8;
+
+  /* Map incumbent Tailwind scales to Muted Warm Light so every view & dialog stays cohesive */
+  --color-gray-50: #f6f4ee;
+  --color-gray-100: #f1ede4;
+  --color-gray-200: #ded8cb;
+  --color-gray-300: #c7bfb0;
+  --color-gray-400: #787166;
+  --color-gray-500: #575148;
+  --color-gray-600: #575148;
+  --color-gray-700: #3f3a34;
+  --color-gray-800: #292524;
+  --color-gray-900: #1c1917;
+  --color-gray-950: #1c1917;
+
+  --color-slate-50: #f6f4ee;
+  --color-slate-100: #f1ede4;
+  --color-slate-200: #ded8cb;
+  --color-slate-300: #c7bfb0;
+  --color-slate-400: #787166;
+  --color-slate-500: #575148;
+  --color-slate-600: #575148;
+  --color-slate-700: #3f3a34;
+  --color-slate-800: #292524;
+  --color-slate-900: #1c1917;
+
+  --color-indigo-50: #e8eff6;
+  --color-indigo-100: #d5e2f0;
+  --color-indigo-200: #b8cbe0;
+  --color-indigo-300: #8aa7c7;
+  --color-indigo-500: #1e3a5f;
+  --color-indigo-600: #1e3a5f;
+  --color-indigo-700: #1e3a5f;
+  --color-indigo-800: #162c48;
+  --color-indigo-900: #10233b;
+
+  --color-blue-100: #e8eff6;
+  --color-blue-200: #d5e2f0;
+  --color-blue-600: #1e3a5f;
+  --color-blue-700: #1e3a5f;
+  --color-blue-800: #162c48;
+
+  --color-emerald-50: #e6f2ec;
+  --color-emerald-100: #e6f2ec;
+  --color-emerald-200: #b7dec9;
+  --color-emerald-700: #166534;
+  --color-emerald-800: #166534;
+
+  --color-green-50: #e6f2ec;
+  --color-green-200: #b7dec9;
+  --color-green-700: #166534;
+  --color-green-800: #166534;
+  --color-green-900: #14532d;
+
+  --color-amber-50: #fdf6e7;
+  --color-amber-100: #faecd0;
+  --color-amber-200: #e8d09a;
+  --color-amber-300: #deb973;
+  --color-amber-700: #92400e;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #5c280b;
+
+  --color-rose-50: #fae8e8;
+  --color-rose-100: #fae8e8;
+  --color-rose-600: #9f1239;
+  --color-rose-700: #9f1239;
+
+  --color-red-50: #fae8e8;
+  --color-red-200: #e7b8bf;
+  --color-red-300: #dca0a9;
+  --color-red-600: #9f1239;
+  --color-red-700: #9f1239;
+  --color-red-800: #881337;
+  --color-red-900: #70102d;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bet-canvas);
+    color: var(--bet-ink);
+    scrollbar-color: var(--bet-border-strong) var(--bet-canvas);
+  }
+
+  ::selection {
+    background-color: var(--bet-accent-soft);
+    color: var(--bet-ink);
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: var(--bet-accent);
+    accent-color: var(--bet-accent);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--bet-focus);
+    outline-offset: 2px;
+  }
+
+  h1:focus-visible,
+  h2:focus-visible,
+  h3:focus-visible,
+  [tabindex="-1"]:focus-visible {
+    outline: 2px solid var(--bet-focus);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Warm alabaster for surface cards, tables, dialogs, and inputs; :hover utilities still win by specificity */
+  .bg-white {
+    background-color: var(--bet-surface);
+  }
+}
+
 .app-titlebar {
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
   height: 32px;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--bet-chrome);
+  border-bottom: 1px solid var(--bet-border);
   -webkit-app-region: drag;
 }
 
+.project-sidebar {
+  background-color: var(--bet-sidebar);
+  border-right-color: var(--bet-border);
+}
+
 .project-sidebar button:focus-visible {
-  outline: 2px solid var(--color-indigo-700);
+  outline: 2px solid var(--bet-focus);
   outline-offset: -2px;
 }

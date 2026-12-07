@@ -9,10 +9,11 @@ import { isPublisherEligible } from "../domain/manuscriptCompiler";
 import { deriveChapterProgress } from "../domain/chapterProgress";
 import { formatStageEffectiveDate, stageLabel } from "../domain/chapterStageHistory";
 
-export type ChapterDetailSection = 'editorial-work' | 'feedback' | 'abstract' | 'production';
+export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'abstract' | 'production';
 
 const SECTION_HEADING_IDS: Record<ChapterDetailSection, string> = {
   'editorial-work': 'editorial-work-heading',
+  readiness: 'manuscript-ready-heading',
   feedback: 'feedback-revisions-heading',
   abstract: 'abstract-heading',
   production: 'production-heading',
@@ -64,16 +65,20 @@ export function ChapterDetail({
   const [formData, setFormData] = useState<Chapter | null>(null);
   const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
   const [conflict, setConflict] = useState<{ current: Chapter } | null>(null);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [showSubmissionDialog, setShowSubmissionDialog] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [messageIsError, setMessageIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const discardTriggerRef = useRef<HTMLElement | null>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const feedbackRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
   // Initialise form data from the supplied chapter.
   useEffect(() => {
+    setConfirmingDiscard(false);
     if (chapter) {
       setFormData({ ...chapter });
       setLastSavedChapter({ ...chapter });
@@ -83,44 +88,91 @@ export function ChapterDetail({
     }
   }, [chapter]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy && !showSubmissionDialog && !conflict)
-        onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [busy, showSubmissionDialog, conflict, onClose]);
-
-  useEffect(() => {
-    if (!chapter) return;
-    if (initialSection) {
-      const targetId = SECTION_HEADING_IDS[initialSection];
-      const frame = requestAnimationFrame(() => {
-        const heading = document.getElementById(targetId);
-        if (heading) {
-          heading.scrollIntoView({ block: 'start' });
-          heading.focus({ preventScroll: true });
-        } else {
-          titleRef.current?.focus();
-        }
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-    titleRef.current?.focus();
-  }, [chapter?.id, initialSection]);
-
-  if (!formData) return null;
-
-  const editableKeys = Array.from(new Set([
+  const editableKeys = formData ? Array.from(new Set([
     ...Object.keys(formData),
     ...Object.keys(lastSavedChapter ?? {}),
-  ])).filter(key => !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions', 'materials', 'contributorDeclarations'].includes(key));
-  const hasEditableChanges = editableKeys.some(key => {
+  ])).filter(key => !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions', 'materials', 'contributorDeclarations'].includes(key)) : [];
+  const hasEditableChanges = Boolean(formData && editableKeys.some(key => {
     const current = (formData as unknown as Record<string, unknown>)[key] ?? '';
     const saved = (lastSavedChapter as unknown as Record<string, unknown> | null)?.[key] ?? '';
     return current !== saved;
-  });
+  }));
+
+  const requestClose = () => {
+    if (busy) return;
+    if (canEdit && hasEditableChanges) {
+      discardTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setConfirmingDiscard(true);
+      return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (confirmingDiscard) return;
+      if (event.key === "Escape" && !busy && !showSubmissionDialog && !conflict) {
+        requestClose();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && !busy && !showSubmissionDialog && !conflict) {
+        event.preventDefault();
+        const form = document.getElementById("chapter-form") as HTMLFormElement | null;
+        form?.requestSubmit();
+        return;
+      }
+      if (event.key === "Tab" && !showSubmissionDialog && !conflict) {
+        const container = dialogRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter(el => el.getClientRects().length > 0 && el.getAttribute("aria-hidden") !== "true");
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (!active || active === first || !container.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !container.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [busy, showSubmissionDialog, conflict, confirmingDiscard, canEdit, hasEditableChanges, onClose]);
+
+  const hasFormData = Boolean(formData);
+  useEffect(() => {
+    if (!chapter || !hasFormData) return;
+    let innerFrame = 0;
+    const outerFrame = requestAnimationFrame(() => {
+      innerFrame = requestAnimationFrame(() => {
+        if (initialSection) {
+          const targetId = SECTION_HEADING_IDS[initialSection];
+          const heading = document.getElementById(targetId);
+          if (heading) {
+            heading.scrollIntoView({ block: 'start' });
+            heading.focus({ preventScroll: true });
+            return;
+          }
+        }
+        titleRef.current?.focus();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outerFrame);
+      if (innerFrame) cancelAnimationFrame(innerFrame);
+    };
+  }, [chapter?.id, initialSection, hasFormData]);
+
+  if (!formData) return null;
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -150,7 +202,7 @@ export function ChapterDetail({
       return;
     }
     if ((formData.manuscriptReadyFile && (!(formData.manuscriptReadiness === 'ready' || isPublisherEligible(formData)) || !isSafeHistorySource(formData.manuscriptReadyFile) || !/\.docx$/i.test(formData.manuscriptReadyFile.trim()) || !/^[a-f0-9]{64}$/i.test(formData.manuscriptReadyFileSha256 ?? ''))) || (!formData.manuscriptReadyFile && formData.manuscriptReadyFileSha256)) {
-      setMessageIsError(true); setMessage('A chapter file requires Ready or a settled contributor chapter, an HTTPS or project-relative .docx reference, and a 64-character SHA-256 fingerprint. Clear both file fields if not ready.'); return;
+      setMessageIsError(true); setMessage('To link an approved Word file, mark the chapter Ready (or settled), choose a .docx file inside the project folder, and keep its 64-character verification fingerprint. Clear both file fields if not ready.'); return;
     }
     if (
       !isSafeProjectReference(formData.folderUrl || "") ||
@@ -276,17 +328,24 @@ export function ChapterDetail({
     }
   };
 
+  const jumpToSection = (elementId: string) => {
+    const target = document.getElementById(elementId);
+    if (!target) return;
+    target.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="chapter-detail-title">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between gap-3 p-6 border-b border-gray-100">
+      <div ref={dialogRef} className="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-200">
           <div className="flex items-center gap-3 min-w-0">
             {closeLabel && (
               <button
                 type="button"
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={busy}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
               >
                 <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                 {closeLabel}
@@ -298,16 +357,34 @@ export function ChapterDetail({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
             aria-label={closeLabel || "Close chapter"}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full focus-visible:outline-2 focus-visible:outline-indigo-700 disabled:opacity-50"
+            className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-full focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+        <nav aria-label="Chapter sections" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-gray-200 bg-gray-50 px-6 py-2 text-xs">
+          {[
+            ['stage-history-section', 'Stage history'],
+            ['editorial-work-heading', 'Editorial worklist'],
+            ['manuscript-ready-heading', 'Publisher readiness'],
+            ['feedback-revisions-heading', 'Feedback & revisions'],
+            ['production-heading', 'Finalization'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => jumpToSection(id)}
+              className="rounded px-1 py-0.5 font-medium text-indigo-700 hover:text-indigo-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="flex-1 overflow-y-auto p-6">
-          <div id="stage-history-section" tabIndex={-1} className="scroll-mt-4 focus-visible:outline-2 focus-visible:outline-indigo-700">
+          <div id="stage-history-section" tabIndex={-1} className="scroll-mt-4 focus-visible:outline-2 focus-visible:outline-focus">
             <StageHistory
               records={formData.submissions}
               conflictRecordIds={deriveChapterProgress(formData).discrepancies.flatMap(discrepancy => discrepancy.code === 'duplicate-active-rank' ? discrepancy.recordIds ?? [] : [])}
@@ -319,7 +396,7 @@ export function ChapterDetail({
             <button
               type="button"
               onClick={() => setShowSubmissionDialog(true)}
-              className="mb-4 px-4 py-2 bg-indigo-600 text-white rounded-lg"
+              className="mb-4 px-4 py-2 bg-indigo-700 text-sm font-medium text-white rounded-lg hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               Attach Word document
             </button>
@@ -338,14 +415,14 @@ export function ChapterDetail({
               </p>
             )}
             <section className="mb-8" aria-labelledby="editorial-work-heading">
-              <h3 id="editorial-work-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2 focus-visible:outline-2 focus-visible:outline-indigo-700">Editorial worklist</h3>
+              <h3 id="editorial-work-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2 focus-visible:outline-2 focus-visible:outline-focus">Editorial worklist</h3>
               <p className="mb-3 text-sm text-gray-600">Record the current editorial action separately from formal production stages.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <label className="block text-sm font-medium text-gray-700">Chapter group<select name="editorialWorkScope" value={formData.editorialWorkScope ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unclassified</option><option value="contributor">Contributor chapter</option><option value="introduction">Introduction</option></select></label>
-                <label className="block text-sm font-medium text-gray-700">Editorial work status<select name="editorialWorkStatus" value={formData.editorialWorkStatus ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unclassified</option><option value="open">Open editorial action</option><option value="settled">Settled — no open editorial action</option><option value="not-started">Not started</option></select></label>
+                <label className="block text-sm font-medium text-gray-700">Chapter group<select name="editorialWorkScope" value={formData.editorialWorkScope ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 bg-white rounded-lg"><option value="">Unclassified</option><option value="contributor">Contributor chapter</option><option value="introduction">Introduction</option></select></label>
+                <label className="block text-sm font-medium text-gray-700">Editorial work status<select name="editorialWorkStatus" value={formData.editorialWorkStatus ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 bg-white rounded-lg"><option value="">Unclassified</option><option value="open">Open editorial action</option><option value="settled">Settled — no open editorial action</option><option value="not-started">Not started</option></select></label>
                 {(formData.editorialWorkStatus === 'open' || formData.editorialWorkStatus === 'not-started') && (
                   <label className="block text-sm font-medium text-gray-700">Next editorial action
-                    <select name="editorialNextAction" value={formData.editorialNextAction ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2">
+                    <select name="editorialNextAction" value={formData.editorialNextAction ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border border-gray-300 bg-white p-2">
                       <option value="">Unclassified</option>
                       <option value="abstract">Request abstract</option>
                       <option value="initial-manuscript">Request initial manuscript</option>
@@ -359,17 +436,24 @@ export function ChapterDetail({
                 {((formData.editorialWorkScope === 'introduction' && formData.editorialWorkStatus !== 'settled') ||
                   (formData.editorialNextAction && (formData.editorialWorkStatus === 'open' || formData.editorialWorkStatus === 'not-started'))) && (
                   <label className="block text-sm font-medium text-gray-700">Editorial action note
-                    <textarea name="editorialActionNote" maxLength={2000} value={formData.editorialActionNote ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2" />
+                    <textarea name="editorialActionNote" maxLength={2000} value={formData.editorialActionNote ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border border-gray-300 bg-white p-2" />
                   </label>
                 )}
               </div>
             </section>
             <section className="mb-8" aria-labelledby="manuscript-ready-heading">
-              <h3 id="manuscript-ready-heading" className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2">Ready for publisher submission</h3>
-              <p className="mb-3 text-sm text-gray-600">This readiness decision is recorded separately from the editorial worklist and does not record submission to the publisher. Leave the file blank while its identity is pending.</p>
+              <h3 id="manuscript-ready-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2 focus-visible:outline-2 focus-visible:outline-focus">Ready for publisher submission</h3>
+              <p className="mb-3 text-sm text-gray-600">This readiness decision is recorded separately from the editorial worklist and does not record submission to the publisher. Leave the file blank while its final version is pending.</p>
               {isPublisherEligible(formData) && <p className="mb-3 text-sm font-medium text-gray-800">{formData.manuscriptReadiness === 'ready' ? 'Ready for publisher submission' : 'Eligible via settled editorial status (readiness blank)'} · {formData.manuscriptReadyFile ? 'file reference recorded' : 'file pending'}</p>}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4"><label className="block text-sm font-medium text-gray-700">Readiness<select name="manuscriptReadiness" value={formData.manuscriptReadiness ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unknown</option><option value="ready">Ready</option><option value="not-ready">Not ready</option></select></label><label className="block text-sm font-medium text-gray-700">Exact chapter file reference (.docx)<input name="manuscriptReadyFile" value={formData.manuscriptReadyFile ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" /></label><label className="block text-sm font-medium text-gray-700">File SHA-256<input name="manuscriptReadyFileSha256" value={formData.manuscriptReadyFileSha256 ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" /></label></div>
-              <button type="button" className="mt-3 rounded-lg border px-3 py-2 text-sm" onClick={async()=>{if(!window.editorialTracker)return;try{const selected=await window.editorialTracker.selectDocx();if(selected)setFormData(current=>current?{...current,manuscriptReadyFile:selected.fileName,manuscriptReadyFileSha256:selected.sha256}:current);}catch{setMessageIsError(true);setMessage('Could not inspect the selected Word file.');}}}>Choose Word file and record its fingerprint</button><p className="mt-1 text-xs text-gray-600">File name and fingerprint identify the selected contents; enter a project-relative path if needed to locate it. This does not copy or send the file.</p>
+              <div className="mb-3 flex flex-wrap items-center gap-3">
+                <button type="button" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={async()=>{if(!window.editorialTracker)return;try{const selected=await window.editorialTracker.selectDocx();if(selected)setFormData(current=>current?{...current,manuscriptReadyFile:selected.fileName,manuscriptReadyFileSha256:selected.sha256}:current);}catch{setMessageIsError(true);setMessage('Could not inspect the selected Word file.');}}}>Choose approved Word file and record fingerprint</button>
+                <span className="text-xs text-gray-600">Inspects the file locally without copying, editing, or sending it.</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <label className="block text-sm font-medium text-gray-700">Readiness<select name="manuscriptReadiness" value={formData.manuscriptReadiness ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 bg-white rounded-lg"><option value="">Unknown</option><option value="ready">Ready</option><option value="not-ready">Not ready</option></select></label>
+                <label className="block text-sm font-medium text-gray-700">Approved Word document (.docx)<input name="manuscriptReadyFile" value={formData.manuscriptReadyFile ?? ''} onChange={handleChange} placeholder="Project-relative path or filename" className="mt-1 w-full px-3 py-2 border border-gray-300 bg-white rounded-lg placeholder:text-slate-600" /></label>
+                <label className="md:col-span-2 block text-sm font-medium text-gray-700">Verification fingerprint (SHA-256 — exact file check)<input name="manuscriptReadyFileSha256" value={formData.manuscriptReadyFileSha256 ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 bg-white rounded-lg font-mono text-xs" /></label>
+              </div>
             </section>
             <section className="mb-8">
               <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2">
@@ -457,10 +541,8 @@ export function ChapterDetail({
               value={formData.initialAbstractSubmitted || ""}
               onChange={handleChange}
             />
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Abstract Revision
-              </label>
+            <label className="block text-sm font-medium text-gray-700">
+              <span className="block mb-1">Abstract Revision</span>
               <input
                 type="text"
                 placeholder="e.g. Rev00"
@@ -469,7 +551,7 @@ export function ChapterDetail({
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
-            </div>
+            </label>
             <div className="hidden md:block"></div>
             <SelectField
               label="Updated Abstract"
@@ -477,10 +559,8 @@ export function ChapterDetail({
               value={formData.updatedAbstractSubmitted || ""}
               onChange={handleChange}
             />
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Updated Abstract Date
-              </label>
+            <label className="block text-sm font-medium text-gray-700">
+              <span className="block mb-1">Updated Abstract Date</span>
               <input
                 type="text"
                 placeholder="DD/MM/YYYY"
@@ -489,7 +569,7 @@ export function ChapterDetail({
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
-            </div>
+            </label>
             <div className="hidden md:block"></div>
             <SelectField
               label="Initial Chapter"
@@ -497,10 +577,8 @@ export function ChapterDetail({
               value={formData.initialChapterSubmission || ""}
               onChange={handleChange}
             />
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Chapter Revision
-              </label>
+            <label className="block text-sm font-medium text-gray-700">
+              <span className="block mb-1">Chapter Revision</span>
               <input
                 type="text"
                 placeholder="e.g. Rev00"
@@ -509,11 +587,9 @@ export function ChapterDetail({
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Initial Chapter Date
-              </label>
+            </label>
+            <label className="block text-sm font-medium text-gray-700">
+              <span className="block mb-1">Initial Chapter Date</span>
               <input
                 type="text"
                 placeholder="DD/MM/YYYY"
@@ -522,11 +598,9 @@ export function ChapterDetail({
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Word Count
-              </label>
+            </label>
+            <label className="block text-sm font-medium text-gray-700">
+              <span className="block mb-1">Word Count</span>
               <input
                 type="text"
                 name="submittedWordCount"
@@ -534,7 +608,7 @@ export function ChapterDetail({
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
-            </div>
+            </label>
             <SelectField
               label="Biographical Statement"
               name="biographicalStatement"
@@ -542,15 +616,13 @@ export function ChapterDetail({
               onChange={handleChange}
             />
             {/* Content Texts */}
-            <section aria-labelledby="abstract-heading">
-              <h3 id="abstract-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2 focus-visible:outline-2 focus-visible:outline-indigo-700">
+            <section className="mt-8" aria-labelledby="abstract-heading">
+              <h3 id="abstract-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2 focus-visible:outline-2 focus-visible:outline-focus">
                 Content Texts
               </h3>
               <div className="grid grid-cols-1 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Abstract Text
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Abstract Text</span>
                   <textarea
                     name="abstractText"
                     rows={4}
@@ -558,11 +630,9 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   ></textarea>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Biographical Statement Text
-                  </label>
+                </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Biographical Statement Text</span>
                   <textarea
                     name="bioText"
                     rows={4}
@@ -570,23 +640,19 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   ></textarea>
-                </div>
+                </label>
               </div>
             </section>
             {/* Feedback & Revisions */}
-            <section aria-labelledby="feedback-revisions-heading">
+            <section className="mt-8" aria-labelledby="feedback-revisions-heading">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b pb-2">
-                <h3 id="feedback-revisions-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider focus-visible:outline-2 focus-visible:outline-indigo-700">
+                <h3 id="feedback-revisions-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider focus-visible:outline-2 focus-visible:outline-focus">
                   Feedback & Revisions
                 </h3>
                 <button
                   type="button"
-                  onClick={() => {
-                    const history = document.getElementById('stage-history-section');
-                    history?.scrollIntoView({ block: 'start' });
-                    history?.focus({ preventScroll: true });
-                  }}
-                  className="text-xs font-medium text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-indigo-700"
+                  onClick={() => jumpToSection('stage-history-section')}
+                  className="text-xs font-medium text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-focus"
                 >
                   Jump to Stage History
                 </button>
@@ -598,10 +664,8 @@ export function ChapterDetail({
                   value={formData.feedbackReceived || ""}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Date Feedback Received
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Date Feedback Received</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
@@ -610,7 +674,7 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
+                </label>
                 <div className="hidden md:block"></div>
                 <SelectField
                   label="Feedback Sent"
@@ -618,10 +682,8 @@ export function ChapterDetail({
                   value={formData.feedbackSent || ""}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Feedback Revision
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Feedback Revision</span>
                   <input
                     type="text"
                     placeholder="e.g. Rev00"
@@ -630,11 +692,9 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Date Feedback Sent
-                  </label>
+                </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Date Feedback Sent</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
@@ -643,11 +703,9 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
-                <div className="md:col-span-3">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Feedback Link
-                  </label>
+                </label>
+                <label className="md:col-span-3 block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Feedback Link</span>
                   <input
                     ref={feedbackRef}
                     type="text"
@@ -656,17 +714,15 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
+                </label>
                 <SelectField
                   label="Revision 01 Submitted"
                   name="revision01Submitted"
                   value={formData.revision01Submitted || ""}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Date Revision 01
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Date Revision 01</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
@@ -675,11 +731,11 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
+                </label>
               </div>
             </section>
             {/* Submission Versions */}
-            <section>
+            <section className="mt-8">
               <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2">
                 Submission Versions
               </h3>
@@ -690,10 +746,8 @@ export function ChapterDetail({
                   value={formData.manuscriptSubmission || ""}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Manuscript Submission Date
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Manuscript Submission Date</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
@@ -702,17 +756,15 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
+                </label>
                 <SelectField
                   label="Publisher Submission"
                   name="publisherSubmission"
                   value={formData.publisherSubmission || ""}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Publisher Submission Date
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Publisher Submission Date</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
@@ -721,17 +773,15 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
+                </label>
                 <SelectField
                   label="Typeset Submission"
                   name="typesetSubmission"
                   value={formData.typesetSubmission || ""}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Typeset Submission Date
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Typeset Submission Date</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
@@ -740,11 +790,11 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
+                </label>
               </div>
             </section>
             {/* Follow-ups */}
-            <section>
+            <section className="mt-8">
               <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2">
                 Follow-ups
               </h3>
@@ -755,10 +805,8 @@ export function ChapterDetail({
                   value={formData.followUpForInitialSubmission}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Follow-up Date
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Follow-up Date</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
@@ -767,31 +815,29 @@ export function ChapterDetail({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
-                </div>
+                </label>
                 <SelectField
                   label="Follow-up Contacted"
                   name="followUpContacted"
                   value={formData.followUpContacted}
                   onChange={handleChange}
                 />
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Date Contacted
-                  </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Date Contacted</span>
                   <input
                     type="text"
                     placeholder="DD/MM/YYYY"
                     name="dateFollowUpContacted"
                     value={formData.dateFollowUpContacted}
                     onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-5"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-focus focus:border-focus"
                   />
-                </div>
+                </label>
               </div>
             </section>
             {/* Finalization */}
-            <section aria-labelledby="production-heading">
-              <h3 id="production-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2 focus-visible:outline-2 focus-visible:outline-indigo-700">
+            <section className="mt-8" aria-labelledby="production-heading">
+              <h3 id="production-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2 focus-visible:outline-2 focus-visible:outline-focus">
                 Finalization
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -801,18 +847,16 @@ export function ChapterDetail({
                   value={formData.decisionToProceed}
                   onChange={handleChange}
                 />
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Reason If No
-                  </label>
+                <label className="md:col-span-2 block text-sm font-medium text-gray-700">
+                  <span className="block mb-1">Reason If No</span>
                   <input
                     type="text"
                     name="reasonIfNo"
                     value={formData.reasonIfNo}
                     onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-5"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-focus focus:border-focus"
                   />
-                </div>
+                </label>
                 {(['imageListRequirement', 'indexingTermsRequirement'] as const).map(key => (
                   <label key={key} className="block text-sm font-medium text-gray-700">
                     {key === 'imageListRequirement' ? 'Image list requirement' : 'Indexing terms requirement'}
@@ -848,9 +892,9 @@ export function ChapterDetail({
         <div className="p-6 border-t border-gray-100 bg-gray-50 flex justify-end space-x-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
+            className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
           >
             {closeLabel || "Cancel"}
           </button>
@@ -859,7 +903,7 @@ export function ChapterDetail({
               type="submit"
               form="chapter-form"
               disabled={busy || !hasEditableChanges}
-              className="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 border border-transparent rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 border border-transparent rounded-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
             >
               <Save className="w-4 h-4 mr-2" />
               {busy ? "Saving…" : "Save Changes"}
@@ -867,6 +911,24 @@ export function ChapterDetail({
           )}
         </div>
       </div>
+      {/* Unsaved changes confirmation */}
+      {confirmingDiscard && (
+        <UnsavedChangesOverlay
+          onKeepEditing={() => {
+            setConfirmingDiscard(false);
+            const trigger = discardTriggerRef.current;
+            discardTriggerRef.current = null;
+            requestAnimationFrame(() => {
+              if (trigger && trigger.isConnected) trigger.focus();
+            });
+          }}
+          onDiscard={() => {
+            setConfirmingDiscard(false);
+            discardTriggerRef.current = null;
+            onClose();
+          }}
+        />
+      )}
       {/* Submission intake dialog */}
       {showSubmissionDialog && (
         <StageIntakeDialog
@@ -953,6 +1015,74 @@ function ConflictOverlay({
   );
 }
 
+/** Confirmation dialog shown when closing ChapterDetail with unsaved field edits. */
+function UnsavedChangesOverlay({
+  onKeepEditing,
+  onDiscard,
+}: {
+  onKeepEditing: () => void;
+  onDiscard: () => void;
+}) {
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const discardRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    keepRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onKeepEditing();
+        return;
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        if (document.activeElement === keepRef.current) discardRef.current?.focus();
+        else keepRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [onKeepEditing]);
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="unsaved-changes-title"
+        aria-describedby="unsaved-changes-desc"
+        className="mx-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
+      >
+        <h2 id="unsaved-changes-title" className="text-lg font-semibold text-gray-900">
+          Discard unsaved changes?
+        </h2>
+        <p id="unsaved-changes-desc" className="mt-2 text-sm text-gray-600">
+          You have unsaved edits in this chapter. Keep editing to save them, or discard your edits to return.
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            ref={keepRef}
+            type="button"
+            onClick={onKeepEditing}
+            className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            Keep editing
+          </button>
+          <button
+            ref={discardRef}
+            type="button"
+            onClick={onDiscard}
+            className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            Discard changes
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Simple select field component used throughout the form. */
 function SelectField({
   label,
@@ -966,10 +1096,8 @@ function SelectField({
   onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
 }) {
   return (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
-        {label}
-      </label>
+    <label className="block text-sm font-medium text-gray-700">
+      <span className="block mb-1">{label}</span>
       <select
         name={name}
         value={value}
@@ -981,6 +1109,6 @@ function SelectField({
         <option value="No">No</option>
         <option value="N/A">N/A</option>
       </select>
-    </div>
+    </label>
   );
 }

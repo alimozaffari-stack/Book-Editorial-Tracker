@@ -10,6 +10,7 @@ import {
   Trash2,
   AlertTriangle,
   BookOpen,
+  ChevronDown,
   Columns3,
 } from "lucide-react";
 import { ChapterIntake } from "./ChapterIntake";
@@ -38,7 +39,7 @@ function readHiddenColumns(): Set<SecondaryColumn> {
 
 interface ChapterListProps {
   chapters: Chapter[];
-  onEdit: (chapter: Chapter) => void;
+  onEdit: (chapter: Chapter, trigger?: HTMLElement | null) => void;
   onBatchUpdate: (
     ids: string[],
     field: keyof Chapter,
@@ -51,6 +52,7 @@ interface ChapterListProps {
   onDelete: (chapters: Chapter[]) => Promise<void>;
   onImportChapters: () => void;
   onOpenMaterials?: () => void;
+  onOpenCompiler?: (trigger?: HTMLElement | null) => void;
   projectName: string;
   projectContext?: CompileManuscriptProjectContext;
   canEdit: boolean;
@@ -65,6 +67,7 @@ export function ChapterList({
   onDelete,
   onImportChapters,
   onOpenMaterials,
+  onOpenCompiler,
   projectName,
   projectContext,
   canEdit,
@@ -131,19 +134,29 @@ export function ChapterList({
     setSelectedIds(newSelected);
   };
 
+  const existingLeadEditors = Array.from(
+    new Set(
+      chapters
+        .map(chapter => chapter.leadEditor?.trim() ?? "")
+        .filter(Boolean),
+    ),
+  ).sort((left, right) => left.localeCompare(right));
+
   const handleApplyBatch = async () => {
-    if (batchField && batchValue && selectedIds.size > 0) {
+    const nextValue = batchField === "leadEditor" ? batchValue.trim() : batchValue;
+    if (batchField && nextValue && selectedIds.size > 0) {
       setBatchBusy(true);
       setBatchMessage("");
       try {
-        await onBatchUpdate(Array.from(selectedIds), batchField, batchValue);
+        await onBatchUpdate(Array.from(selectedIds), batchField, nextValue);
         setSelectedIds(new Set());
         setBatchField("");
         setBatchValue("");
         setBatchMessage("Selected chapters updated.");
-      } catch {
+      } catch (error) {
+        const detail = error instanceof Error ? error.message.trim() : "";
         setBatchMessage(
-          "Nothing was changed. Check your connection and try again.",
+          detail || "Nothing was changed. Check that the project file is editable and try again.",
         );
       } finally {
         setBatchBusy(false);
@@ -186,24 +199,42 @@ export function ChapterList({
 
   const overview = projectOverview(chapters);
 
+  const openCompiler = (trigger?: HTMLElement | null) => {
+    if (onOpenCompiler) onOpenCompiler(trigger ?? compileButton.current);
+    else setShowCompiler(true);
+  };
+
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      {showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} projectContext={projectContext} onClose={() => {
+      {!onOpenCompiler && showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} projectContext={projectContext} onClose={() => {
         setShowCompiler(false);
         compileButton.current?.focus();
       }} />}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-gray-900">Chapters</h1>
         <div className="flex flex-wrap items-center gap-3">
-          <button ref={compileButton} type="button" onClick={() => setShowCompiler(true)} disabled={chapters.length === 0} aria-describedby={chapters.length === 0 ? "chapter-list-empty-help" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50">
+          <button ref={compileButton} type="button" onClick={event => openCompiler(event.currentTarget)} disabled={chapters.length === 0} aria-describedby={chapters.length === 0 ? "chapter-list-empty-help" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50">
             <BookOpen className="h-4 w-4" /> Compile Manuscript
           </button>
-          {onOpenMaterials && chapters.length > 0 && <button type="button" onClick={onOpenMaterials} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">Materials &amp; exports</button>}
+          {onOpenMaterials && chapters.length > 0 && <button type="button" onClick={onOpenMaterials} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Materials &amp; exports</button>}
           {canEdit && <ChapterIntake existingChapters={chapters} onCreate={onCreate} />}
         </div>
       </div>
 
-      <ProjectOverview overview={overview} />
+      <details className="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3 group">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded text-sm font-semibold text-gray-900 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+          <span className="inline-flex items-center gap-2">
+            Readiness summary
+            <ChevronDown aria-hidden="true" className="h-4 w-4 text-gray-600 transition-transform group-open:rotate-180" />
+          </span>
+          <span className="text-xs font-normal text-gray-600 tabular-nums">
+            {overview.eligible.length} eligible · {overview.open.length} open · {overview.references.length} file {overview.references.length === 1 ? "ref" : "refs"} · {overview.missingReferences.length} missing
+          </span>
+        </summary>
+        <div className="mt-3">
+          <ProjectOverview overview={overview} onOpenCompiler={chapters.length > 0 ? openCompiler : undefined} />
+        </div>
+      </details>
       {chapters.length > 0 && (
         <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-2">
           <label className="block w-full max-w-xs text-sm font-medium text-gray-700">
@@ -216,9 +247,21 @@ export function ChapterList({
                 setSelectedIds(new Set());
               }}
               placeholder="Chapter ID, title or contributor"
-              className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 placeholder:text-gray-600"
+              className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 placeholder:text-gray-600 focus-visible:outline-2 focus-visible:outline-focus"
             />
           </label>
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setSelectedIds(new Set());
+              }}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              Clear search
+            </button>
+          )}
           <p role="status" className={query ? "pb-2 text-sm text-gray-600" : "sr-only"}>
             {query && `${visibleChapters.length} of ${chapters.length} chapters`}
           </p>
@@ -279,33 +322,43 @@ export function ChapterList({
               <option value="biographicalStatement">
                 Biographical Statement
               </option>
-              <option value="leadEditor">Contact Person</option>
+              <option value="leadEditor">Lead editor</option>
             </select>
-            <select
-              aria-label="New field value"
-              value={batchValue}
-              disabled={!batchField || batchBusy || deleteBusy}
-              onChange={(e) => setBatchValue(e.target.value)}
-              className="px-3 py-2 border border-indigo-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
-            >
-              <option value="">Select value...</option>
-              {batchField === "leadEditor" ? (
-                <>
-                  <option value="Ali Mozaffari">Ali Mozaffari</option>
-                  <option value="David Harvey">David Harvey</option>
-                  <option value="Jeremy Smith">Jeremy Smith</option>
-                </>
-              ) : (
-                <>
-                  <option value="Yes">Yes</option>
-                  <option value="No">No</option>
-                  <option value="N/A">N/A</option>
-                </>
-              )}
-            </select>
+            {batchField === "leadEditor" ? (
+              <>
+                <input
+                  type="text"
+                  list="batch-lead-editor-options"
+                  aria-label="New lead editor"
+                  placeholder="Enter lead editor name"
+                  value={batchValue}
+                  disabled={batchBusy || deleteBusy}
+                  onChange={(e) => setBatchValue(e.target.value)}
+                  className="px-3 py-2 border border-indigo-200 rounded-lg text-sm bg-white placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-focus"
+                />
+                <datalist id="batch-lead-editor-options">
+                  {existingLeadEditors.map(editor => (
+                    <option key={editor} value={editor} />
+                  ))}
+                </datalist>
+              </>
+            ) : (
+              <select
+                aria-label="New field value"
+                value={batchValue}
+                disabled={!batchField || batchBusy || deleteBusy}
+                onChange={(e) => setBatchValue(e.target.value)}
+                className="px-3 py-2 border border-indigo-200 rounded-lg text-sm bg-white focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <option value="">Select value...</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+                <option value="N/A">N/A</option>
+              </select>
+            )}
             <button
               onClick={handleApplyBatch}
-              disabled={batchBusy || deleteBusy || !batchField || !batchValue}
+              disabled={batchBusy || deleteBusy || !batchField || !(batchField === "leadEditor" ? batchValue.trim() : batchValue)}
               className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {batchBusy ? "Updating…" : "Apply to Selected"}
@@ -356,7 +409,7 @@ export function ChapterList({
       <>
       {tableOverflows && <p id="chapter-table-scroll" className="mb-2 text-xs text-gray-600">Scroll sideways for more columns. With the table focused, use the left and right arrow keys.</p>}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div ref={tableViewport} role="region" aria-label="Chapter table" aria-describedby={tableOverflows ? "chapter-table-scroll" : undefined} tabIndex={0} className="overflow-x-auto scroll-pl-48 sm:scroll-pl-64 scroll-pr-28 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600">
+        <div ref={tableViewport} role="region" aria-label="Chapter table" aria-describedby={tableOverflows ? "chapter-table-scroll" : undefined} tabIndex={0} className="overflow-x-auto scroll-pl-48 sm:scroll-pl-64 scroll-pr-28 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">
           <table className="w-full border-separate border-spacing-0 text-left">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
@@ -405,11 +458,11 @@ export function ChapterList({
                       <div className="min-w-0">
                       <button
                         type="button"
-                        onClick={() => onEdit(chapter)}
-                        className="block max-w-full text-left focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 rounded"
+                        onClick={event => onEdit(chapter, event.currentTarget)}
+                        className="block max-w-full text-left focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded"
                         aria-label={`Open chapter ${chapter.id}: ${chapter.title}`}
                       >
-                        <span className="block text-xs font-semibold text-gray-600">{chapter.id}</span>
+                        <span className="block text-xs font-semibold text-gray-600 tabular-nums">{chapter.id}</span>
                         <span className="block text-sm font-medium text-gray-900 line-clamp-2 hover:text-indigo-700 hover:underline">
                           {chapter.title}
                         </span>
@@ -421,7 +474,7 @@ export function ChapterList({
                         {progress.currentStage.label}
                       </span>
                       {progress.currentStage.key !== "no-confirmed-history" && <p className="mt-1 text-xs text-gray-600">
-                        {progress.currentStage.record ? "Stage history record" : "Legacy milestone field"}
+                        {progress.currentStage.record ? "Stage record" : "Imported milestone"}
                       </p>}
                       {overview.eligible.includes(chapter) && <p className="mt-1 text-xs font-medium text-indigo-800">
                         Eligible for publisher compilation · {overview.references.includes(chapter) ? "file reference recorded" : "file reference missing"}
@@ -508,8 +561,8 @@ export function ChapterList({
                       <div className="flex items-center justify-end space-x-2">
                         <button
                           type="button"
-                          onClick={() => onEdit(chapter)}
-                          className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                          onClick={event => onEdit(chapter, event.currentTarget)}
+                          className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                           title={canEdit ? "Edit chapter" : "Open chapter"}
                           aria-label={canEdit ? `Edit ${chapter.id}` : `Open ${chapter.id}`}
                         >

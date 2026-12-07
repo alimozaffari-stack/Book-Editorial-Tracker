@@ -78,12 +78,46 @@ export function ProjectHelpView({
         {sharedFolderMessage && <p className="mt-1 text-xs">{sharedFolderMessage}</p>}
       </section>
     )}
+    <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200 pb-3">
+        <h2 className="text-lg font-semibold text-gray-900">Help</h2>
+        <span className="text-xs font-medium text-gray-600">
+          Current mode: {storageMode === 'shared-folder' ? 'Shared-folder mode (one editor at a time)' : 'Local file mode'}
+        </span>
+      </div>
+      <div className="mt-4 grid gap-5 text-sm text-gray-700 sm:grid-cols-2">
+        <div>
+          <h3 className="font-semibold text-gray-900">Opening or creating a project</h3>
+          <p className="mt-1 leading-relaxed text-pretty">
+            On the opening screen, enter <strong className="font-medium text-gray-900">Your name for the edit history</strong> first, then choose <strong className="font-medium text-gray-900">Open local project</strong>, <strong className="font-medium text-gray-900">Open shared project file</strong>, or <strong className="font-medium text-gray-900">Choose project folder…</strong> to start a new book.
+          </p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Attaching a Word document</h3>
+          <p className="mt-1 leading-relaxed text-pretty">
+            Open any chapter from <strong className="font-medium text-gray-900">Tasks</strong>, <strong className="font-medium text-gray-900">Chapters</strong>, or <strong className="font-medium text-gray-900">Dashboard</strong>, select <strong className="font-medium text-gray-900">Attach Word document</strong> under Stage history, and review the file details before adding. Use <strong className="font-medium text-gray-900">Mark as entered by mistake</strong> to correct an entry while preserving the audit trail.
+          </p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Compiling a full or partial manuscript</h3>
+          <p className="mt-1 leading-relaxed text-pretty">
+            Select <strong className="font-medium text-gray-900">Compile Manuscript</strong> from <strong className="font-medium text-gray-900">Chapters</strong>, <strong className="font-medium text-gray-900">Dashboard</strong>, or <strong className="font-medium text-gray-900">Tasks</strong>. Choose <strong className="font-medium text-gray-900">Ready for publisher submission (complete roster)</strong> for a verified handoff, or <strong className="font-medium text-gray-900">Selected production stages (partial / internal export)</strong> for a draft. For Word (<code>.docx</code>), optionally use <strong className="font-medium text-gray-900">Choose Word template</strong> with a <code>.docx</code> or <code>.dotx</code> file for page layout and matching styles.
+          </p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Files, backups &amp; safety</h3>
+          <p className="mt-1 leading-relaxed text-pretty">
+            Tracker never edits, moves, or deletes your source Word documents or folders. Linked files use project-relative paths so they remain portable. Export a <strong className="font-medium text-gray-900">Save JSON backup</strong> from <strong className="font-medium text-gray-900">Backups &amp; intake</strong> regularly and before resetting a project below.
+          </p>
+        </div>
+      </div>
+    </section>
     {project ? (
-      <section className="mt-6 rounded-xl border bg-white p-5">
-        <h2 className="text-lg font-medium text-gray-900">Project identity</h2>
-        <p className="mt-1 text-sm text-gray-600">{project.name}</p>
-        <p className="text-xs text-gray-500 mt-1">Generation {project.generationId}</p>
-        <p className="text-xs text-gray-500">Started {new Date(project.startedAt).toLocaleString()}</p>
+      <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-gray-900">Project identity</h2>
+        <p className="mt-1 text-sm font-medium text-gray-900">{project.name}</p>
+        <p className="mt-1 text-xs text-gray-600">Started {new Date(project.startedAt).toLocaleString()}</p>
+        <p className="mt-1 text-xs text-gray-600">Project ID (for readiness CSVs &amp; diagnostics): <code className="font-mono text-gray-800 break-all">{project.generationId}</code></p>
         <section className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           <h2 className="text-base font-semibold">Danger Zone: start new project</h2>
           <p className="mt-1">Current project: <span className="font-semibold">{project.name}</span></p>
@@ -91,14 +125,14 @@ export function ProjectHelpView({
           <p className="mt-1">Current stage-record count: {stageRecordCount}</p>
           <form className="mt-3 space-y-2" onSubmit={submitReset}>
             <p className="text-sm">Type <span className="font-semibold">RESET</span> after confirming counts to create a fresh project.</p>
-            <p className="text-sm">Require successful JSON backup this session: <span className="font-semibold">{jsonBackupExportedAt ? new Date(jsonBackupExportedAt).toLocaleString() : 'no'}</span></p>
+            <p className="text-sm">JSON backup saved this session: <span className="font-semibold">{jsonBackupExportedAt ? new Date(jsonBackupExportedAt).toLocaleString() : 'Not yet'}</span></p>
             <label className="block text-sm text-gray-700">
               New project name
-              <input value={name} onChange={event => setName(event.target.value)} className="mt-1 block w-full rounded border p-2" maxLength={120} required />
+              <input value={name} onChange={event => setName(event.target.value)} className="mt-1 block w-full rounded border border-red-300 bg-white p-2 text-gray-900" maxLength={120} required />
             </label>
             <label className="block text-sm text-gray-700">
               Confirmation
-              <input value={resetConfirmation} onChange={event => setResetConfirmation(event.target.value)} className="mt-1 block w-full rounded border p-2" placeholder="Type RESET to continue" required />
+              <input value={resetConfirmation} onChange={event => setResetConfirmation(event.target.value)} className="mt-1 block w-full rounded border border-red-300 bg-white p-2 text-gray-900 placeholder:text-slate-600" placeholder="Type RESET to continue" required />
             </label>
             <button
               disabled={saving || !canStartNewProject}
@@ -122,7 +156,7 @@ export function ProjectHelpView({
             <input value={name} onChange={event => setName(event.target.value)} className="mt-1 block w-full rounded border p-2" maxLength={120} required />
           </label>
           <button disabled={saving || !canStartBlank} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50">Start blank</button>
-          {!canStartBlank && <p className="mt-2 text-sm text-amber-700">This tracker already contains chapters. A populated tracker must use the backup-confirmed reset flow in Stage 3 before starting blank.</p>}
+          {!canStartBlank && <p className="mt-2 text-sm text-amber-700">This tracker already contains chapters. Export a JSON backup and use Danger Zone to start a fresh project.</p>}
           <div className="mt-3 flex flex-wrap gap-3">
             <button type="button" onClick={() => onChoose('import-csv-json')} disabled={saving} className="rounded-lg border px-4 py-2 text-sm">Import CSV/JSON</button>
             <button type="button" onClick={() => onChoose('restore-json-backup')} disabled={saving} className="rounded-lg border px-4 py-2 text-sm">Import chapters from backup</button>
@@ -133,20 +167,5 @@ export function ProjectHelpView({
         </form>
       </section>
     )}
-    <section className="mt-4 rounded-xl border bg-white p-5">
-      <h2 className="text-lg font-medium text-gray-900">Help</h2>
-      <ul className="mt-3 grid gap-2 text-sm text-gray-700 sm:grid-cols-2">
-        <li>Stage records are review-first; inspect a Word file before adding it.</li>
-        <li>Source opening uses project-relative references, never absolute file system paths.</li>
-        <li>Voiding a stage keeps its historical trail and marks a reason for audits.</li>
-        <li>Export backups include chapters, team users, and activity for portability.</li>
-        <li>Roles are admin, editor, and viewer with admin-managed team membership.</li>
-        <li>Feedback round 0 is allowed only when the stage explicitly uses round 0.</li>
-        <li>Storage mode is currently {storageMode === 'shared-folder' ? 'shared-folder mode' : 'local file mode'}.</li>
-        {storageMode === 'shared-folder' && <li>Shared-folder mode is for one editor at a time. Folder synchronization is not a live database. If two people edit independently, the later save is blocked rather than merged.</li>}
-        <li>Do not write source document paths into Firestore or activity records.</li>
-        <li>The application never modifies selected source documents or source folders.</li>
-      </ul>
-    </section>
   </div>;
 }

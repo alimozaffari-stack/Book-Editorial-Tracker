@@ -62,7 +62,7 @@ export function AbstractsView({ chapters }: { chapters: Chapter[] }) {
         ) : (
           sortedChapters.map(chapter => chapter.abstractText ? (
             <div key={chapter.id} className="border-b border-gray-200 pb-8 last:border-0 last:pb-0">
-              <h2 className="text-xl font-bold text-gray-900 mb-1">{chapter.title}</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-1 text-balance">{chapter.title}</h2>
               <p className="text-xs text-indigo-700 mb-2">Current stage: {deriveChapterProgress(chapter).currentStage.label}</p>
               <div className="text-sm text-gray-600 mb-4">
                 <p className="font-semibold text-gray-900">{chapter.contributorName}</p>

@@ -49,8 +49,17 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
     } finally { setBusy(false); }
   };
 
-  return <section className="mx-auto max-w-5xl space-y-4" aria-labelledby="materials-view-title">
-    <h1 id="materials-view-title" className="text-2xl font-bold text-gray-900">Figures, Tables &amp; Permissions</h1>
+  const chaptersWithMaterials = chapters.filter(chapter => (chapter.materials?.length ?? 0) > 0).length;
+
+  return <section className="mx-auto max-w-5xl space-y-4 p-6" aria-labelledby="materials-view-title">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h1 id="materials-view-title" className="text-2xl font-semibold text-gray-900">Figures, Tables &amp; Permissions</h1>
+      {chapters.length > 0 && (
+        <p className="text-sm text-gray-600 tabular-nums">
+          {chaptersWithMaterials} of {chapters.length} {chapters.length === 1 ? 'chapter has' : 'chapters have'} uploaded materials
+        </p>
+      )}
+    </div>
     <p className="text-sm text-gray-600">Upload figures and tables here, separately from the chapter manuscript. Assign each item to its chapter. These files aren’t inserted into the manuscript or included in manuscript compilation.</p>
     <MaterialsExportPanel chapters={chapters} onExport={onExport} disabled={changed || busy} />
     {chapters.length === 0 ? <p>Add a chapter before uploading materials.</p> :
@@ -65,7 +74,7 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
       </div>}
     {draft && <form onSubmit={save}>
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 bg-slate-50 px-3 py-2">
-        {editable && <button type="submit" disabled={!changed || busy} className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:bg-slate-200 disabled:text-slate-600">Save materials</button>}
+        {editable && <button type="submit" disabled={!changed || busy} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-slate-200 disabled:text-slate-600">Save materials</button>}
         {message ? <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-sm text-red-800' : 'text-sm text-green-800'}>{message.text}</p>
           : editable && <p role="status" className="text-sm text-slate-600">{busy ? 'Working…' : changed ? 'Unsaved changes' : 'No unsaved changes'}</p>}
       </div>
