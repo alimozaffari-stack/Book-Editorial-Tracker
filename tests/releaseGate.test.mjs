@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateReceipt, requiredChecks, requiredSets } from '../scripts/release-gate.mjs';
+import { enforcePublishingGate, validatePublishingEvidence } from '../scripts/publishing-gate.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const hash = (ch) => ch.repeat(64);
 const legacyChecks = [
@@ -160,4 +165,62 @@ test('release receipt binds checks, exact ID sets, ordered publisher ZIP hashes,
   // Stale expectations lacking publisherExport or intakeComparison must fail closed
   assert.throws(() => validateReceipt(receipt(), { ...expected, publisherExport: undefined }));
   assert.throws(() => validateReceipt(receipt(), { ...expected, intakeComparison: undefined }));
+});
+
+test('post-build gate requires the exact verified setup and successful installed launch bound to runtime acceptance', () => {
+  const evidence = () => ({
+    acceptance: receipt(), expectations: expected, commit: expected.commit,
+    setupSha256: hash('9'), exeSha256: expected.exeSha256, asarSha256: expected.asarSha256,
+    acceptanceSha256: hash('f'),
+    verification: { passed: true, sourceCommit: expected.commit, installerSha256: hash('9'),
+      exeSha256: expected.exeSha256, asarSha256: expected.asarSha256, differences: [],
+      runtimeFilesChecked: 10, verifiedAt: '2026-01-01T00:00:00Z' },
+    installation: { schema: 1, sourceCommit: expected.commit, setupSha256: hash('9'),
+      installedExeSha256: expected.exeSha256, installedAsarSha256: expected.asarSha256,
+      acceptanceReceiptSha256: hash('f'), installPassed: true, launchPassed: true,
+      installedAt: '2026-01-01T00:01:00Z', launchedAt: '2026-01-01T00:02:00Z' },
+  });
+  assert.doesNotThrow(() => validatePublishingEvidence(evidence()));
+  for (const mutate of [
+    e => { delete e.verification; }, e => { delete e.installation; },
+    e => { e.verification.passed = false; }, e => { e.verification.differences.push('mismatch'); },
+    e => { e.verification.sourceCommit = 'old'; }, e => { e.verification.installerSha256 = hash('a'); },
+    e => { e.installation.installPassed = false; }, e => { e.installation.launchPassed = false; },
+    e => { e.installation.setupSha256 = hash('a'); }, e => { e.installation.installedExeSha256 = hash('a'); },
+    e => { e.installation.installedAsarSha256 = hash('b'); }, e => { e.installation.acceptanceReceiptSha256 = hash('a'); },
+    e => { e.installation.sourceCommit = 'old'; }, e => { e.installation.installedAt = '2025-01-01T00:00:00Z'; },
+    e => { e.installation.launchedAt = 'invalid'; }, e => { e.acceptance.checks.reopen = false; },
+    e => { e.setupSha256 = hash('a'); }, e => { e.exeSha256 = hash('a'); },
+  ]) {
+    const bad = evidence(); mutate(bad);
+    assert.throws(() => validatePublishingEvidence(bad));
+  }
+});
+
+test('post-build gate hashes the actual files and rejects a changed or missing setup', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bet-gate-'));
+  try {
+    const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+    const setup = Buffer.from('setup'), exe = Buffer.from('executable'), asar = Buffer.from('archive');
+    const localExpected = { ...expected, exeSha256: sha(exe), asarSha256: sha(asar) };
+    const accepted = receipt();
+    accepted.exeSha256 = localExpected.exeSha256; accepted.asarSha256 = localExpected.asarSha256;
+    accepted.publisherExport.packagedExeSha256 = localExpected.exeSha256;
+    accepted.publisherExport.packagedAsarSha256 = localExpected.asarSha256;
+    const acceptanceBytes = JSON.stringify(accepted);
+    const json = (name, value) => { const file = join(root, name); writeFileSync(file, JSON.stringify(value)); return file; };
+    mkdirSync(join(root, 'resources'));
+    const setupPath = join(root, 'Setup.exe'); writeFileSync(setupPath, setup);
+    writeFileSync(join(root, 'Book Editorial Tracker.exe'), exe);
+    writeFileSync(join(root, 'resources', 'app.asar'), asar);
+    const acceptancePath = join(root, 'acceptance.json'); writeFileSync(acceptancePath, acceptanceBytes);
+    const args = { setupPath, packageDir: root, acceptancePath, commit: expected.commit,
+      expectationsPath: json('expectations.json', localExpected),
+      verificationPath: json('verification.json', { passed: true, sourceCommit: expected.commit, installerSha256: sha(setup), exeSha256: sha(exe), asarSha256: sha(asar), differences: [], runtimeFilesChecked: 2, verifiedAt: '2026-01-01T00:00:00Z' }),
+      installationPath: json('installation.json', { schema: 1, sourceCommit: expected.commit, setupSha256: sha(setup), installedExeSha256: sha(exe), installedAsarSha256: sha(asar), acceptanceReceiptSha256: sha(acceptanceBytes), installPassed: true, launchPassed: true, installedAt: '2026-01-01T00:01:00Z', launchedAt: '2026-01-01T00:02:00Z' }) };
+    assert.doesNotThrow(() => enforcePublishingGate(args));
+    writeFileSync(setupPath, 'changed');
+    assert.throws(() => enforcePublishingGate(args));
+    assert.throws(() => enforcePublishingGate({ ...args, setupPath: join(root, 'missing.exe') }));
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

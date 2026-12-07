@@ -38,3 +38,17 @@ Use synthetic data in an isolated application profile:
 7. Scan a source folder and verify its files remain byte-identical.
 
 Passing source tests does not replace packaged runtime acceptance. Record any untested clean-machine, installer, signing or synchronized-folder behaviour explicitly. Release status remains HOLD until required acceptance is complete. Owner approval is required before external publication.
+
+## Post-build publishing gate
+
+After making the installer, run `scripts/verify-installer.mjs` against the accepted package and the newly made installer to obtain its verification JSON. In a disposable Windows environment, install that exact Setup.exe and launch the installed application. Record the SHA-256 of the installed executable and `resources/app.asar`, and retain the runtime acceptance receipt used for the accepted package. Do not claim an install or launch passed without actually testing it.
+
+Create a separate installation receipt JSON with `schema: 1`, `sourceCommit`, `setupSha256`, `installedExeSha256`, `installedAsarSha256`, `acceptanceReceiptSha256` (the SHA-256 of the exact acceptance JSON bytes), `installPassed: true`, `launchPassed: true`, and UTC `installedAt` and `launchedAt` timestamps. The install must follow installer verification and the launch must follow the install. The receipt is an operator attestation, not an automated proof of execution.
+
+From a clean, committed checkout, run the following with explicit paths to the exact files and a new log path outside the checkout:
+
+```
+node scripts/publishing-gate.mjs <Setup.exe> <packageDir> <acceptance.json> <expectations.json> <verification.json> <installation.json> <new-log-path>
+```
+
+The gate checks the existing runtime acceptance against the current commit and package files, then checks the Setup.exe bytes, installer verification, installation receipt and installed hashes. Run it again if any of these change. This repository has no configured Forge publisher; this command is a required manual publication gate, and any future automated publisher must invoke equivalent checks on the exact artifacts it publishes. It does not itself upload or prevent distribution by other tools.
