@@ -56,10 +56,9 @@ Enter **Your name for the edit history** to enable the project actions. The trac
 Use this for a single editor working with one portable project file.
 
 1. Enter your name.
-2. To begin, enter a new project name and select **Create project**.
-3. Choose a save location when Windows asks.
-4. To continue an existing tracker, select **Open local project**.
-5. Select the existing `.betp.json` project file.
+2. To begin, enter a new project name and select **Choose project folder…** to select or create a book folder, review the folder preview, and select **Create project**.
+3. To continue an existing tracker, select **Open local project**.
+4. Select the existing `.betp.json` project file.
 
 Only one copy should edit a local project file at a time.
 
@@ -429,7 +428,7 @@ The application prevents a later conflicting save from overwriting a changed sha
 - Keep `.betp.json` project files and their `.lock` files out of public Git repositories and release downloads.
 - Do not distribute `user-data`, logs, token caches, or local preferences.
 - Do not upload unredacted screenshots containing contributor names, email addresses, folder paths, document names, or project data.
-- The tracker is a Windows/Electron public beta. Windows SmartScreen may warn about an unsigned portable application.
+- The tracker is a Windows/Electron desktop application distributed as an unsigned Windows x64 installer (`Setup.exe`). Windows SmartScreen may warn about an unsigned installer.
 - Local and shared-folder projects are one-editor-at-a-time workflows.
 - Shared-folder mode is advisory and sequential; it does not provide live collaboration or automatic conflict merging.
 - Source scanning and document inspection are designed to be review-first and source-read-only.

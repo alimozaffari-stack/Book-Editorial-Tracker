@@ -1,10 +1,10 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.7 enforces full-roster publisher export validation at the desktop save boundary, interprets legacy blank readiness on settled contributor chapters consistently, and requires independently inspected publisher ZIP and intake evidence in the release gate.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.7 handles legacy chapter eligibility without overriding explicit editorial decisions, rejects publisher compilation when required chapter files are missing or changed rather than saving a partial package, and ships a Windows x64 installer verified in a clean Windows Sandbox test.
 
 ## Download
 
-Download the Windows x64 **Setup.exe** from [GitHub Releases](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/latest). Open Book Editorial Tracker and enter your name for the edit history. If you already have a book, open its existing project file or select it from recent projects. Upgrading requires no CSV import.
+Download and run the Windows x64 **Setup.exe** installer from [GitHub Releases](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/latest) (see also the [Getting Started site](https://book-editorial-tracker.alimoz.chatgpt.site/)). Because the installer is unsigned, Windows may display a SmartScreen warning; verify the download came from the official release and check its SHA-256 checksum. Open Book Editorial Tracker and enter your name for the edit history. If you already have a book, open its existing project file or select it from recent projects. Upgrading requires no CSV import.
 
 ![Opening screen with recent projects](docs/screenshots/11-recent-projects.png)
 

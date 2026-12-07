@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.5.7 - Candidate
+## 0.5.7 - 2026-12-07
 
-- Count settled contributor chapters with blank legacy readiness in the eligible publisher roster without overriding explicit decisions or marking unfinished introductions eligible, and surface contradictory editorial/readiness fields for review.
-- Enforce the full authorised publisher roster, project revision/hash, active file token, duplicate rejection, and fail-closed on-disk SHA-256 verification at the Electron desktop save boundary before writing any file; label production-stage mode clearly as partial/internal.
-- Require schema v2 release gate receipts with independently inspected full publisher ZIP evidence (ordered IDs, per-file SHA-256 checks, reopened repeat, and partial/changed-file rejections) and saved-and-reopened CSV and folder intake comparisons.
+- Handle legacy blank readiness on settled contributor chapters in the eligible publisher roster without overriding explicit editorial decisions or marking unfinished introductions eligible, and surface contradictory editorial/readiness fields for review.
+- Reject publisher compilation at the desktop save boundary when required chapter files are missing, duplicated, or changed on disk instead of saving a partial package; label production-stage mode clearly as partial/internal.
+- Verified the Windows x64 `Setup.exe` installer in a clean Windows Sandbox (networking disabled) and added a manual post-build publishing gate (`scripts/publishing-gate.mjs`) alongside schema v2 release-gate receipts.
 
 ## 0.5.6 - Candidate
 
