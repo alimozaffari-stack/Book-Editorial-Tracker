@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Chapter, ChapterStageRecord } from "../types";
-import { X, Save } from "lucide-react";
+import { X, Save, ArrowLeft } from "lucide-react";
 import { StageIntakeDialog } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
 import { isSafeProjectReference } from "../domain/projectReference";
@@ -9,10 +9,23 @@ import { isPublisherEligible } from "../domain/manuscriptCompiler";
 import { deriveChapterProgress } from "../domain/chapterProgress";
 import { formatStageEffectiveDate, stageLabel } from "../domain/chapterStageHistory";
 
+export type ChapterDetailSection = 'editorial-work' | 'feedback' | 'abstract' | 'production';
+
+const SECTION_HEADING_IDS: Record<ChapterDetailSection, string> = {
+  'editorial-work': 'editorial-work-heading',
+  feedback: 'feedback-revisions-heading',
+  abstract: 'abstract-heading',
+  production: 'production-heading',
+};
+
 /** Props for the ChapterDetail component. */
 interface ChapterDetailProps {
   /** The chapter to edit, or null to create a new one. */
   chapter: Chapter | null;
+  /** Optional section to scroll into view and focus when opened. */
+  initialSection?: ChapterDetailSection;
+  /** Optional label for returning to the originating view (e.g. "Back to Tasks"). */
+  closeLabel?: string;
   /** Callback to close the detail view. */
   onClose: () => void;
   /** Callback to persist the chapter (should handle Firestore transaction). */
@@ -39,6 +52,8 @@ interface ChapterDetailProps {
  */
 export function ChapterDetail({
   chapter,
+  initialSection,
+  closeLabel,
   onClose,
   onSave,
   onAppendStageRecord,
@@ -78,8 +93,22 @@ export function ChapterDetail({
   }, [busy, showSubmissionDialog, conflict, onClose]);
 
   useEffect(() => {
+    if (!chapter) return;
+    if (initialSection) {
+      const targetId = SECTION_HEADING_IDS[initialSection];
+      const frame = requestAnimationFrame(() => {
+        const heading = document.getElementById(targetId);
+        if (heading) {
+          heading.scrollIntoView({ block: 'start' });
+          heading.focus({ preventScroll: true });
+        } else {
+          titleRef.current?.focus();
+        }
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     titleRef.current?.focus();
-  }, [chapter.id]);
+  }, [chapter?.id, initialSection]);
 
   if (!formData) return null;
 
@@ -250,26 +279,42 @@ export function ChapterDetail({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="chapter-detail-title">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between p-6 border-b border-gray-100">
-          <h2 id="chapter-detail-title" className="text-xl font-semibold text-gray-900">
-            Chapter Detail
-          </h2>
+        <div className="flex items-center justify-between gap-3 p-6 border-b border-gray-100">
+          <div className="flex items-center gap-3 min-w-0">
+            {closeLabel && (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={busy}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:opacity-50"
+              >
+                <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+                {closeLabel}
+              </button>
+            )}
+            <h2 id="chapter-detail-title" className="text-xl font-semibold text-gray-900 truncate">
+              {formData.id ? `${formData.id} · ${formData.title}` : "Chapter Detail"}
+            </h2>
+          </div>
           <button
+            type="button"
             onClick={onClose}
             disabled={busy}
-            aria-label="Close chapter"
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full disabled:opacity-50"
+            aria-label={closeLabel || "Close chapter"}
+            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full focus-visible:outline-2 focus-visible:outline-indigo-700 disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-6">
-          <StageHistory
-            records={formData.submissions}
-            conflictRecordIds={deriveChapterProgress(formData).discrepancies.flatMap(discrepancy => discrepancy.code === 'duplicate-active-rank' ? discrepancy.recordIds ?? [] : [])}
-            canEdit={canEdit}
-            onVoid={handleVoidStage}
-          />
+          <div id="stage-history-section" tabIndex={-1} className="scroll-mt-4 focus-visible:outline-2 focus-visible:outline-indigo-700">
+            <StageHistory
+              records={formData.submissions}
+              conflictRecordIds={deriveChapterProgress(formData).discrepancies.flatMap(discrepancy => discrepancy.code === 'duplicate-active-rank' ? discrepancy.recordIds ?? [] : [])}
+              canEdit={canEdit}
+              onVoid={handleVoidStage}
+            />
+          </div>
           {canEdit && (
             <button
               type="button"
@@ -293,7 +338,7 @@ export function ChapterDetail({
               </p>
             )}
             <section className="mb-8" aria-labelledby="editorial-work-heading">
-              <h3 id="editorial-work-heading" className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2">Editorial worklist</h3>
+              <h3 id="editorial-work-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 border-b pb-2 focus-visible:outline-2 focus-visible:outline-indigo-700">Editorial worklist</h3>
               <p className="mb-3 text-sm text-gray-600">Record the current editorial action separately from formal production stages.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <label className="block text-sm font-medium text-gray-700">Chapter group<select name="editorialWorkScope" value={formData.editorialWorkScope ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"><option value="">Unclassified</option><option value="contributor">Contributor chapter</option><option value="introduction">Introduction</option></select></label>
@@ -497,8 +542,8 @@ export function ChapterDetail({
               onChange={handleChange}
             />
             {/* Content Texts */}
-            <section>
-              <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2">
+            <section aria-labelledby="abstract-heading">
+              <h3 id="abstract-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2 focus-visible:outline-2 focus-visible:outline-indigo-700">
                 Content Texts
               </h3>
               <div className="grid grid-cols-1 gap-4">
@@ -529,10 +574,23 @@ export function ChapterDetail({
               </div>
             </section>
             {/* Feedback & Revisions */}
-            <section>
-              <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2">
-                Feedback & Revisions
-              </h3>
+            <section aria-labelledby="feedback-revisions-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b pb-2">
+                <h3 id="feedback-revisions-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider focus-visible:outline-2 focus-visible:outline-indigo-700">
+                  Feedback & Revisions
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const history = document.getElementById('stage-history-section');
+                    history?.scrollIntoView({ block: 'start' });
+                    history?.focus({ preventScroll: true });
+                  }}
+                  className="text-xs font-medium text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-indigo-700"
+                >
+                  Jump to Stage History
+                </button>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <SelectField
                   label="Feedback Received"
@@ -732,8 +790,8 @@ export function ChapterDetail({
               </div>
             </section>
             {/* Finalization */}
-            <section>
-              <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2">
+            <section aria-labelledby="production-heading">
+              <h3 id="production-heading" tabIndex={-1} className="scroll-mt-4 text-sm font-bold text-gray-900 uppercase tracking-wider mb-4 border-b pb-2 focus-visible:outline-2 focus-visible:outline-indigo-700">
                 Finalization
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -794,7 +852,7 @@ export function ChapterDetail({
             disabled={busy}
             className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
           >
-            Cancel
+            {closeLabel || "Cancel"}
           </button>
           {canEdit && (
             <button

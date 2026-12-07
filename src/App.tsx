@@ -3,7 +3,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Chapter, ChapterStageRecord, ProjectState } from './types';
 import { Dashboard } from './components/Dashboard';
 import { ChapterList } from './components/ChapterList';
-import { ChapterDetail } from './components/ChapterDetail';
+import { ChapterDetail, type ChapterDetailSection } from './components/ChapterDetail';
 import { ChapterMaterialsView } from './components/ChapterMaterialsView';
 import { TasksView } from './components/TasksView';
 import { BiosView } from './components/BiosView';
@@ -49,14 +49,18 @@ function AppContent() {
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [taskCategory, setTaskCategory] = useState<TaskReportCategory>(allTasks);
+  const [tasksQuery, setTasksQuery] = useState('');
   const [materialsDirty, setMaterialsDirty] = useState(false);
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
+  const tasksReturnState = useRef<{ scrollTop: number; trigger: HTMLElement | null } | null>(null);
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, left: 0 });
   }, [activeTab]);
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
+  const [editingChapterSection, setEditingChapterSection] = useState<ChapterDetailSection | undefined>(undefined);
+  const [editingReturnToTasks, setEditingReturnToTasks] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState<string | null>(null);
@@ -174,6 +178,10 @@ function AppContent() {
     setStorageKind(null);
     setJsonBackupExportedAt(null);
     setEditingChapter(null);
+    setEditingChapterSection(undefined);
+    setEditingReturnToTasks(false);
+    tasksReturnState.current = null;
+    setTasksQuery('');
     setNavigationOpen(false);
     setDeletions([]);
     setProjectSetupFocus(null);
@@ -231,6 +239,40 @@ function AppContent() {
     window.addEventListener('beforeunload', preventLosingDraft);
     return () => window.removeEventListener('beforeunload', preventLosingDraft);
   }, [backend]);
+
+  const openChapterDetail = (chapter: Chapter) => {
+    setEditingChapterSection(undefined);
+    setEditingReturnToTasks(false);
+    tasksReturnState.current = null;
+    setEditingChapter(chapter);
+  };
+
+  const openChapterFromTasks = (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null) => {
+    tasksReturnState.current = {
+      scrollTop: mainContent.current?.scrollTop ?? 0,
+      trigger: trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+    };
+    setEditingChapterSection(section);
+    setEditingReturnToTasks(true);
+    setEditingChapter(chapter);
+  };
+
+  const closeChapterDetail = () => {
+    const returnToTasks = editingReturnToTasks;
+    const saved = tasksReturnState.current;
+    tasksReturnState.current = null;
+    setEditingChapter(null);
+    setEditingChapterSection(undefined);
+    setEditingReturnToTasks(false);
+    if (returnToTasks && saved) {
+      requestAnimationFrame(() => {
+        if (mainContent.current) mainContent.current.scrollTop = saved.scrollTop;
+        if (saved.trigger && saved.trigger.isConnected) {
+          saved.trigger.focus({ preventScroll: true });
+        }
+      });
+    }
+  };
 
   const canEdit = !localSaveNeedsCopy && (isSharedMode ? sharedProjectCanEdit && !!actorLabel : !!actorLabel);
   const canDelete = canEdit;
@@ -889,7 +931,7 @@ function AppContent() {
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
-            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={setEditingChapter} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} />}
+            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={openChapterDetail} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} />}
             {activeTab === 'chapters' && <ChapterList
               chapters={chapters}
               onOpenMaterials={() => setActiveTab('materials')}
@@ -900,7 +942,7 @@ function AppContent() {
                 expectedProjectRevision: projectRevision,
                 expectedProjectHash: projectFileHash,
               } : undefined}
-              onEdit={setEditingChapter}
+              onEdit={openChapterDetail}
               onBatchUpdate={handleBatchUpdateChapterFields}
               onCreate={handleCreateChapters}
               onDelete={handleDeleteChapters}
@@ -922,7 +964,16 @@ function AppContent() {
                 });
               } : undefined}
             />}
-            {activeTab === 'tasks' && <TasksView key={taskCategory} chapters={chapters} initialCategory={taskCategory} />}
+            {activeTab === 'tasks' && (
+              <TasksView
+                chapters={chapters}
+                category={taskCategory}
+                onCategoryChange={setTaskCategory}
+                query={tasksQuery}
+                onQueryChange={setTasksQuery}
+                onOpenChapter={openChapterFromTasks}
+              />
+            )}
             {activeTab === 'bios' && <BiosView chapters={chapters} />}
             {activeTab === 'abstracts' && <AbstractsView chapters={chapters} />}
             {activeTab === 'activity' && <ActivityView
@@ -951,7 +1002,9 @@ function AppContent() {
       {editingChapter && (
         <ChapterDetail
           chapter={editingChapter}
-          onClose={() => setEditingChapter(null)}
+          initialSection={editingChapterSection}
+          closeLabel={editingReturnToTasks ? 'Back to Tasks' : undefined}
+          onClose={closeChapterDetail}
           onSave={handleSaveChapter}
           onAppendStageRecord={handleAppendStageRecord}
           onVoidStageRecord={handleVoidStageRecord}

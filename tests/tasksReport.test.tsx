@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Chapter, ChapterStageRecord } from '../src/types';
-import { TasksView } from '../src/components/TasksView';
+import { TasksView, taskDestinationSection } from '../src/components/TasksView';
 import { chapterTasks, allTasks, filterTaskReport, evidenceMetrics, openContributors, unclassifiedContributors, reportCategories, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
 import { createChapter, parseRows } from '../src/utils/chapterImport';
 
@@ -186,4 +186,24 @@ test('overview drill-downs include exactly their open contributors across mixed 
     const rows = filterTaskReport(records, category, 'writer f');
     assert.deepEqual(parseRows(taskReportCsv(rows, category)).slice(1).map(cells => cells[1]), rows.map(r => r.chapter.id));
   }
+});
+
+test('actionable tasks screen puts Next actions first, separates Introduction, maps destinations, and keeps audit concepts distinct', () => {
+  const html = renderToStaticMarkup(<TasksView chapters={chapters} onOpenChapter={() => {}} />);
+  assert.ok(html.indexOf('Next actions') < html.indexOf('Reports and checks'));
+  assert.ok(html.indexOf('Introduction (tracked separately)') < html.indexOf('Reports and checks'));
+  assert.ok(html.includes('aria-label="CH10: Send feedback"'));
+  assert.ok(html.includes('aria-label="CH04: Editor update"'));
+  assert.ok(html.includes('Editorial readiness'));
+  assert.ok(html.includes('Recorded file references'));
+  assert.ok(html.includes('Compiler-verified files'));
+  assert.equal(html.includes('Per Chapter Tasks'), false);
+
+  assert.equal(taskDestinationSection('Feedback to Send'), 'feedback');
+  assert.equal(taskDestinationSection('Revisions without a receipt'), 'feedback');
+  assert.equal(taskDestinationSection('Editor Updates'), 'editorial-work');
+  assert.equal(taskDestinationSection('Introduction'), 'editorial-work');
+  assert.equal(taskDestinationSection('Abstracts'), 'abstract');
+  assert.equal(taskDestinationSection('Production Requirements to Check'), 'production');
+  assert.equal(taskDestinationSection(allTasks), undefined);
 });
