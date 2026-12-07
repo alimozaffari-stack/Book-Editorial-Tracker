@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.8 - 2026-12-07
+
+- Refined the desktop UI with a Muted Warm Light design system (`DESIGN.md`), calm sidebar navigation, high-contrast status tokens, and responsive wrapping in Activity at `900x760` and 200% zoom.
+- Promoted **Tasks** to a Tasks-first actionable workflow and added one-click **Compile Manuscript** triggers from Dashboard, Tasks, and Chapters.
+- Added in-modal compiler recovery for missing source files and pending chapters, pausing Compile Manuscript during chapter-detail fixes and returning to the paused compiler view on save or back.
+- Hardened Chapter Details with accessible form labels, an unsaved-edits guard on close/Escape/back, a section jump bar, `Ctrl+S` save shortcut, dynamic lead-editor batch input, and conflict-safe batch-save validation.
+- Standardized Dashboard production-stage chart ordering and refreshed the Help view with task-focused editorial guidance.
+
 ## 0.5.7 - 2026-12-07
 
 - Handle legacy blank readiness on settled contributor chapters in the eligible publisher roster without overriding explicit editorial decisions or marking unfinished introductions eligible, and surface contradictory editorial/readiness fields for review.

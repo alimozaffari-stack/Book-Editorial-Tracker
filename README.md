@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.7 handles legacy chapter eligibility without overriding explicit editorial decisions, rejects publisher compilation when required chapter files are missing or changed rather than saving a partial package, and ships a Windows x64 installer verified in a clean Windows Sandbox test.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.8 refines the editorial workspace with a warm light interface, Tasks-first actionable workflow, one-click Compile Manuscript access with missing/pending chapter recovery, an unsaved-edit guard and keyboard save shortcut (`Ctrl+S`) in Chapter Details, and verified conflict-safe saves, while preserving v0.5.7 legacy eligibility and strict publisher compilation checks.
 
 ## Download
 
