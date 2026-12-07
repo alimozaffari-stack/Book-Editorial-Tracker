@@ -356,7 +356,7 @@ export function ChapterList({
       <>
       {tableOverflows && <p id="chapter-table-scroll" className="mb-2 text-xs text-gray-600">Scroll sideways for more columns. With the table focused, use the left and right arrow keys.</p>}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div ref={tableViewport} role="region" aria-label="Chapter table" aria-describedby={tableOverflows ? "chapter-table-scroll" : undefined} tabIndex={0} className="overflow-x-auto scroll-pl-48 sm:scroll-pl-64 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600">
+        <div ref={tableViewport} role="region" aria-label="Chapter table" aria-describedby={tableOverflows ? "chapter-table-scroll" : undefined} tabIndex={0} className="overflow-x-auto scroll-pl-48 sm:scroll-pl-64 scroll-pr-28 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600">
           <table className="w-full border-separate border-spacing-0 text-left">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
@@ -377,7 +377,7 @@ export function ChapterList({
                 {secondaryColumns.map(([key, label]) => !hiddenColumns.has(key) && (
                   <th key={key} scope="col" className="p-4">{label}</th>
                 ))}
-                <th scope="col" className="p-4 text-right">Actions</th>
+                <th scope="col" className="sticky right-0 z-10 border-l border-gray-200 bg-gray-50 p-4 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="[&_tr>*]:border-t [&_tr>*]:border-t-gray-200">
@@ -504,12 +504,14 @@ export function ChapterList({
                         </span>
                       )}
                     </td>}
-                    <td className="p-4 text-right">
+                    <td className={`sticky right-0 z-10 border-l border-gray-200 p-4 text-right whitespace-nowrap ${selectedIds.has(chapter.id) ? "bg-indigo-50" : "bg-white group-hover:bg-gray-50"}`}>
                       <div className="flex items-center justify-end space-x-2">
                         <button
+                          type="button"
                           onClick={() => onEdit(chapter)}
-                          className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
+                          className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                           title={canEdit ? "Edit chapter" : "Open chapter"}
+                          aria-label={canEdit ? `Edit ${chapter.id}` : `Open ${chapter.id}`}
                         >
                           {canEdit ? (
                             <Edit className="w-4 h-4" />
@@ -519,6 +521,7 @@ export function ChapterList({
                         </button>
                         {canDelete && (
                           <button
+                            type="button"
                             onClick={async () => {
                               if (
                                 window.confirm(
@@ -528,8 +531,9 @@ export function ChapterList({
                                 await deleteChapters([chapter]);
                             }}
                             disabled={deleteBusy}
-                            className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                            className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
                             title="Delete chapter"
+                            aria-label={`Delete ${chapter.id}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
