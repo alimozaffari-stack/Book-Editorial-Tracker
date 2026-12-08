@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { readAppearance } from './appearance';
 import { renderRendererStartupFailure } from './rendererStartup';
 import './index.css';
 
@@ -28,13 +29,11 @@ if (!root) {
   throw error;
 }
 
-try {
+void readAppearance().then(appearance => {
+  document.documentElement.dataset.appearance = appearance;
   createRoot(root).render(
     <React.StrictMode>
-      <App />
+      <App initialAppearance={appearance} />
     </React.StrictMode>
   );
-} catch (error) {
-  showStartupFailure(error);
-  throw error;
-}
+}).catch(showStartupFailure);

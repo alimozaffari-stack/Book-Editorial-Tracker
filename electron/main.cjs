@@ -259,6 +259,22 @@ if (isPortableBuild) {
 }
 
 app.setName(productName);
+const appearancePreferencePath = () => path.join(app.getPath('userData'), 'appearance.txt');
+
+ipcMain.handle('get-appearance', () => {
+  try {
+    return fs.readFileSync(appearancePreferencePath(), 'utf8') === 'classic' ? 'classic' : 'warm';
+  } catch {
+    return 'warm';
+  }
+});
+
+ipcMain.handle('set-appearance', (_event, appearance) => {
+  if (appearance !== 'warm' && appearance !== 'classic') throw new Error('Unknown appearance.');
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(appearancePreferencePath(), appearance, 'utf8');
+});
+
 if (process.platform === 'win32') {
   app.disableHardwareAcceleration();
 }

@@ -62,6 +62,13 @@ test('desktop preload sends Save As exports in the main-process payload shape', 
   assert.equal(calls[0][1].contents, 'chapter_id,title');
 });
 
+test('desktop appearance uses dedicated preference channels without project data', async () => {
+  const { exposed, calls } = loadPreloadApi();
+  await exposed.api.getAppearance();
+  await exposed.api.setAppearance('classic');
+  assert.deepEqual(calls, [['get-appearance'], ['set-appearance', 'classic']]);
+});
+
 test('desktop preload forwards bounded manuscript compiler requests', async () => {
   const { exposed, calls } = loadPreloadApi();
   const request = { format: 'docx', projectName: 'Book', chapters: [] };

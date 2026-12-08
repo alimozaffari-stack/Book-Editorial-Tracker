@@ -13,7 +13,7 @@ The tracker stores editorial data. It does not copy, rename, edit, or delete you
 5. [Dashboard](#dashboard)
 6. [Chapters](#chapters)
 7. [Chapter detail and stage history](#chapter-detail-and-stage-history)
-8. [Tasks](#tasks)
+8. [Tasks & reports](#tasks--reports)
 9. [Bios and Abstracts](#bios-and-abstracts)
 10. [Activity](#activity)
 11. [Backups and intake](#backups-and-intake)
@@ -39,7 +39,7 @@ It does **not** embed the Word documents that you inspect. If a source document 
 
 ### The footer and application version
 
-The persistent footer shows `Built by Ali Mozaffari, 2026`. The left sidebar also shows the application version.
+The footer shows the application version and `Built by Ali Mozaffari, 2026`. Use **Appearance** to choose **Aubergine** or **Classic White & Blue**. Both themes have the same layout and actions. The app remembers your choice on this computer. In compact windows or at high zoom, open **Menu** for Appearance.
 
 ### Editing versus reading
 
@@ -87,13 +87,16 @@ The left sidebar contains these areas. In a narrow window, select **Menu** to re
 - **Project & Help**
 - **Dashboard**
 - **Chapters**
-- **Tasks**
+- **Figures & Tables**
+- **Tasks & reports**
 - **Bios**
 - **Abstracts**
 - **Activity**
 - **Backups & intake**
 
 Use **Close project** in the sidebar to return to the opening screen. The top status area reports the most recent refresh. If a refresh fails, select **Try again**.
+
+To create a separate project and its folders, select **Close project**, enter a **New project name** on the opening screen, and select **Choose project folder…**. Review **Folders to create** before selecting **Create project**. The guarded reset in Project & Help starts a new generation in the current project file.
 
 Some actions appear only when the current project is editable. A read-only shared project can be reviewed safely, but cannot be changed, imported into, or used to create new records.
 
@@ -139,9 +142,9 @@ Starting a new project is not a remedy for a shared lock or an import problem. U
 
 The dashboard is the project overview. It derives its figures from the chapter records and active stage history.
 
-**Needs attention** groups workflow conflicts and imported metadata checks by chapter. Select a chapter title to open its record.
+**Editorial work** lists the current actions for contributor chapters and shows the introduction separately. Select an action to open the relevant chapter section, then use the contextual Back action to return.
 
-**Editorial progress** shows the chapter count, recorded volume words, average words per counted chapter, and the number of chapters at each current stage.
+**Publisher readiness** shows editorial eligibility and the status of recorded approved Word files. **Compile Manuscript** checks those files before exporting. **Production stages** summarizes recorded stage history. Expand **View project statistics** for chapter and word totals. Conflicting recorded milestones remain available for review.
 
 ## Chapters
 
@@ -162,7 +165,7 @@ Each row shows a chapter's:
 
 Select a chapter title or its open/edit action to open the chapter detail panel. In read-only mode, the same action opens the record without edit controls.
 
-The chapter ID, title, contributor and stage stay visible while you scroll horizontally. Use the left and right arrow keys with the table focused, or use **Columns** to choose which secondary fields appear. The tracker remembers your column choices while the app is open. Expand a chapter’s **items to review** to read the issue details.
+Use the left and right arrow keys with the table focused to scroll horizontally, or use **Columns** to choose which secondary fields appear. At compact widths, use **Fields** instead. Expand a chapter’s **items to review** to read the issue details.
 
 ### Finding a chapter
 
@@ -174,7 +177,7 @@ When editing is available, use **Add chapter** to enter a chapter manually. Supp
 
 ### Bulk update
 
-In editable mode, select one or more chapter checkboxes, choose a supported field and a value, then apply the batch update. Supported fields include feedback status, revision-submitted status, images submitted, indexing terms, and contact person.
+In editable mode, select one or more chapter checkboxes, choose a supported field and a value, then apply the batch update. Supported fields include feedback status, revision-submitted status, images submitted, indexing terms, and lead editor. Lead editor accepts your own entry and suggests names already recorded in the project. **Clear selection** cancels the selection and unapplied batch settings while retaining your search.
 
 Review the selected rows carefully: a bulk action changes every selected record.
 
@@ -189,7 +192,7 @@ After deleting selected chapters, choose **Undo deletion** to restore the whole 
 1. Open **Chapters**.
 2. Select **Compile manuscript**.
 3. Choose **Word document** for an editable DOCX. Select **Choose Word template** to use a local .docx or .dotx file for the output styles and page layout.
-4. Open **Source and content options** to change which manuscript stages can supply a document.
+4. For **Partial stage export**, open **Change selected stages and content** to choose which manuscript stages can supply a document.
 5. In the same section, choose whether to include chapter abstracts and chapter/source metadata.
 6. Review the count and reasons for any omitted chapters, then use the save action. Its label shows the chapter count and export format.
 7. Use **Show saved file** to open the output folder.
@@ -218,9 +221,11 @@ The detail panel includes the current editorial fields used by the table and tas
 
 Use the dedicated text areas to store the contributor's abstract and biographical statement. These are then shown in the **Abstracts** and **Bios** tabs and can be exported there.
 
+Use the chapter section links to move between chapter details, abstract and bio, editorial work, feedback and revisions, stage history, finalization and publisher readiness. Opening a chapter from a report or compiler takes you to the relevant section.
+
 ### Save, close, and conflicts
 
-Use **Save** to commit changes to the tracker. If the underlying record has changed since the panel was opened, the application protects the newer version instead of silently overwriting it. Reload or reopen the chapter, review the current data, and reapply the intended change.
+Use **Save Changes** or `Ctrl+S` to save changes to the tracker. Closing a changed record offers **Keep editing** or **Discard changes**. If the underlying record has changed since the panel was opened, the application protects the newer version instead of silently overwriting it. Reload or reopen the chapter, review the current data, and reapply the intended change.
 
 ### Stage history
 
@@ -261,14 +266,19 @@ Use **Void** when a historical stage was entered in error or must be superseded 
 
 The record remains visible as voided, together with the reason. This preserves audit history and recalculates the derived current stage from the remaining active records.
 
-## Tasks
+## Tasks & reports
 
-The **Tasks** tab is a read-only work queue derived from chapter metadata and workflow status.
+Use **Next actions** for current editorial work. The introduction is listed separately from contributor chapters.
 
-- **Overall Volume Tasks** summarizes missing work across the volume.
-- **Per Chapter Tasks** lists outstanding items by chapter and contributor.
+Select **Find a report**, choose a report group and report, and search by chapter or contributor. A finding above the table applies to all listed chapters. **Save report as CSV** exports the filtered results. Changing the search or report clears the previous save confirmation.
 
-Use it to decide what to chase next; update the actual information in **Chapters** or its chapter detail panel.
+Select a chapter title to review the relevant section. **Back to Tasks & reports** returns to the originating row. **Compile Manuscript** checks publisher sources and offers recovery for missing files. Optional Word template controls start collapsed when compilation is blocked and can be expanded without losing the chosen template.
+
+### Figures, tables and permissions
+
+In **Figures & Tables**, choose a chapter and select **Add photo, figure or table**. Enter its **Number or label**, caption and credit as needed. For permission status **Granted**, record the **Rights-holder permission letter / evidence**, then **Save materials**.
+
+Expand **Export materials** once to choose a List of Figures, List of Tables, Permissions register or Materials checklist. These exports cover saved chapter records. They do not copy the linked files or insert them into the manuscript.
 
 ## Bios and Abstracts
 

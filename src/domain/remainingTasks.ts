@@ -3,6 +3,7 @@ import { deriveChapterProgress } from './chapterProgress';
 
 export const taskCategories = ['Abstracts', 'Chapter Submissions', 'Feedback to Send', 'Revisions', 'Image Lists', 'Indexing Terms'] as const;
 export const allTasks = 'All remaining tasks';
+export const defaultEditorialReason = 'Recorded as the current editorial action.';
 export const additionalTaskCategories = ['Editor Updates', 'Chapter Content Review', 'Unclassified Editorial Actions', 'Introduction', 'Production Requirements to Check', 'Work Status to Check'] as const;
 export const evidenceMetrics = [
   { label: 'Abstracts', recorded: 'Abstracts on record', missing: 'Abstracts without a record', field: 'initialAbstractSubmitted', stage: 'abstract' },
@@ -63,7 +64,7 @@ export function chapterTasks(chapter: Chapter): Task[] {
   } else if (chapter.editorialWorkStatus !== 'settled') {
     const open = chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started';
     if (open && action) {
-      tasks.push({ category: action[0], action: action[1], reason: chapter.editorialActionNote || 'Recorded as the current editorial action.' });
+      tasks.push({ category: action[0], action: action[1], reason: chapter.editorialActionNote || defaultEditorialReason });
     } else if (open) {
       tasks.push({ category: 'Unclassified Editorial Actions', action: 'Classify next editorial action',
         reason: 'Editorial work is outstanding. The next action has not been recorded.' });

@@ -1,16 +1,261 @@
 @import "tailwindcss";
 
+:root {
+  /* Aubergine — shared semantic tokens (see DESIGN.md) */
+  --bet-canvas: #f7f7f4;
+  --bet-chrome: #eeedeb;
+  --bet-sidebar: #ffffff;
+  --bet-surface: #ffffff;
+  --bet-surface-subtle: #f4f1f3;
+
+  --bet-border: #dbd7db;
+  --bet-border-strong: #c3bdc2;
+  --bet-field-border: #81757e;
+
+  --bet-ink: #252429;
+  --bet-ink-secondary: #443c43;
+  --bet-ink-muted: #625a62;
+
+  --bet-accent: #603951;
+  --bet-accent-hover: #48283d;
+  --bet-accent-soft: #eee5eb;
+  --bet-accent-border: #d5c4cf;
+  --bet-link-underline: #a48a9b;
+
+  --bet-focus: #773e63;
+
+  --bet-success-bg: #e6f2ec;
+  --bet-success-ink: #166534;
+  --bet-success-border: #b7dec9;
+
+  --bet-warning-bg: #fdf6e7;
+  --bet-warning-ink: #92400e;
+  --bet-warning-border: #e8d09a;
+
+  --bet-danger-bg: #fae8e8;
+  --bet-danger-ink: #9f1239;
+  --bet-danger-border: #e7b8bf;
+  --bet-chart-1: #603951;
+  --bet-chart-2: #95798c;
+  --bet-chart-3: #2f6f5e;
+  --bet-chart-4: #b47427;
+  --bet-chart-5: #7c5c86;
+  --bet-chart-6: #9f4a54;
+  --bet-chart-7: #5c6f4e;
+  --bet-chart-8: #8a7967;
+  --bet-chart-grid: var(--bet-border);
+  --bet-chart-label: var(--bet-ink-muted);
+  --bet-chart-hover: var(--bet-surface-subtle);
+}
+
+:root[data-appearance="classic"] {
+  /* Recover the pre-polish white surfaces, cool neutrals and indigo actions. */
+  --bet-canvas: #f9fafb;
+  --bet-chrome: #f9fafb;
+  --bet-sidebar: #ffffff;
+  --bet-surface: #ffffff;
+  --bet-surface-subtle: #f8fafc;
+  --bet-border: #e5e7eb;
+  --bet-border-strong: #cbd5e1;
+  --bet-field-border: #758298;
+  --bet-ink: #111827;
+  --bet-ink-secondary: #374151;
+  --bet-ink-muted: #475569;
+  --bet-accent: #4338ca;
+  --bet-accent-hover: #3730a3;
+  --bet-accent-soft: #eef2ff;
+  --bet-accent-border: #c7d2fe;
+  --bet-link-underline: #a5b4fc;
+  --bet-focus: #4338ca;
+  --bet-chart-1: #64748b;
+  --bet-chart-2: #3b82f6;
+  --bet-chart-3: #6366f1;
+  --bet-chart-4: #f59e0b;
+  --bet-chart-5: #8b5cf6;
+  --bet-chart-6: #10b981;
+  --bet-chart-7: #0d9488;
+  --bet-chart-8: #0891b2;
+  --bet-chart-grid: #f1f5f9;
+}
+
+@theme inline {
+  --color-canvas: var(--bet-canvas);
+  --color-chrome: var(--bet-chrome);
+  --color-sidebar: var(--bet-sidebar);
+  --color-surface: var(--bet-surface);
+  --color-surface-subtle: var(--bet-surface-subtle);
+  --color-ink: var(--bet-ink);
+  --color-ink-secondary: var(--bet-ink-secondary);
+  --color-ink-muted: var(--bet-ink-muted);
+  --color-accent: var(--bet-accent);
+  --color-accent-hover: var(--bet-accent-hover);
+  --color-accent-soft: var(--bet-accent-soft);
+  --color-accent-border: var(--bet-accent-border);
+  --color-focus: var(--bet-focus);
+}
+
+:root:not([data-appearance="classic"]) {
+  /* Classic uses the original Tailwind scales. Aubergine overrides them. */
+  --color-gray-50: #f7f7f4;
+  --color-gray-100: #eeedeb;
+  --color-gray-200: #dbd7db;
+  --color-gray-300: #c3bdc2;
+  --color-gray-400: #797078;
+  --color-gray-500: #625a62;
+  --color-gray-600: #625a62;
+  --color-gray-700: #443c43;
+  --color-gray-800: #312c30;
+  --color-gray-900: #252429;
+  --color-gray-950: #252429;
+
+  --color-slate-50: #f7f7f4;
+  --color-slate-100: #eeedeb;
+  --color-slate-200: #dbd7db;
+  --color-slate-300: #c3bdc2;
+  --color-slate-400: #797078;
+  --color-slate-500: #625a62;
+  --color-slate-600: #625a62;
+  --color-slate-700: #443c43;
+  --color-slate-800: #312c30;
+  --color-slate-900: #252429;
+
+  --color-indigo-50: #eee5eb;
+  --color-indigo-100: #e2d5dd;
+  --color-indigo-200: #d5c4cf;
+  --color-indigo-300: #a48a9b;
+  --color-indigo-500: #603951;
+  --color-indigo-600: #603951;
+  --color-indigo-700: #603951;
+  --color-indigo-800: #48283d;
+  --color-indigo-900: #361e2c;
+
+  --color-blue-100: #eee5eb;
+  --color-blue-200: #e2d5dd;
+  --color-blue-600: #603951;
+  --color-blue-700: #603951;
+  --color-blue-800: #48283d;
+
+  --color-emerald-50: #e6f2ec;
+  --color-emerald-100: #e6f2ec;
+  --color-emerald-200: #b7dec9;
+  --color-emerald-700: #166534;
+  --color-emerald-800: #166534;
+
+  --color-green-50: #e6f2ec;
+  --color-green-200: #b7dec9;
+  --color-green-700: #166534;
+  --color-green-800: #166534;
+  --color-green-900: #14532d;
+
+  --color-amber-50: #fdf6e7;
+  --color-amber-100: #faecd0;
+  --color-amber-200: #e8d09a;
+  --color-amber-300: #deb973;
+  --color-amber-700: #92400e;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #5c280b;
+
+  --color-rose-50: #fae8e8;
+  --color-rose-100: #fae8e8;
+  --color-rose-600: #9f1239;
+  --color-rose-700: #9f1239;
+
+  --color-red-50: #fae8e8;
+  --color-red-200: #e7b8bf;
+  --color-red-300: #dca0a9;
+  --color-red-600: #9f1239;
+  --color-red-700: #9f1239;
+  --color-red-800: #881337;
+  --color-red-900: #70102d;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bet-canvas);
+    color: var(--bet-ink);
+    scrollbar-color: var(--bet-border-strong) var(--bet-canvas);
+  }
+
+  ::selection {
+    background-color: var(--bet-accent-soft);
+    color: var(--bet-ink);
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: var(--bet-accent);
+    accent-color: var(--bet-accent);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--bet-focus);
+    outline-offset: 2px;
+  }
+
+  h1:focus-visible,
+  h2:focus-visible,
+  h3:focus-visible,
+  [tabindex="-1"]:focus-visible {
+    outline: 2px solid var(--bet-focus);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Warm alabaster for surface cards, tables, dialogs, and inputs; :hover utilities still win by specificity */
+  .bg-white {
+    background-color: var(--bet-surface);
+  }
+}
+
 .app-titlebar {
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
   height: 32px;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--bet-chrome);
+  border-bottom: 1px solid var(--bet-border);
   -webkit-app-region: drag;
 }
 
+.project-sidebar {
+  background-color: var(--bet-sidebar);
+  border-right-color: var(--bet-border);
+}
+
+.chapter-tools-toggle { display: none; }
+
+@media (max-width: 36rem) and (max-height: 26rem) {
+  .chapter-tools-toggle { display: inline-flex; }
+  .chapter-page[data-tools-open="false"] :is(#chapter-actions, #chapter-search-tools) { display: none; }
+  .project-sidebar > div:first-child { padding-block: .25rem; }
+  footer[aria-label="Application information"] { padding-block: .125rem; }
+  footer[aria-label="Application information"] > span:first-child { font-size: .75rem; font-weight: 400; }
+}
+
 .project-sidebar button:focus-visible {
-  outline: 2px solid var(--color-indigo-700);
+  outline: 2px solid var(--bet-focus);
   outline-offset: -2px;
+}
+
+/* Fields need a clearer boundary than decorative dividers in either palette. */
+:where(
+  input:not([type]),
+  input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="search"], [type="password"], [type="number"], [type="date"], [type="datetime-local"], [type="time"]),
+  textarea,
+  select
+):enabled:not([readonly]):not([aria-invalid="true"]):not(:focus) {
+  border-color: var(--bet-field-border);
+}
+@media (width < 48rem) {
+  #root:has(.project-sidebar) .application-footer { display: none; }
 }

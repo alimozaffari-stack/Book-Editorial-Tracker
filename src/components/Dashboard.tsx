@@ -1,23 +1,26 @@
 import { projectOverview } from '../domain/projectOverview';
 import { ProjectOverview } from './ProjectOverview';
-import type { TaskReportCategory } from '../domain/remainingTasks';
-import { ArrowRight, CheckCircle2, TriangleAlert } from 'lucide-react';
+import { allTasks, chapterTasks, type TaskReportCategory } from '../domain/remainingTasks';
+import { TriangleAlert } from 'lucide-react';
 import type { Chapter, ProjectState } from '../types';
-import { deriveChapterProgress } from '../domain/chapterProgress';
+import { deriveChapterProgress, orderedStageCounts } from '../domain/chapterProgress';
 import { ProgressCharts } from './ProgressCharts';
+import { EditorialWorkReview } from './EditorialWorkReview';
+import type { ChapterDetailSection } from './ChapterDetail';
 
 interface DashboardProps {
   chapters: Chapter[];
   project?: ProjectState | null;
-  onOpenChapter: (chapter: Chapter) => void;
+  onOpenChapter: (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => void;
   onViewChapters: () => void;
   onReport?: (category: TaskReportCategory) => void;
+  onOpenCompiler?: (trigger?: HTMLElement | null) => void;
 }
 
-export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, onReport }: DashboardProps) {
+export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, onReport, onOpenCompiler }: DashboardProps) {
   const progress = chapters.map(chapter => ({ chapter, ...deriveChapterProgress(chapter) }));
   const overview = projectOverview(chapters);
-  const { eligible } = overview;
+  const { eligible, conflicts } = overview;
   const flagged = progress
     .filter(item => item.discrepancies.length > 0)
     .map(item => ({
@@ -28,16 +31,27 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, on
   const wordCounts = progress.flatMap(item => item.currentWordCount === undefined ? [] : [item.currentWordCount]);
   const totalWords = wordCounts.reduce((total, count) => total + count, 0);
   const averageWords = wordCounts.length ? Math.round(totalWords / wordCounts.length) : undefined;
-  const settledWithoutReadiness = chapters.filter(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled' && !c.manuscriptReadiness).length;
-  const stages = new Map<string, number>();
-  for (const { currentStage } of progress) {
-    stages.set(currentStage.label, (stages.get(currentStage.label) ?? 0) + 1);
-  }
+  const stages = orderedStageCounts(progress.map(item => item.currentStage));
+
+  const readinessRows = (items: Chapter[], conflict = false) => items.map(chapter => (
+    <li key={chapter.id} className="min-w-0 text-sm [overflow-wrap:anywhere]">
+      <button type="button" onClick={event => onOpenChapter(chapter, event.currentTarget, 'readiness')}
+        aria-label={`Review publisher readiness for ${chapter.id}: ${chapter.title}`}
+        className="rounded text-left font-medium text-accent underline decoration-accent-border underline-offset-4 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+        {chapter.id}: {chapter.title}
+      </button>
+      <p className="mt-0.5 text-gray-600">
+        {conflict
+          ? chapter.manuscriptReadiness === 'not-ready' ? 'Editorial work settled · Marked not ready' : 'Marked ready · Editorial work unfinished'
+          : <>{chapter.manuscriptReadiness === 'ready' ? 'Editorially ready' : 'Eligible from settled editorial work'} · {overview.references.includes(chapter) ? 'File reference recorded' : 'Approved Word file still needed'} · <button className={link} aria-label={`${overview.references.includes(chapter) ? 'Review file' : 'Link approved Word file'} for ${chapter.id}`} onClick={e=>onOpenChapter(chapter,e.currentTarget,'readiness')}>{overview.references.includes(chapter) ? 'Review file' : 'Link approved Word file'}</button></>}
+      </p>
+    </li>
+  ));
 
   const attentionRows = flagged.map(({ chapter, discrepancies, blocking }) => (
     <li key={chapter.id} className="py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <button type="button" onClick={() => onOpenChapter(chapter)} className="rounded text-left text-sm font-semibold text-indigo-700 hover:underline">
+        <button type="button" onClick={event => onOpenChapter(chapter, event.currentTarget)} className="rounded text-left text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
           {chapter.id} · {chapter.title}
         </button>
         <span className={blocking ? 'text-xs font-semibold text-amber-900' : 'text-xs font-medium text-gray-600'}>
@@ -50,96 +64,38 @@ export function Dashboard({ chapters, project, onOpenChapter, onViewChapters, on
     </li>
   ));
 
-  return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
-      <header className="flex flex-wrap items-baseline justify-between gap-4 border-b border-gray-200 pb-5">
-        <h1 className="text-2xl font-semibold text-gray-900">{project?.name ?? 'Dashboard'}</h1>
-        <button type="button" onClick={onViewChapters} className="inline-flex items-center gap-2 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">
-          {chapters.length ? 'View chapters' : 'Go to chapters'}
-          <ArrowRight aria-hidden="true" className="h-4 w-4" />
-        </button>
-      </header>
-
-      <section aria-label="Recorded milestones" className="@container">
-        <ProgressCharts stages={stages} total={chapters.length} />
-      </section>
-
-      <ProjectOverview overview={overview} onReport={onReport} />
-
-      <section aria-labelledby="editorial-worklist" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
-        <h2 id="editorial-worklist" className="text-base font-semibold text-gray-900">Editorial worklist</h2>
-        <p className="mt-1 text-sm text-gray-600">Editorial decisions for contributor chapters are shown here; the introduction is listed separately. Worklist and readiness decisions are recorded independently and may differ.</p>
-        <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-3 text-sm">
-          <div><dt className="text-gray-600">Contributor chapters settled</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled').length}</dd></div>
-          <div><dt className="text-gray-600">Contributor chapters open</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started')).length}</dd></div>
-          <div><dt className="text-gray-600">Contributor chapters unclassified</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => c.editorialWorkScope === 'contributor' && !c.editorialWorkStatus).length}</dd></div>
-          <div><dt className="text-gray-600">Scope not classified</dt><dd className="text-xl font-semibold tabular-nums">{chapters.filter(c => !c.editorialWorkScope).length}</dd></div>
-        </dl>
-        {chapters.some(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started')) && <div className="mt-4"><h3 className="text-sm font-semibold text-gray-900">Open editorial actions</h3><ul className="mt-1 space-y-1">{chapters.filter(c => c.editorialWorkScope === 'contributor' && (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started')).map(c => <li key={c.id}><button type="button" onClick={() => onOpenChapter(c)} className="rounded text-left text-sm text-indigo-700 hover:underline">{c.id}: {c.title}</button></li>)}</ul></div>}
-        {chapters.filter(c => c.editorialWorkScope === 'introduction').map(c => <p key={c.id} className="mt-3 text-sm text-gray-700">Introduction {c.id}: {c.editorialWorkStatus === 'settled' ? 'Settled' : c.editorialWorkStatus === 'open' ? 'Open' : c.editorialWorkStatus === 'not-started' ? 'Not started' : 'Unclassified'}</p>)}
-      </section>
-
-      <section aria-labelledby="manuscript-ready" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
-        <h2 id="manuscript-ready" className="text-base font-semibold text-gray-900">Ready for publisher submission</h2>
-        <p className="mt-2 font-semibold">{eligible.length} eligible for publisher compilation</p>
-        <p className="mt-1 text-sm text-gray-600">Editor-confirmed readiness; this does not record delivery to the publisher. A linked file is a reference, not proof that it was copied or sent.</p>
-        <dl className="mt-3 flex flex-wrap gap-8 text-sm"><div><dt>Not ready</dt><dd className="text-xl font-semibold">{chapters.filter(c => c.manuscriptReadiness === 'not-ready').length}</dd></div><div><dt>Unknown</dt><dd className="text-xl font-semibold">{chapters.filter(c => !c.manuscriptReadiness).length}</dd></div></dl>
-        {settledWithoutReadiness > 0 && <p className="mt-3 text-sm text-gray-600">{settledWithoutReadiness} settled contributor {settledWithoutReadiness === 1 ? 'chapter has' : 'chapters have'} no recorded readiness decision (counted as eligible for compilation under legacy settled status; review individually to confirm explicit readiness).</p>}
-        {chapters.some(c => c.editorialWorkScope === 'contributor' && c.editorialWorkStatus === 'settled' && c.manuscriptReadiness === 'not-ready') && <p className="mt-3 text-sm text-amber-800">Some settled editorial decisions have a separate not-ready status. Review both records.</p>}
-        {chapters.some(c => (c.editorialWorkStatus === 'open' || c.editorialWorkStatus === 'not-started' || (c.editorialWorkScope === 'introduction' && c.editorialWorkStatus !== 'settled')) && c.manuscriptReadiness === 'ready') && <p className="mt-3 text-sm text-amber-800">Some chapters marked ready still have open editorial work. Review both records.</p>}
-        {overview.conflicts.length > 0 && <p className="mt-3 text-sm text-amber-800">Review conflicting editorial and readiness decisions: {overview.conflicts.map(c => c.id).join(', ')}.</p>}
-        <ul className="mt-3 space-y-1 text-sm">{eligible.map(c => <li key={c.id}><button type="button" onClick={() => onOpenChapter(c)} className="text-left text-indigo-700 hover:underline">{c.id}: {c.title}</button> — {overview.references.includes(c) ? 'File reference recorded' : 'File reference missing'}</li>)}</ul>
-      </section>
-
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">
-        <section aria-labelledby="dashboard-attention" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
-          <h2 id="dashboard-attention" className="flex items-center gap-2 text-base font-semibold text-gray-900">
-            {flagged.length > 0
-              ? <TriangleAlert aria-hidden="true" className="h-5 w-5 text-amber-700" />
-              : chapters.length > 0 && <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-emerald-700" />}
-            Recorded milestone checks
-          </h2>
-          {!chapters.length && <p className="mt-2 text-sm text-gray-600">Add or import chapters to begin tracking editorial progress.</p>}
-          {chapters.length > 0 && flagged.length === 0 && <p className="mt-2 text-sm text-gray-600">No conflicts found in the recorded milestones. See Current work and readiness for outstanding actions and files.</p>}
-          {flagged.length > 0 && (
-            <>
-              <p className="mt-2 text-sm text-gray-600">{flagged.length} {flagged.length === 1 ? 'chapter needs' : 'chapters need'} review. Select a chapter to open its record.</p>
-              <ul className="mt-2 divide-y divide-gray-200">{attentionRows.slice(0, 3)}</ul>
-              {flagged.length > 3 && (
-                <details className="border-t border-gray-200 py-3">
-                  <summary className="cursor-pointer rounded text-sm font-medium text-indigo-700">Show {flagged.length - 3} more</summary>
-                  <ul className="divide-y divide-gray-200">{attentionRows.slice(3)}</ul>
-                </details>
-              )}
-            </>
-          )}
+  const link = 'text-left font-medium text-accent underline underline-offset-4 hover:text-accent-hover';
+    const workRows = (rows: Chapter[]) => rows.map(c => <li key={c.id} className="grid gap-1 border-b border-gray-200 py-2 lg:py-4 sm:grid-cols-[5rem_1fr]">
+      <span className="text-sm font-semibold text-gray-600">{c.id}</span><div>
+      <button className={link} onClick={e => onOpenChapter(c,e.currentTarget,'editorial-work')}>{c.title}</button>
+      <p className="mt-1 font-semibold">{chapterTasks(c)[0]?.action}{c.editorialNextAction==='send-feedback' && <> · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'feedback')}>Record sent feedback</button></>}</p></div></li>);
+    return <div className="max-w-[122rem] space-y-3 p-3 sm:p-4 lg:space-y-8 lg:p-8 xl:px-14 xl:py-10">
+      <header className="border-b border-gray-200 pb-2 lg:pb-6"><p className="hidden lg:block mb-2 text-sm text-gray-600">Dashboard</p>
+        <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl lg:text-3xl font-semibold">{project?.name || 'Dashboard'}</h1><button className={link} onClick={onViewChapters}>{chapters.length ? 'View chapters' : 'Go to chapters'}</button></div></header>
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
+        <section><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-2xl font-semibold">Editorial work</h2>{onReport && <button className={link} onClick={()=>onReport(allTasks)}>Open Tasks &amp; reports</button>}</div>
+          <p className="mt-2 text-gray-600">{overview.open.length} open contributor {overview.open.length === 1 ? 'chapter' : 'chapters'}</p>
+          <EditorialWorkReview chapters={chapters} onReview={(c,t)=>onOpenChapter(c,t,'editorial-work')} />
+          <ul className="mt-2 lg:mt-4 border-t border-gray-200">{workRows(overview.open.slice(0,5))}</ul>
+          {overview.open.length > 5 && <details><summary>Show {overview.open.length-5} more chapters</summary><ul>{workRows(overview.open.slice(5))}</ul></details>}
+          {chapters.filter(c=>c.editorialWorkScope==='introduction').map(c=><p className="border-b border-gray-200 py-4" key={c.id}>Introduction · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'editorial-work')}>{c.id} · {c.title}</button> · {c.editorialWorkStatus || 'Unclassified'}</p>)}
+          <p className="mt-4 text-sm text-gray-600">{overview.settled.length} contributor {overview.settled.length===1?'chapter':'chapters'} settled</p>
         </section>
-
-        <section aria-labelledby="dashboard-progress" className="rounded-xl border border-gray-200 bg-white px-5 py-4">
-          <h2 id="dashboard-progress" className="text-base font-semibold text-gray-900">Editorial progress</h2>
-          <dl className="mt-3 space-y-2 text-sm">
-            <div className="flex justify-between gap-4"><dt className="text-gray-700">Chapters</dt><dd className="font-semibold tabular-nums">{chapters.length.toLocaleString()}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-gray-700">Recorded words</dt><dd className="font-semibold tabular-nums">{wordCounts.length ? totalWords.toLocaleString() : 'Unavailable'}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-gray-700">Average words per counted chapter</dt><dd className="font-semibold tabular-nums">{averageWords?.toLocaleString() ?? 'Unavailable'}</dd></div>
-          </dl>
-          {wordCounts.length < chapters.length && (
-            <p className="mt-3 text-sm text-gray-600">Word counts recorded for {wordCounts.length.toLocaleString()} of {chapters.length.toLocaleString()} chapters.</p>
-          )}
-          {stages.size > 0 && (
-            <details className="mt-4 border-t border-gray-200 pt-4">
-              <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">Chapters by current stage</summary>
-              <dl className="mt-2 space-y-2 text-sm">
-                {[...stages].map(([label, count]) => (
-                  <div key={label} className="flex justify-between gap-4">
-                    <dt className="text-gray-700">{label}</dt>
-                    <dd className="font-semibold tabular-nums">{count}</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
-          )}
+        <section aria-label="Publisher readiness" className="space-y-4 rounded-lg border-t-4 border-accent bg-white p-6"><h2 className="text-xl font-semibold">Publisher readiness</h2>
+          <p className="text-2xl font-semibold text-accent">{eligible.length} {eligible.length===1?'chapter':'chapters'} eligible</p>
+          {eligible.length===1 && <ul>{readinessRows(eligible)}</ul>}
+          <p className="text-sm">Compile Manuscript checks the linked Word files.</p>
+          <p className="border-t border-gray-200 pt-3 text-sm">{chapters.filter(c=>!c.manuscriptReadiness).length} without a readiness decision · {chapters.filter(c=>c.manuscriptReadiness==='not-ready').length} marked not ready</p>
+          {conflicts.length>0 && <div><h3 className="font-medium text-amber-900">Conflicting readiness decisions</h3><ul>{readinessRows(conflicts,true)}</ul></div>}
+          {onOpenCompiler && <button className="rounded bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50" disabled={!chapters.length} onClick={e=>onOpenCompiler(e.currentTarget)}>Compile Manuscript</button>}
+          {eligible.length>1 && overview.missingReferences.length>0 && <ul className="space-y-3">{readinessRows(overview.missingReferences)}</ul>}
+          {eligible.length>1 && overview.references.length>0 && <details><summary className="cursor-pointer text-accent">View eligible chapters and file links</summary><ul>{readinessRows(overview.references)}</ul></details>}
         </section>
       </div>
-    </div>
-  );
+      <div className="grid gap-8 border-t border-gray-200 pt-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]"><section><h2 className="text-xl font-semibold">Production stages</h2><p className="mt-1 text-sm text-gray-600">{chapters.length} chapters in total</p>
+        <dl className="mt-4 max-w-3xl space-y-3">{[...stages].map(([label,n])=><div className="grid grid-cols-[minmax(7rem,1fr)_minmax(3rem,2fr)_4rem] items-center gap-3 text-sm" key={label}><dt>{label}</dt><dd aria-hidden="true" className="h-2 rounded bg-accent-soft"><div className="h-full rounded bg-accent" style={{width:(100*n/chapters.length)+'%'}} /></dd><dd>{n} · {Math.round(100*n/chapters.length)}%</dd></div>)}</dl></section>
+        <section><h2 className="text-lg font-semibold">Recorded milestones</h2>{flagged.length?<ul>{attentionRows}</ul>:<p className="mt-2 text-sm">{chapters.length?'No conflicts found.':'Add or import chapters to begin.'}</p>}</section></div>
+      <details className="border-t border-gray-200 pt-3"><summary className="cursor-pointer text-accent">View project statistics</summary><ProjectOverview compact overview={overview} onReport={onReport} onOpenCompiler={chapters.length?onOpenCompiler:undefined}/><p className="my-3 text-sm">Recorded words · {wordCounts.length?totalWords.toLocaleString():'Unavailable'}　 Average per counted chapter · {averageWords?.toLocaleString() ?? 'Unavailable'}</p><ProgressCharts stages={stages} total={chapters.length}/></details>
+    </div>;
+
 }

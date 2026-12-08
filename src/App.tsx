@@ -3,7 +3,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Chapter, ChapterStageRecord, ProjectState } from './types';
 import { Dashboard } from './components/Dashboard';
 import { ChapterList } from './components/ChapterList';
-import { ChapterDetail } from './components/ChapterDetail';
+import { ChapterDetail, type ChapterDetailSection } from './components/ChapterDetail';
 import { ChapterMaterialsView } from './components/ChapterMaterialsView';
 import { TasksView } from './components/TasksView';
 import { BiosView } from './components/BiosView';
@@ -11,7 +11,7 @@ import { AbstractsView } from './components/AbstractsView';
 import { ActivityView } from './components/ActivityView';
 import { StorageModeChooser } from './components/StorageModeChooser';
 import { LayoutDashboard, List, CheckSquare, FileText, LogOut, ClipboardList, CircleHelp, Users, Menu, Image } from 'lucide-react';
-import editorialMark from './assets/editorial-review-tracker-mark.png';
+import editorialMark from './assets/editorial-review-tracker-mark-128.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackupIntakeView } from './components/BackupIntakeView';
 import { BackendKind, TrackerBackend } from './storage/TrackerBackend';
@@ -20,9 +20,11 @@ import { buildProjectBackup, chaptersToCsv, timestampedBackupFilename } from './
 import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPlan';
 import { ActivityViewEvent } from './domain/activityView';
 import { ProjectHelpView } from './components/ProjectHelpView';
+import CompileManuscriptModal from './components/CompileManuscriptModal';
 import { hashPortableProjectContents, parsePortableProjectFile, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
 import { LocalFileTrackerBackend } from './storage/LocalFileTrackerBackend';
+import { saveAppearance, type Appearance } from './appearance';
 
 type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
 type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
@@ -36,27 +38,34 @@ const trackerNavigation = [
   { tab: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
   { tab: 'chapters', label: 'Chapters', Icon: List },
   { tab: 'materials', label: 'Figures & Tables', Icon: Image },
-  { tab: 'tasks', label: 'Tasks', Icon: CheckSquare },
+  { tab: 'tasks', label: 'Tasks & reports', Icon: CheckSquare },
   { tab: 'bios', label: 'Bios', Icon: Users },
   { tab: 'abstracts', label: 'Abstracts', Icon: FileText },
   { tab: 'activity', label: 'Activity', Icon: ClipboardList },
   { tab: 'backups', label: 'Backups & intake', Icon: FileText },
 ] as const;
 
-function AppContent() {
+function AppContent({ appearanceControls }: { appearanceControls: React.ReactNode }) {
   const SHARED_OWNERSHIP_LOST_MESSAGE = 'Shared editing access was lost. No further shared saves are permitted until this file is reopened and a lock is acquired.';
   const isPublicBuild = import.meta.env.VITE_APP_VARIANT === 'public';
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [taskCategory, setTaskCategory] = useState<TaskReportCategory>(allTasks);
+  const [tasksQuery, setTasksQuery] = useState('');
   const [materialsDirty, setMaterialsDirty] = useState(false);
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [mainFocusFromPointer, setMainFocusFromPointer] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
+  const chapterReturnState = useRef<{ scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean } | null>(null);
+  const compilerTrigger = useRef<HTMLElement | null>(null);
+  const [showCompiler, setShowCompiler] = useState(false);
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, left: 0 });
   }, [activeTab]);
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
+  const [editingChapterSection, setEditingChapterSection] = useState<ChapterDetailSection | undefined>(undefined);
+  const [editingCloseLabel, setEditingCloseLabel] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState<string | null>(null);
@@ -174,6 +183,12 @@ function AppContent() {
     setStorageKind(null);
     setJsonBackupExportedAt(null);
     setEditingChapter(null);
+    setEditingChapterSection(undefined);
+    setEditingCloseLabel(undefined);
+    chapterReturnState.current = null;
+    setShowCompiler(false);
+    compilerTrigger.current = null;
+    setTasksQuery('');
     setNavigationOpen(false);
     setDeletions([]);
     setProjectSetupFocus(null);
@@ -231,6 +246,78 @@ function AppContent() {
     window.addEventListener('beforeunload', preventLosingDraft);
     return () => window.removeEventListener('beforeunload', preventLosingDraft);
   }, [backend]);
+
+  const openCompilerModal = (trigger?: HTMLElement | null) => {
+    if (chapters.length === 0) return;
+    compilerTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setShowCompiler(true);
+  };
+
+  const closeCompilerModal = () => {
+    setShowCompiler(false);
+    const trigger = compilerTrigger.current;
+    compilerTrigger.current = null;
+    if (trigger && trigger.isConnected) {
+      requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+    }
+  };
+
+  const openChapterFromView = (
+    chapter: Chapter,
+    label: string,
+    section?: ChapterDetailSection,
+    trigger?: HTMLElement | null,
+    reopenCompiler = false,
+  ) => {
+    chapterReturnState.current = {
+      scrollTop: mainContent.current?.scrollTop ?? 0,
+      trigger: trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+      reopenCompiler,
+    };
+    if (reopenCompiler) {
+      // Keep CompileManuscriptModal mounted (paused) so format, template, and stage selections stay intact.
+    }
+    setEditingChapterSection(section);
+    setEditingCloseLabel(label);
+    setEditingChapter(chapter);
+  };
+
+  const openChapterFromDashboard = (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => {
+    openChapterFromView(chapter, 'Back to Dashboard', section, trigger);
+  };
+
+  const openChapterFromChapters = (chapter: Chapter, trigger?: HTMLElement | null) => {
+    openChapterFromView(chapter, 'Back to Chapters', undefined, trigger);
+  };
+
+  const openChapterFromTasks = (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null) => {
+    openChapterFromView(chapter, 'Back to Tasks & reports', section, trigger);
+  };
+
+  const openChapterFromCompiler = (chapter: Chapter, section?: ChapterDetailSection) => {
+    openChapterFromView(chapter, 'Back to Compile Manuscript', section ?? 'readiness', compilerTrigger.current, true);
+  };
+
+  const closeChapterDetail = () => {
+    const saved = chapterReturnState.current;
+    setEditingChapter(null);
+    setEditingChapterSection(undefined);
+    setEditingCloseLabel(undefined);
+    if (saved?.reopenCompiler) {
+      chapterReturnState.current = null;
+      setShowCompiler(true);
+    }
+  };
+
+  // Restore the originating control only after React has removed the modal.
+  useEffect(() => {
+    if (editingChapter || !chapterReturnState.current) return;
+    const saved = chapterReturnState.current;
+    chapterReturnState.current = null;
+    if (mainContent.current) mainContent.current.scrollTop = saved.scrollTop;
+    if (saved.trigger?.isConnected) saved.trigger.focus({ preventScroll: true });
+    else mainContent.current?.focus({ preventScroll: true });
+  }, [editingChapter]);
 
   const canEdit = !localSaveNeedsCopy && (isSharedMode ? sharedProjectCanEdit && !!actorLabel : !!actorLabel);
   const canDelete = canEdit;
@@ -629,7 +716,6 @@ function AppContent() {
   const openLocalProject = async (editorLabel: string, contents: string, fileToken: string, initialHash: string) => {
     const backend = await openPortableBackend('local-file', editorLabel, contents, fileToken, initialHash);
     if (backend instanceof LocalFileTrackerBackend) await ensureSavedChapterFolders(backend, fileToken);
-    setSetupMessage('Local project file opened.');
     return backend;
   };
 
@@ -790,16 +876,17 @@ function AppContent() {
               <button
                 key={tab}
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
                   if (tab !== activeTab && materialsDirty && !window.confirm('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
                   if (tab === 'tasks') setTaskCategory(allTasks);
+                  setMainFocusFromPointer(event.detail > 0);
                   setActiveTab(tab);
                   setNavigationOpen(false);
                   requestAnimationFrame(() => mainContent.current?.focus({ preventScroll: true }));
                 }}
                 aria-current={activeTab === tab ? 'page' : undefined}
                 className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors md:gap-3 md:px-4 md:py-3 ${activeTab === tab
-                  ? 'bg-indigo-50 text-indigo-700'
+                  ? 'bg-accent-soft text-accent'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
               >
                 <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
@@ -807,6 +894,7 @@ function AppContent() {
               </button>
             ))}
           </nav>
+          <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-sm md:hidden">{appearanceControls}</div>
           <div className="space-y-2 border-t border-gray-100 p-3 md:p-4">
             <button
               type="button"
@@ -820,8 +908,17 @@ function AppContent() {
         </div>
       </aside>
 
-      <main ref={mainContent} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-700">
-        <div className="px-6 pt-3 text-xs text-gray-500" role="status">{refreshFailed ? <span>Data could not refresh - <button className="font-medium text-indigo-700 underline" onClick={() => { setIsLoading(true); setListenerAttempt(value => value + 1); }}>Try again</button></span> : lastRefresh ? `Last refreshed ${lastRefresh}` : 'Loading live data...'}</div>
+      <main
+        ref={mainContent}
+        tabIndex={-1}
+        onBlur={() => setMainFocusFromPointer(false)}
+        onKeyDown={() => { if (mainFocusFromPointer) setMainFocusFromPointer(false); }}
+        className={`relative min-h-0 min-w-0 flex-1 overflow-auto ${mainFocusFromPointer ? 'focus:outline-none' : 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'}`}
+      >
+        {(refreshFailed || isSharedMode) && <div className="px-4 pt-3 text-xs text-gray-600 sm:px-6" role="status">
+          {refreshFailed ? <span>Data could not refresh. <button className="font-medium text-accent underline" onClick={() => { setIsLoading(true); setListenerAttempt(value => value + 1); }}>Try again</button></span>
+            : lastRefresh ? `Last refreshed ${lastRefresh}` : 'Loading live data…'}
+        </div>}
         {deletion && deletion.generationId === project?.generationId && <div className="mx-6 mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm">
           <span role="status">{deletion.entries.length} {deletion.entries.length === 1 ? 'chapter deleted' : 'chapters deleted'}.</span>
           <button type="button" disabled={!canEdit || undoBusy} className="rounded px-2 py-1 font-semibold text-indigo-700 hover:bg-indigo-50 disabled:text-gray-600"
@@ -866,14 +963,14 @@ function AppContent() {
             </button>
           </div>
         )}
-        {runtimeError && <div className="px-6 pt-2 text-xs text-red-700">{runtimeError}</div>}
+        <div role="alert" className={runtimeError ? 'px-6 pt-2 text-xs text-red-700' : 'sr-only'}>{runtimeError}</div>
         {chapterFolderError && (
           <div role="alert" className="mx-6 my-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
             <p>Chapter records are saved. {chapterFolderError}</p>
             <button type="button" disabled={chapterFolderRetryBusy} onClick={() => void retryChapterFolders()} className="mt-2 font-medium underline disabled:opacity-50">Retry chapter folders</button>
           </div>
         )}
-        {setupMessage && <div className="px-6 pt-2 text-xs text-emerald-700">{setupMessage}</div>}
+        <div role="status" className={setupMessage ? 'px-6 pt-2 text-xs text-emerald-700' : 'sr-only'}>{setupMessage}</div>
         {isLoading ? (
           <div className="flex items-center justify-center h-full text-gray-500">Loading data...</div>
         ) : (
@@ -889,10 +986,11 @@ function AppContent() {
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
-            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={setEditingChapter} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} />}
+            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={openChapterFromDashboard} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
             {activeTab === 'chapters' && <ChapterList
               chapters={chapters}
               onOpenMaterials={() => setActiveTab('materials')}
+              onOpenCompiler={openCompilerModal}
               projectName={project?.name ?? 'Compiled manuscript'}
               projectContext={openedFileToken.current && projectFileHash ? {
                 fileToken: openedFileToken.current,
@@ -900,7 +998,7 @@ function AppContent() {
                 expectedProjectRevision: projectRevision,
                 expectedProjectHash: projectFileHash,
               } : undefined}
-              onEdit={setEditingChapter}
+              onEdit={openChapterFromChapters}
               onBatchUpdate={handleBatchUpdateChapterFields}
               onCreate={handleCreateChapters}
               onDelete={handleDeleteChapters}
@@ -922,9 +1020,19 @@ function AppContent() {
                 });
               } : undefined}
             />}
-            {activeTab === 'tasks' && <TasksView key={taskCategory} chapters={chapters} initialCategory={taskCategory} />}
-            {activeTab === 'bios' && <BiosView chapters={chapters} />}
-            {activeTab === 'abstracts' && <AbstractsView chapters={chapters} />}
+            {activeTab === 'tasks' && (
+              <TasksView
+                chapters={chapters}
+                category={taskCategory}
+                onCategoryChange={setTaskCategory}
+                query={tasksQuery}
+                onQueryChange={setTasksQuery}
+                onOpenChapter={openChapterFromTasks}
+                onOpenCompiler={openCompilerModal}
+              />
+            )}
+            {activeTab === 'bios' && <BiosView chapters={chapters} onEditEntry={canEdit ? (c,t) => openChapterFromView(c, 'Back to Bios', 'abstract', t) : undefined} onViewChapters={() => setActiveTab('chapters')} />}
+            {activeTab === 'abstracts' && <AbstractsView chapters={chapters} onEditEntry={canEdit ? (c,t) => openChapterFromView(c, 'Back to Abstracts', 'abstract', t) : undefined} onViewChapters={() => setActiveTab('chapters')} />}
             {activeTab === 'activity' && <ActivityView
               project={project}
               events={activity}
@@ -948,10 +1056,28 @@ function AppContent() {
         )}
       </main>
 
+      {showCompiler && (
+        <CompileManuscriptModal
+          chapters={chapters}
+          projectName={project?.name ?? 'Compiled manuscript'}
+          projectContext={openedFileToken.current && projectFileHash ? {
+            fileToken: openedFileToken.current,
+            storageMode: isSharedMode ? 'shared' : 'local',
+            expectedProjectRevision: projectRevision,
+            expectedProjectHash: projectFileHash,
+          } : undefined}
+          onClose={closeCompilerModal}
+          onOpenChapter={openChapterFromCompiler}
+          paused={Boolean(editingChapter)}
+        />
+      )}
+
       {editingChapter && (
         <ChapterDetail
           chapter={editingChapter}
-          onClose={() => setEditingChapter(null)}
+          initialSection={editingChapterSection}
+          closeLabel={editingCloseLabel}
+          onClose={closeChapterDetail}
           onSave={handleSaveChapter}
           onAppendStageRecord={handleAppendStageRecord}
           onVoidStageRecord={handleVoidStageRecord}
@@ -963,17 +1089,48 @@ function AppContent() {
   );
 }
 
-export default function App() {
+export default function App({ initialAppearance = 'warm' }: { initialAppearance?: Appearance }) {
   const appVersion = import.meta.env.VITE_APP_VERSION;
+  const [appearance, setAppearance] = useState(initialAppearance);
+  const [appearanceSaving, setAppearanceSaving] = useState(false);
+  const [appearanceError, setAppearanceError] = useState(false);
+
+  async function changeAppearance(next: Appearance) {
+    if (appearanceSaving || next === appearance) return;
+    setAppearanceSaving(true);
+    setAppearanceError(false);
+    try {
+      await saveAppearance(next);
+      document.documentElement.dataset.appearance = next;
+      setAppearance(next);
+    } catch {
+      setAppearanceError(true);
+    } finally {
+      setAppearanceSaving(false);
+    }
+  }
+
+  const appearanceControls = <>
+<span className="font-semibold">Version {appVersion} · Built by Ali Mozaffari, 2026</span>
+          <label className="flex items-center gap-2">
+            Appearance
+            <select className="rounded-md border border-slate-300 bg-white px-2 py-1 text-gray-900" value={appearance} aria-busy={appearanceSaving}
+              onChange={event => void changeAppearance(event.currentTarget.value === 'classic' ? 'classic' : 'warm')}>
+              <option value="warm">Aubergine</option>
+              <option value="classic">Classic White &amp; Blue</option>
+            </select>
+          </label>
+          {appearanceError && <span role="status" className="text-red-700">Could not save appearance. Try again.</span>}
+  </>;
   return (
     <ErrorBoundary>
       <div className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-hidden">
         <div className="min-h-0 overflow-y-auto">
           <div className="app-titlebar" aria-hidden="true" />
-          <AppContent />
+          <AppContent appearanceControls={appearanceControls} />
         </div>
-        <footer className="relative z-50 border-t border-slate-200 bg-white px-4 py-2 text-center text-sm font-semibold text-slate-700" aria-label="Application information">
-          Version {appVersion} · Built by Ali Mozaffari, 2026
+        <footer className="application-footer relative z-50 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-slate-200 bg-chrome px-4 py-2 text-sm text-slate-700" aria-label="Application information">
+          {appearanceControls}
         </footer>
       </div>
     </ErrorBoundary>

@@ -1,3 +1,4 @@
+import { chapterTasks } from '../domain/remainingTasks';
 import { projectOverview } from '../domain/projectOverview';
 import { ProjectOverview } from './ProjectOverview';
 import React, { useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import {
   Trash2,
   AlertTriangle,
   BookOpen,
+  ChevronDown,
   Columns3,
 } from "lucide-react";
 import { ChapterIntake } from "./ChapterIntake";
@@ -19,7 +21,7 @@ import CompileManuscriptModal from "./CompileManuscriptModal";
 
 const secondaryColumns = [
   ["bio", "Bio"],
-  ["contact", "Contact person"],
+  ["contact", "Lead editor"],
   ["words", "Word count"],
   ["submission", "Submission location"],
   ["feedback", "Feedback link"],
@@ -38,7 +40,7 @@ function readHiddenColumns(): Set<SecondaryColumn> {
 
 interface ChapterListProps {
   chapters: Chapter[];
-  onEdit: (chapter: Chapter) => void;
+  onEdit: (chapter: Chapter, trigger?: HTMLElement | null) => void;
   onBatchUpdate: (
     ids: string[],
     field: keyof Chapter,
@@ -51,6 +53,7 @@ interface ChapterListProps {
   onDelete: (chapters: Chapter[]) => Promise<void>;
   onImportChapters: () => void;
   onOpenMaterials?: () => void;
+  onOpenCompiler?: (trigger?: HTMLElement | null) => void;
   projectName: string;
   projectContext?: CompileManuscriptProjectContext;
   canEdit: boolean;
@@ -65,6 +68,7 @@ export function ChapterList({
   onDelete,
   onImportChapters,
   onOpenMaterials,
+  onOpenCompiler,
   projectName,
   projectContext,
   canEdit,
@@ -79,7 +83,11 @@ export function ChapterList({
   const [deleteMessage, setDeleteMessage] = useState("");
   const [showCompiler, setShowCompiler] = useState(false);
   const compileButton = useRef<HTMLButtonElement>(null);
+  const chapterPage = useRef<HTMLDivElement>(null);
+  const selectAllBox = useRef<HTMLInputElement>(null);
   const tableViewport = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [tableOverflows, setTableOverflows] = useState(false);
   const [search, setSearch] = useState("");
   const [hiddenColumns, setHiddenColumns] = useState(readHiddenColumns);
@@ -94,6 +102,18 @@ export function ChapterList({
       // Column controls remain usable when local preferences are unavailable.
     }
   }, [hiddenColumns]);
+
+  useEffect(() => {
+    const page = chapterPage.current;
+    if (!page) return;
+    // Leave room for the chapter title, five secondary fields and row actions.
+    const measure = () => setCompact(page.clientWidth < 920);
+    const observer = new ResizeObserver(measure);
+    observer.observe(page);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+
   const query = search.trim().toLowerCase();
   const visibleChapters = query
     ? chapters.filter(chapter =>
@@ -103,6 +123,11 @@ export function ChapterList({
       )
     : chapters;
   const hasVisibleChapters = visibleChapters.length > 0;
+  const selectedVisible = visibleChapters.filter(chapter => selectedIds.has(chapter.id)).length;
+  useEffect(() => {
+    if (selectAllBox.current) selectAllBox.current.indeterminate = selectedVisible > 0 && selectedVisible < visibleChapters.length;
+  }, [selectedVisible, visibleChapters.length]);
+  const visibleColumns = secondaryColumns.filter(([key]) => !hiddenColumns.has(key));
 
   useEffect(() => {
     const viewport = tableViewport.current;
@@ -114,7 +139,7 @@ export function ChapterList({
     observer.observe(table);
     measure();
     return () => observer.disconnect();
-  }, [hasVisibleChapters]);
+  }, [hasVisibleChapters, compact]);
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -131,19 +156,29 @@ export function ChapterList({
     setSelectedIds(newSelected);
   };
 
+  const existingLeadEditors = Array.from(
+    new Set(
+      chapters
+        .map(chapter => chapter.leadEditor?.trim() ?? "")
+        .filter(Boolean),
+    ),
+  ).sort((left, right) => left.localeCompare(right));
+
   const handleApplyBatch = async () => {
-    if (batchField && batchValue && selectedIds.size > 0) {
+    const nextValue = batchField === "leadEditor" ? batchValue.trim() : batchValue;
+    if (batchField && nextValue && selectedIds.size > 0) {
       setBatchBusy(true);
       setBatchMessage("");
       try {
-        await onBatchUpdate(Array.from(selectedIds), batchField, batchValue);
+        await onBatchUpdate(Array.from(selectedIds), batchField, nextValue);
         setSelectedIds(new Set());
         setBatchField("");
         setBatchValue("");
         setBatchMessage("Selected chapters updated.");
-      } catch {
+      } catch (error) {
+        const detail = error instanceof Error ? error.message.trim() : "";
         setBatchMessage(
-          "Nothing was changed. Check your connection and try again.",
+          detail || "Nothing was changed. Check that the project file is editable and try again.",
         );
       } finally {
         setBatchBusy(false);
@@ -186,27 +221,145 @@ export function ChapterList({
 
   const overview = projectOverview(chapters);
 
+  const openCompiler = (trigger?: HTMLElement | null) => {
+    if (onOpenCompiler) onOpenCompiler(trigger ?? compileButton.current);
+    else setShowCompiler(true);
+  };
+
+  const chapterRows = visibleChapters.map(chapter => {
+    const progress = deriveChapterProgress(chapter);
+    const issueCount = progress.discrepancies.length;
+    const selected = selectedIds.has(chapter.id);
+    const selectedSurface = selected ? "bg-indigo-50" : "bg-white group-hover:bg-gray-50";
+    const identity = (
+      <div className="flex min-w-0 items-start gap-3">
+        {canEdit && (
+          <input type="checkbox" aria-label={`Select ${chapter.id}`} checked={selected}
+            onChange={event => handleSelect(chapter.id, event.target.checked)}
+            className="mt-1 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
+        )}
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <button type="button" onClick={event => onEdit(chapter, event.currentTarget)}
+            className="flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            aria-label={`Open chapter ${chapter.id}: ${chapter.title}`}>
+            <span className="block text-xs font-semibold tabular-nums text-gray-600">{chapter.id}</span>
+            <span className="line-clamp-2 text-sm font-semibold text-accent underline decoration-accent-border underline-offset-4 hover:text-accent-hover">{chapter.title}</span>
+            <span className="w-full truncate text-xs text-gray-600">{chapter.contributorName}</span>
+          </button>
+          <span className="mt-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-800">{progress.currentStage.label}</span>
+          {progress.currentStage.key !== "no-confirmed-history" && <span className="ml-1 text-xs text-gray-600">{progress.currentStage.record ? "Stage record" : "Imported milestone"}</span>}
+          {overview.eligible.includes(chapter) && <p className="mt-1 text-xs font-medium text-indigo-800">
+            Editorially eligible · <span className="inline-block">{overview.references.includes(chapter) ? "File linked" : "File needed"}</span>
+          </p>}
+          {overview.open.includes(chapter) && <p className="mt-1 text-xs text-gray-700">
+            {chapterTasks(chapter)[0]?.action ?? "Review editorial work"}
+          </p>}
+          {overview.introductions.includes(chapter) && <p className="mt-1 text-xs text-gray-700">Introduction work</p>}
+          {issueCount > 0 && <details className="mt-2 text-xs">
+            <summary className="cursor-pointer rounded bg-amber-50 px-2 py-1 font-medium text-amber-900">
+              <AlertTriangle aria-hidden="true" className="mr-1 inline h-3 w-3 align-text-top" />
+              {issueCount} {issueCount === 1 ? "item" : "items"} to review
+            </summary>
+            <ul className="mt-1.5 space-y-1 text-gray-700">
+              {progress.discrepancies.map(issue => <li key={issue.code + (issue.recordIds ?? []).join(",")}>{issue.message}</li>)}
+            </ul>
+          </details>}
+        </div>
+      </div>
+    );
+    const fields: Record<SecondaryColumn, React.ReactNode> = {
+      bio: <StatusBadge status={chapter.biographicalStatement || "No"} />,
+      contact: chapter.leadEditor || "—",
+      words: progress.currentWordCount?.toLocaleString() ?? "—",
+      submission: progress.currentStage.record && hasStageSourceReference(progress.currentStage.record) ? (
+        <StageSourceActions record={progress.currentStage.record} compact />
+      ) : isExternalUrl(chapter.folderUrl) ? (
+        <a href={chapter.folderUrl} target="_blank" rel="noreferrer" title={chapter.folderUrl}
+          className="inline-flex max-w-full min-w-0 items-center gap-1 text-sm text-accent underline">
+          <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
+          <span className="max-w-40 truncate">{chapter.folderUrl}</span>
+        </a>
+      ) : (
+        <span className="text-xs text-gray-600" title={chapter.folderUrl || "No URL provided"}>{chapter.folderUrl ? "Folder reference only" : <><span aria-hidden="true">—</span><span className="sr-only">No submission location</span></>}</span>
+      ),
+      feedback: isExternalUrl(chapter.feedbackLink) ? (
+        <a href={chapter.feedbackLink} target="_blank" rel="noreferrer" title={chapter.feedbackLink}
+          className="inline-flex max-w-40 min-w-0 items-center gap-1 text-sm text-accent underline">
+          <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
+          <span className="truncate">{chapter.feedbackLink}</span>
+        </a>
+      ) : <span title="No feedback link recorded"><span aria-hidden="true">—</span><span className="sr-only">No feedback link recorded</span></span>,
+    };
+    const actions = (
+      <div className="flex shrink-0 items-center justify-end gap-1">
+        <button type="button" onClick={event => onEdit(chapter, event.currentTarget)}
+          className="inline-flex items-center justify-center rounded-lg p-2 text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          title={canEdit ? "Edit chapter" : "Open chapter"} aria-label={canEdit ? `Edit ${chapter.id}` : `Open ${chapter.id}`}>
+          {canEdit ? <Edit className="h-4 w-4" /> : <History className="h-4 w-4" />}
+        </button>
+        {canDelete && (
+          <button type="button" onClick={async () => {
+            if (window.confirm(`Delete ${chapter.id}: ${chapter.title}? This removes its tracker record.`)) {
+              await deleteChapters([chapter]);
+            }
+          }} disabled={deleteBusy}
+            className="inline-flex items-center justify-center rounded-lg p-2 text-gray-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+            title="Delete chapter" aria-label={`Delete ${chapter.id}`}>
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    );
+    if (compact) {
+      return (
+        <li key={chapter.id} className={`min-w-0 px-3 py-2.5 ${selected ? "bg-indigo-50" : ""}`}>
+          <div className="flex min-w-0 items-start justify-between gap-2">{identity}{actions}</div>
+          {visibleColumns.length > 0 && (
+            <details className="mt-2">
+              <summary className="w-fit cursor-pointer rounded text-sm font-medium text-accent">Chapter fields</summary>
+              <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 border-t border-gray-200 pt-3 sm:grid-cols-2">
+                {visibleColumns.map(([key, label]) => (
+                  <div key={key} className="min-w-0 [overflow-wrap:anywhere]">
+                    <dt className="text-xs font-semibold text-gray-700">{label}</dt>
+                    <dd className="mt-1 min-w-0 text-sm text-gray-900">{fields[key]}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+        </li>
+      );
+    }
+    return (
+      <tr key={chapter.id} className={`group ${selected ? "bg-indigo-50" : "hover:bg-gray-50"}`}>
+        <th scope="row" className={`sticky left-0 z-10 border-r border-gray-200 px-3 py-2 align-top font-normal ${selectedSurface}`}>{identity}</th>
+        {visibleColumns.map(([key]) => <td key={key} className="px-3 py-2 text-sm text-gray-700">{fields[key]}</td>)}
+        <td className={`sticky right-0 z-10 whitespace-nowrap border-l border-gray-200 px-3 py-2 text-right ${selectedSurface}`}>{actions}</td>
+      </tr>
+    );
+  });
+
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      {showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} projectContext={projectContext} onClose={() => {
+    <div ref={chapterPage} data-tools-open={toolsOpen} className="chapter-page mx-auto max-w-7xl p-4 lg:p-6">
+      {!onOpenCompiler && showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} projectContext={projectContext} onClose={() => {
         setShowCompiler(false);
         compileButton.current?.focus();
       }} />}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2 lg:mb-4 lg:gap-3 lg:pb-4">
         <h1 className="text-2xl font-semibold text-gray-900">Chapters</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <button ref={compileButton} type="button" onClick={() => setShowCompiler(true)} disabled={chapters.length === 0} aria-describedby={chapters.length === 0 ? "chapter-list-empty-help" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="button" className="chapter-tools-toggle rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium" aria-expanded={toolsOpen} aria-controls="chapter-actions chapter-search-tools" onClick={() => setToolsOpen(value => !value)}>{toolsOpen ? 'Hide chapter tools' : 'Search & tools'}</button>
+        <div id="chapter-actions" className="flex flex-wrap items-center gap-2">
+          <button ref={compileButton} type="button" onClick={event => openCompiler(event.currentTarget)} disabled={chapters.length === 0} aria-describedby={chapters.length === 0 ? "chapter-list-empty-help" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50">
             <BookOpen className="h-4 w-4" /> Compile Manuscript
           </button>
-          {onOpenMaterials && chapters.length > 0 && <button type="button" onClick={onOpenMaterials} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">Materials &amp; exports</button>}
+          {onOpenMaterials && chapters.length > 0 && <button type="button" onClick={onOpenMaterials} className="rounded px-2 py-2 text-sm font-medium text-accent underline decoration-accent-border underline-offset-4 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Figures &amp; Tables</button>}
           {canEdit && <ChapterIntake existingChapters={chapters} onCreate={onCreate} />}
         </div>
-      </div>
+      </header>
 
-      <ProjectOverview overview={overview} />
       {chapters.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-2">
-          <label className="block w-full max-w-xs text-sm font-medium text-gray-700">
+        <div id="chapter-search-tools" className="mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 lg:mb-3">
+          <label className="block min-w-0 basis-full text-sm font-medium text-gray-700 sm:min-w-56 sm:max-w-xs sm:flex-[1_1_14rem]">
             Find chapters
             <input
               type="search"
@@ -216,18 +369,31 @@ export function ChapterList({
                 setSelectedIds(new Set());
               }}
               placeholder="Chapter ID, title or contributor"
-              className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 placeholder:text-gray-600"
+              className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-600 focus-visible:outline-2 focus-visible:outline-focus"
             />
           </label>
-          <p role="status" className={query ? "pb-2 text-sm text-gray-600" : "sr-only"}>
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setSelectedIds(new Set());
+              }}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              Clear search
+            </button>
+          )}
+          <p role="status" className={query ? "py-2 text-sm text-gray-600 tabular-nums" : "sr-only"}>
             {query && `${visibleChapters.length} of ${chapters.length} chapters`}
           </p>
+          <div className="ml-auto flex flex-wrap gap-2">
           {visibleChapters.length > 0 && (
-            <details className="relative ml-auto">
+            <details className="relative" name="chapter-table-options">
               <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
-                <Columns3 aria-hidden="true" className="h-4 w-4" /> Columns
+                <Columns3 aria-hidden="true" className="h-4 w-4" /> {compact ? "Fields" : "Columns"}
               </summary>
-              <fieldset aria-label="Visible chapter columns" className="absolute right-0 z-20 mt-2 grid w-52 gap-1 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+              <fieldset aria-label={compact ? "Visible chapter fields" : "Visible chapter columns"} className="absolute right-0 z-20 mt-2 grid w-52 gap-1 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
                 {secondaryColumns.map(([key, label]) => (
                   <label key={key} className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 text-sm text-gray-800 hover:bg-gray-50">
                     <input type="checkbox" checked={!hiddenColumns.has(key)} onChange={event => {
@@ -245,6 +411,16 @@ export function ChapterList({
               </fieldset>
             </details>
           )}
+          <details className="group relative" name="chapter-table-options">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+              Readiness summary
+              <ChevronDown aria-hidden="true" className="h-4 w-4 text-gray-600 group-open:rotate-180" />
+            </summary>
+            <div className="absolute right-0 z-20 mt-2 max-h-[45dvh] w-[min(34rem,calc(100vw-3rem))] overflow-auto rounded-xl border border-gray-200 bg-white p-3 shadow-lg md:w-[min(34rem,calc(100vw-19rem))]">
+              <ProjectOverview compact overview={overview} onOpenCompiler={openCompiler} />
+            </div>
+          </details>
+          </div>
         </div>
       )}
 
@@ -253,6 +429,13 @@ export function ChapterList({
           <div className="flex items-center text-indigo-800 font-medium">
             <CheckSquare className="w-5 h-5 mr-2" />
             {selectedIds.size} chapter{selectedIds.size > 1 ? "s" : ""} selected
+            <button type="button" disabled={batchBusy || deleteBusy} className="ml-3 rounded text-sm text-accent underline underline-offset-4" onClick={() => {
+              setSelectedIds(new Set());
+              setBatchField("");
+              setBatchValue("");
+              setBatchMessage("");
+              selectAllBox.current?.focus({ preventScroll: true });
+            }}>Clear selection</button>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <select
@@ -279,33 +462,43 @@ export function ChapterList({
               <option value="biographicalStatement">
                 Biographical Statement
               </option>
-              <option value="leadEditor">Contact Person</option>
+              <option value="leadEditor">Lead editor</option>
             </select>
-            <select
-              aria-label="New field value"
-              value={batchValue}
-              disabled={!batchField || batchBusy || deleteBusy}
-              onChange={(e) => setBatchValue(e.target.value)}
-              className="px-3 py-2 border border-indigo-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
-            >
-              <option value="">Select value...</option>
-              {batchField === "leadEditor" ? (
-                <>
-                  <option value="Ali Mozaffari">Ali Mozaffari</option>
-                  <option value="David Harvey">David Harvey</option>
-                  <option value="Jeremy Smith">Jeremy Smith</option>
-                </>
-              ) : (
-                <>
-                  <option value="Yes">Yes</option>
-                  <option value="No">No</option>
-                  <option value="N/A">N/A</option>
-                </>
-              )}
-            </select>
+            {batchField === "leadEditor" ? (
+              <>
+                <input
+                  type="text"
+                  list="batch-lead-editor-options"
+                  aria-label="New lead editor"
+                  placeholder="Enter lead editor name"
+                  value={batchValue}
+                  disabled={batchBusy || deleteBusy}
+                  onChange={(e) => setBatchValue(e.target.value)}
+                  className="px-3 py-2 border border-indigo-200 rounded-lg text-sm bg-white placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-focus"
+                />
+                <datalist id="batch-lead-editor-options">
+                  {existingLeadEditors.map(editor => (
+                    <option key={editor} value={editor} />
+                  ))}
+                </datalist>
+              </>
+            ) : (
+              <select
+                aria-label="New field value"
+                value={batchValue}
+                disabled={!batchField || batchBusy || deleteBusy}
+                onChange={(e) => setBatchValue(e.target.value)}
+                className="px-3 py-2 border border-indigo-200 rounded-lg text-sm bg-white focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <option value="">Select value...</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+                <option value="N/A">N/A</option>
+              </select>
+            )}
             <button
               onClick={handleApplyBatch}
-              disabled={batchBusy || deleteBusy || !batchField || !batchValue}
+              disabled={batchBusy || deleteBusy || !batchField || !(batchField === "leadEditor" ? batchValue.trim() : batchValue)}
               className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {batchBusy ? "Updating…" : "Apply to Selected"}
@@ -354,195 +547,39 @@ export function ChapterList({
         </div>
       ) : (
       <>
-      {tableOverflows && <p id="chapter-table-scroll" className="mb-2 text-xs text-gray-600">Scroll sideways for more columns. With the table focused, use the left and right arrow keys.</p>}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div ref={tableViewport} role="region" aria-label="Chapter table" aria-describedby={tableOverflows ? "chapter-table-scroll" : undefined} tabIndex={0} className="overflow-x-auto scroll-pl-48 sm:scroll-pl-64 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600">
-          <table className="w-full border-separate border-spacing-0 text-left">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
-                <th scope="col" className="sticky left-0 z-10 w-48 min-w-40 border-r border-gray-200 bg-gray-50 p-4 sm:w-64 sm:min-w-56">
-                  <div className="flex items-center gap-3">
-                  {canEdit && (
-                    <input
-                      type="checkbox"
-                      aria-label="Select all visible chapters"
-                      checked={visibleChapters.every(chapter => selectedIds.has(chapter.id))}
-                      onChange={handleSelectAll}
-                      className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                    />
-                  )}
-                  Chapter and recorded milestone
-                  </div>
-                </th>
-                {secondaryColumns.map(([key, label]) => !hiddenColumns.has(key) && (
-                  <th key={key} scope="col" className="p-4">{label}</th>
-                ))}
-                <th scope="col" className="p-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="[&_tr>*]:border-t [&_tr>*]:border-t-gray-200">
-              {visibleChapters.map((chapter) => {
-                const progress = deriveChapterProgress(chapter);
-                const issueCount = progress.discrepancies.length;
-                return (
-                  <tr
-                    key={chapter.id}
-                    className={`group transition-colors ${selectedIds.has(chapter.id) ? "bg-indigo-50" : "hover:bg-gray-50"}`}
-                  >
-                    <th scope="row" className={`sticky left-0 z-10 border-r border-gray-200 p-4 text-left align-top font-normal ${selectedIds.has(chapter.id) ? "bg-indigo-50" : "bg-white group-hover:bg-gray-50"}`}>
-                      <div className="flex items-start gap-3">
-                      {canEdit && (
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${chapter.id}`}
-                          checked={selectedIds.has(chapter.id)}
-                          onChange={(e) =>
-                            handleSelect(chapter.id, e.target.checked)
-                          }
-                          className="mt-1 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                        />
-                      )}
-                      <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => onEdit(chapter)}
-                        className="block max-w-full text-left focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 rounded"
-                        aria-label={`Open chapter ${chapter.id}: ${chapter.title}`}
-                      >
-                        <span className="block text-xs font-semibold text-gray-600">{chapter.id}</span>
-                        <span className="block text-sm font-medium text-gray-900 line-clamp-2 hover:text-indigo-700 hover:underline">
-                          {chapter.title}
-                        </span>
-                        <span className="block text-xs text-gray-500 mt-1 line-clamp-1">
-                          {chapter.contributorName}
-                        </span>
-                      </button>
-                      <span className="mt-2 inline-block rounded bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-800">
-                        {progress.currentStage.label}
-                      </span>
-                      {progress.currentStage.key !== "no-confirmed-history" && <p className="mt-1 text-xs text-gray-600">
-                        {progress.currentStage.record ? "Stage history record" : "Legacy milestone field"}
-                      </p>}
-                      {overview.eligible.includes(chapter) && <p className="mt-1 text-xs font-medium text-indigo-800">
-                        Eligible for publisher compilation · {overview.references.includes(chapter) ? "file reference recorded" : "file reference missing"}
-                      </p>}
-                      {overview.open.includes(chapter) && <p className="mt-1 text-xs text-gray-700">
-                        Open editorial work{overview.unclassified.includes(chapter) && " · next action unclassified"}
-                      </p>}
-                      {overview.introductions.includes(chapter) && <p className="mt-1 text-xs text-gray-700">Introduction work</p>}
-                      {issueCount > 0 && (
-                        <details className="mt-2 max-w-52 text-xs">
-                          <summary className="cursor-pointer rounded bg-amber-50 px-2 py-1 font-medium text-amber-900">
-                            <AlertTriangle aria-hidden="true" className="mr-1 inline h-3 w-3 align-text-top" />
-                            {issueCount} {issueCount === 1 ? "item" : "items"} to review
-                          </summary>
-                          <ul className="mt-1.5 space-y-1 text-gray-700">
-                            {progress.discrepancies.map(issue => <li key={issue.code + (issue.recordIds ?? []).join(",")}>{issue.message}</li>)}
-                          </ul>
-                        </details>
-                      )}
-                      </div>
-                      </div>
-                    </th>
-                    {!hiddenColumns.has("bio") && <td className="p-4">
-                      <StatusBadge status={chapter.biographicalStatement || "No"} />
-                    </td>}
-                    {!hiddenColumns.has("contact") && <td className="p-4 text-sm text-gray-600 whitespace-nowrap">
-                      {chapter.leadEditor || "-"}
-                    </td>}
-                    {!hiddenColumns.has("words") && <td className="p-4 text-sm text-gray-600 whitespace-nowrap">
-                      {progress.currentWordCount?.toLocaleString() ?? "-"}
-                    </td>}
-                    {!hiddenColumns.has("submission") && <td className="p-4">
-                      {progress.currentStage.record &&
-                      hasStageSourceReference(progress.currentStage.record) ? (
-                        <StageSourceActions
-                          record={progress.currentStage.record}
-                          compact={true}
-                        />
-                      ) : isExternalUrl(chapter.folderUrl) ? (
-                        <a
-                          href={chapter.folderUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center text-xs font-medium text-blue-600 hover:text-blue-800"
-                          title={chapter.folderUrl}
-                        >
-                          <ExternalLink className="w-3 h-3 mr-1 flex-shrink-0" />
-                          <span className="truncate max-w-[150px]">
-                            {chapter.folderUrl}
-                          </span>
-                        </a>
-                      ) : (
-                        <span
-                          className="text-xs text-gray-600 italic"
-                          title={chapter.folderUrl || "No URL provided"}
-                        >
-                          {chapter.folderUrl
-                            ? "Folder reference only"
-                            : "No URL provided"}
-                        </span>
-                      )}
-                    </td>}
-                    {!hiddenColumns.has("feedback") && <td className="p-4">
-                      {isExternalUrl(chapter.feedbackLink) ? (
-                        <a
-                          href={chapter.feedbackLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center px-2 py-0.5 rounded-full font-medium text-xs bg-emerald-100 text-emerald-700 hover:bg-emerald-200 transition-colors max-w-[150px]"
-                          title={chapter.feedbackLink}
-                        >
-                          <ExternalLink className="w-3 h-3 mr-1 flex-shrink-0" />
-                          <span className="truncate">
-                            {chapter.feedbackLink}
-                          </span>
-                        </a>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full font-medium text-xs bg-rose-100 text-rose-700">
-                          No
-                        </span>
-                      )}
-                    </td>}
-                    <td className="p-4 text-right">
-                      <div className="flex items-center justify-end space-x-2">
-                        <button
-                          onClick={() => onEdit(chapter)}
-                          className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
-                          title={canEdit ? "Edit chapter" : "Open chapter"}
-                        >
-                          {canEdit ? (
-                            <Edit className="w-4 h-4" />
-                          ) : (
-                            <History className="w-4 h-4" />
-                          )}
-                        </button>
-                        {canDelete && (
-                          <button
-                            onClick={async () => {
-                              if (
-                                window.confirm(
-                                  `Delete ${chapter.id}: ${chapter.title}? This removes its tracker record.`,
-                                )
-                              )
-                                await deleteChapters([chapter]);
-                            }}
-                            disabled={deleteBusy}
-                            className="inline-flex items-center justify-center p-2 text-gray-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
-                            title="Delete chapter"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {(canEdit || (!compact && tableOverflows)) && (
+        <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+          {canEdit && (
+            <label className="flex min-h-6 items-center gap-2 text-sm text-gray-800">
+              <input type="checkbox" ref={selectAllBox} checked={visibleChapters.every(chapter => selectedIds.has(chapter.id))}
+                onChange={handleSelectAll}
+                className="rounded border-gray-300 text-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
+              Select all visible chapters
+            </label>
+          )}
+          {!compact && tableOverflows && <p id="chapter-table-scroll" className="ml-auto text-xs text-gray-600">Scroll sideways for more columns<span className="sr-only">. With the table focused, use the left and right arrow keys.</span></p>}
         </div>
-      </div>
+      )}
+      {compact ? (
+        <ul aria-label="Chapter records" className="min-w-0 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
+          {chapterRows}
+        </ul>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <div ref={tableViewport} role="region" aria-label="Chapter table" aria-describedby={tableOverflows ? "chapter-table-scroll" : undefined} tabIndex={0} className="overflow-x-auto scroll-pl-56 scroll-pr-28 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">
+            <table className="w-full border-separate border-spacing-0 text-left">
+              <thead>
+                <tr className="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <th scope="col" className="sticky left-0 z-10 w-80 min-w-60 border-r border-gray-200 bg-gray-50 px-3 py-2">Chapter and recorded milestone</th>
+                  {visibleColumns.map(([key, label]) => <th key={key} scope="col" className="px-3 py-2">{label}</th>)}
+                  <th scope="col" className="sticky right-0 z-10 whitespace-nowrap border-l border-gray-200 bg-gray-50 px-3 py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="[&_tr>*]:border-t [&_tr>*]:border-t-gray-200">{chapterRows}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
       </>
       )}
     </div>

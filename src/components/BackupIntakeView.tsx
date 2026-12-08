@@ -1,5 +1,6 @@
 import { EditorialProposalIntake } from './EditorialProposalIntake';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Chapter, ChapterImportPlan, ProjectState } from '../types';
 import { EditorialHistoryIntake } from './EditorialHistoryIntake';
 import { ManuscriptReadinessIntake } from './ManuscriptReadinessIntake';
@@ -330,38 +331,54 @@ export function BackupIntakeView({
     }
   };
 
-  return <div className="mx-auto max-w-5xl p-6">
+  return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Backups & intake</h1>
-    <p className="mt-2 text-gray-600">Exports use Save As. Imports preview first and never overwrite existing chapters or source documents.</p>
-    <div className="mt-6 rounded-xl border bg-white p-5">
-      <h2 className="font-medium">Back up</h2>
+    <p className="mt-2 max-w-[72ch] text-sm text-gray-600">Exports use Save As. Imports preview first and never overwrite existing chapters or source documents.</p>
+    <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
+      <h2 className="font-semibold text-gray-900">Backup and chapter export</h2>
+      <p className="mt-1 max-w-[72ch] text-sm text-gray-600">Keep a separate copy of your project file for full recovery. JSON import brings back chapters only. The CSV is a chapter list.</p>
       <div className="mt-3 flex flex-wrap gap-3">
-        <button disabled={busy} onClick={() => runExport('json')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50">Save JSON backup</button>
-        <button disabled={busy} onClick={() => runExport('csv')} className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50">Export CSV</button>
-        {savedPath && window.editorialTracker && <button onClick={() => window.editorialTracker?.openFolderForFile(savedPath)} className="rounded-lg border px-4 py-2 text-sm">Open folder</button>}
+        <button disabled={busy} onClick={() => runExport('json')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50">Save JSON backup</button>
+        <button disabled={busy} onClick={() => runExport('csv')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50">Export chapter list (CSV)</button>
+        {savedPath && window.editorialTracker && <button onClick={() => window.editorialTracker?.openFolderForFile(savedPath)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Open folder</button>}
       </div>
     </div>
     {canEdit && <>
-      <div className="mt-4 rounded-xl border bg-white p-5">
-        <h2 className="font-medium">Import chapters</h2>
-        <p className="mt-1 text-sm text-gray-600">Choose CSV or JSON, preview new and unchanged IDs, then add only the new chapters.</p>
-        <p className="mt-1 text-sm text-gray-700">This chapter-list import carries no later editorial history. It creates new chapter records only; project identity, team members, and activity are not restored.</p>
+      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
+        <h2 className="font-semibold text-gray-900">Import chapters</h2>
+        <p className="mt-1 max-w-[72ch] text-sm text-gray-600">Choose CSV or JSON, preview new and unchanged IDs, then add only the new chapters.</p>
+        <p className="mt-1 max-w-[72ch] text-sm text-gray-700 text-pretty">This chapter-list import carries no later editorial history. It creates new chapter records only; project identity, team members, and activity are not restored.</p>
         <input ref={input} type="file" className="hidden" onChange={selectImport} />
         <div className="mt-3 flex flex-wrap gap-3">
-          <button ref={importCsvButton} disabled={busy} onClick={() => chooseImport('csv')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">Choose CSV</button>
-          <button ref={restoreJsonButton} disabled={busy} onClick={() => chooseImport('json')} className="rounded-lg border px-4 py-2 text-sm">Choose JSON backup</button>
-          <button disabled={busy} onClick={saveTemplate} className="rounded-lg border px-4 py-2 text-sm">Download chapter-list template</button>
+          <button ref={importCsvButton} disabled={busy} onClick={() => chooseImport('csv')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Choose CSV</button>
+          <button ref={restoreJsonButton} disabled={busy} onClick={() => chooseImport('json')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Import chapters from JSON backup</button>
+          <button disabled={busy} onClick={saveTemplate} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Download chapter-list template</button>
         </div>
       </div>
-      <div className="mt-4 rounded-xl border bg-white p-5">
-        <h2 className="font-medium">Import existing project</h2>
-        <p className="mt-1 text-sm text-gray-600">Choose one existing project root. The initial scan reads names, sizes, and dates only and never changes the folder.</p>
-        {!projectPlan && <button ref={scanProjectButton} disabled={busy} onClick={scanProject} className="mt-3 rounded-lg border px-4 py-2 text-sm">Choose project folder</button>}
+      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
+        <h2 className="font-semibold text-gray-900">Import existing project</h2>
+        <p className="mt-1 max-w-[72ch] text-sm text-gray-600">Choose one existing project root. The initial scan reads names, sizes, and dates only and never changes the folder.</p>
+        {!projectPlan && <button ref={scanProjectButton} disabled={busy} onClick={scanProject} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Choose project folder</button>}
       </div>
     </>}
-    {canEdit && project && <EditorialHistoryIntake project={project} chapters={chapters} actor={userEmail} onSave={onSaveHistory} />}
-    {canEdit && project && <EditorialProposalIntake project={project} chapters={chapters} onSave={onSaveHistory} />}
-    {canEdit && project && <ManuscriptReadinessIntake project={project} chapters={chapters} onSave={onSaveHistory} />}
+    {canEdit && project && (
+      <details className="mt-4 rounded-xl border border-slate-200 bg-white px-5 py-4 group">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded text-sm font-semibold text-gray-900 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+          <span className="inline-flex items-center gap-2">
+            Advanced editorial &amp; readiness imports
+            <ChevronDown aria-hidden="true" className="h-4 w-4 text-slate-600 transition-transform group-open:rotate-180" />
+          </span>
+          <span className="text-xs font-normal text-slate-600">
+            Editorial history CSV, upgrade proposal, and manuscript readiness CSV
+          </span>
+        </summary>
+        <div className="mt-3 space-y-4">
+          <EditorialHistoryIntake project={project} chapters={chapters} actor={userEmail} onSave={onSaveHistory} />
+          <EditorialProposalIntake project={project} chapters={chapters} onSave={onSaveHistory} />
+          <ManuscriptReadinessIntake project={project} chapters={chapters} onSave={onSaveHistory} />
+        </div>
+      </details>
+    )}
     {projectPlan && !showInventoryReview && inventoryRows.length > 0 && (
       <div className="mt-4 rounded-xl border bg-white p-5">
         <h2 className="font-medium">Create chapter inventory from scan</h2>
