@@ -70,7 +70,7 @@ export function ProjectHelpView({
     }
   };
 
-  return <div className="mx-auto max-w-5xl p-6">
+  return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Project &amp; Help</h1>
     {storageMode === 'shared-folder' && (
       <section className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -89,25 +89,36 @@ export function ProjectHelpView({
         <div>
           <h3 className="font-semibold text-gray-900">Opening or creating a project</h3>
           <p className="mt-1 leading-relaxed text-pretty">
+            To create a new project and its folders, select <strong>Close project</strong> at the bottom of the sidebar to return to the opening screen.
+          </p>
+          <p className="mt-1 leading-relaxed text-pretty">
             On the opening screen, enter <strong className="font-medium text-gray-900">Your name for the edit history</strong> first, then choose <strong className="font-medium text-gray-900">Open local project</strong>, <strong className="font-medium text-gray-900">Open shared project file</strong>, or <strong className="font-medium text-gray-900">Choose project folder…</strong> to start a new book.
           </p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Attaching a Word document</h3>
           <p className="mt-1 leading-relaxed text-pretty">
-            Open any chapter from <strong className="font-medium text-gray-900">Tasks</strong>, <strong className="font-medium text-gray-900">Chapters</strong>, or <strong className="font-medium text-gray-900">Dashboard</strong>, select <strong className="font-medium text-gray-900">Attach Word document</strong> under Stage history, and review the file details before adding. Use <strong className="font-medium text-gray-900">Mark as entered by mistake</strong> to correct an entry while preserving the audit trail.
+            Open a chapter from <strong>Tasks &amp; reports</strong>, <strong>Chapters</strong>, or <strong>Dashboard</strong>. Under <strong>Stage history</strong>, select <strong>Attach Word document</strong> and review the details before adding. Use <strong>Mark as entered by mistake</strong> to correct an entry while preserving the audit trail.
           </p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Compiling a full or partial manuscript</h3>
           <p className="mt-1 leading-relaxed text-pretty">
-            Select <strong className="font-medium text-gray-900">Compile Manuscript</strong> from <strong className="font-medium text-gray-900">Chapters</strong>, <strong className="font-medium text-gray-900">Dashboard</strong>, or <strong className="font-medium text-gray-900">Tasks</strong>. Choose <strong className="font-medium text-gray-900">Ready for publisher submission (complete roster)</strong> for a verified handoff, or <strong className="font-medium text-gray-900">Selected production stages (partial / internal export)</strong> for a draft. For Word (<code>.docx</code>), optionally use <strong className="font-medium text-gray-900">Choose Word template</strong> with a <code>.docx</code> or <code>.dotx</code> file for page layout and matching styles.
+            Open <strong>Compile Manuscript</strong> from Chapters, Dashboard or Tasks &amp; reports. Choose <strong>Publisher manuscript</strong> for a verified handoff or <strong>Partial stage export</strong> for a draft. Under <strong>Word template (optional)</strong>, choose a <code>.docx</code> or <code>.dotx</code> template.
           </p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Follow a report finding</h3>
+          <p className="mt-1 leading-relaxed">In <strong>Tasks &amp; reports</strong>, select <strong>Find a report</strong>. Choose a report group and report. A finding above the table applies to every listed chapter. Select a chapter title to review it. <strong>Back to Tasks &amp; reports</strong> returns to the same row.</p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Record figure or table permissions</h3>
+          <p className="mt-1 leading-relaxed">In <strong>Figures &amp; Tables</strong>, choose a chapter and select <strong>Add photo, figure or table</strong>. Enter a <strong>Number or label</strong> and set the <strong>Rights-holder permission status</strong>. For <strong>Granted</strong>, enter a link or project-relative path under <strong>Rights-holder permission letter / evidence</strong>. Select <strong>Save materials</strong>.</p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Files, backups &amp; safety</h3>
           <p className="mt-1 leading-relaxed text-pretty">
-            Tracker never edits, moves, or deletes your source Word documents or folders. Linked files use project-relative paths so they remain portable. Export a <strong className="font-medium text-gray-900">Save JSON backup</strong> from <strong className="font-medium text-gray-900">Backups &amp; intake</strong> regularly and before resetting a project below.
+            Tracker never edits, moves, or deletes your source Word documents or folders. Linked files use project-relative paths so they remain portable. Keep a separate copy of your project file and linked documents for full recovery. Use <strong className="font-medium text-gray-900">Save JSON backup</strong> from <strong className="font-medium text-gray-900">Backups &amp; intake</strong> before resetting. Importing that JSON brings back chapters only.
           </p>
         </div>
       </div>
@@ -118,13 +129,13 @@ export function ProjectHelpView({
         <p className="mt-1 text-sm font-medium text-gray-900">{project.name}</p>
         <p className="mt-1 text-xs text-gray-600">Started {new Date(project.startedAt).toLocaleString()}</p>
         <p className="mt-1 text-xs text-gray-600">Project ID (for readiness CSVs &amp; diagnostics): <code className="font-mono text-gray-800 break-all">{project.generationId}</code></p>
-        <section className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
-          <h2 className="text-base font-semibold">Danger Zone: start new project</h2>
+        <details className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          <summary className="cursor-pointer text-base font-semibold">Danger Zone: start new project</summary>
           <p className="mt-1">Current project: <span className="font-semibold">{project.name}</span></p>
           <p className="mt-1">Current chapter count: {chapterCount}</p>
           <p className="mt-1">Current stage-record count: {stageRecordCount}</p>
           <form className="mt-3 space-y-2" onSubmit={submitReset}>
-            <p className="text-sm">Type <span className="font-semibold">RESET</span> after confirming counts to create a fresh project.</p>
+            <p className="text-sm">Keep a separate copy of the current project file first. Importing chapters from JSON does not restore the project identity, team or activity. Type <span className="font-semibold">RESET</span> after confirming counts to create a fresh project.</p>
             <p className="text-sm">JSON backup saved this session: <span className="font-semibold">{jsonBackupExportedAt ? new Date(jsonBackupExportedAt).toLocaleString() : 'Not yet'}</span></p>
             <label className="block text-sm text-gray-700">
               New project name
@@ -144,7 +155,7 @@ export function ProjectHelpView({
             {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
             {status && <p className="mt-2 text-sm text-emerald-700">{status}</p>}
           </form>
-        </section>
+        </details>
       </section>
     ) : (
       <section className="mt-6 rounded-xl border bg-white p-5">

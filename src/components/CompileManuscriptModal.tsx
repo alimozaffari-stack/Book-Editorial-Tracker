@@ -64,9 +64,11 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
   );
   const sourceCount = publisher ? overview.references.length : chapters.length - omittedChapters.length;
   const pending = publisher ? roster.length - sourceCount : 0;
-  const blockedReason = publisher ? (sourceCount ? '' : 'Record an approved Word file for a publisher-ready chapter.')
+  const blockedReason = publisher ? (sourceCount ? '' : roster.length === 0
+    ? 'No eligible chapters. Review readiness to proceed.'
+    : 'Link the approved Word documents for the eligible chapters.')
     : selectedStages.size === 0
-    ? 'Select at least one stage under Source and content options.'
+    ? 'Select at least one stage under Change selected stages and content.'
     : sourceCount === 0
       ? 'No sources match these stages. Change the stages or attach a Word document to a chapter.'
       : '';
@@ -113,6 +115,7 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
     return () => { active = false; };
   }, [checkRequest, blockedReason]);
   const saveDisabled = working || checking || Boolean(checkError || unavailableSource || blockedReason || pending);
+  const compilationBlocked = Boolean(checkError || unavailableSource || blockedReason || pending);
   const saveAppearance = saveDisabled
     ? 'cursor-not-allowed bg-gray-100 text-gray-600'
     : unavailableSource
@@ -257,12 +260,22 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
     return unavailableSource ? [unavailableSource] : [];
   }, [missingFiles, unavailableSource]);
   const chapterById = useMemo(() => new Map(chapters.map(chapter => [chapter.id, chapter])), [chapters]);
+  const readinessRows = (items: Chapter[]) => items.map(chapter => (
+    <li key={chapter.id}>{onOpenChapter ? (
+      <button type="button" className="rounded text-left font-medium text-indigo-700 underline underline-offset-4"
+        onClick={() => onOpenChapter(chapter, 'readiness')}>
+        Review readiness for {chapter.id}: {chapter.title}
+      </button>
+    ) : <span>{chapter.id}: {chapter.title}</span>}</li>
+  ));
   const recoveryMessage = unavailableSource
     ? `Source unavailable for ${unavailableSource.chapterId}${unavailableSource.source.sourceFileName ? ` · ${unavailableSource.source.sourceFileName}` : ''}.`
     : '';
-  const footerMessage = busy ? 'Checking sources and preparing the export…'
+  const blockerInBody = missingList.length > 0 || (publisher && (roster.length === 0 || pending > 0));
+  const footerMessage = busy ? 'Preparing the export…'
     : locating ? 'Checking the selected source…'
-      : checking ? 'Checking selected source files…' : checkError || recoveryMessage || blockedReason || (pending ? `${pending} approved Word ${pending === 1 ? 'file is' : 'files are'} still pending before saving the full publisher manuscript.` : '') || message || 'All selected source files are available.';
+      : checking ? 'Checking source files…'
+        : checkError || (blockerInBody ? (!unavailableSource ? message : '') : recoveryMessage || blockedReason || message || 'All selected source files are available.');
 
   return (
     <dialog
@@ -274,16 +287,44 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
       className="fixed inset-0 m-auto w-[calc(100%_-_1.5rem)] max-w-2xl overflow-hidden rounded-2xl bg-white p-0 text-gray-900 shadow-xl backdrop:bg-gray-950/50"
       aria-labelledby="compile-manuscript-title"
     >
-      <div className="flex max-h-[calc(100dvh_-_5rem)] flex-col">
+      <div className="flex max-h-[calc(100dvh_-_3rem)] flex-col">
         <div className="flex shrink-0 items-start justify-between gap-2 border-b border-gray-200 px-4 py-2.5 sm:px-6 sm:py-3">
           <div className="min-w-0">
             <h2 id="compile-manuscript-title" className="text-lg font-semibold text-gray-900 sm:text-xl">Compile Manuscript</h2>
-            <label className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700"><span>Chapter selection</span><select ref={modeSelect} disabled={working} value={mode} onChange={e => { setMode(e.target.value as CompilerMode); clearResult(); }} className="max-w-full rounded border border-gray-300 bg-white px-2 py-1 text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"><option value="publisher">Ready for publisher submission (complete roster)</option><option value="stages">Selected production stages (partial / internal export)</option></select></label>
           </div>
           <button type="button" onClick={close} disabled={working} aria-label="Close compiler" className="shrink-0 rounded-lg p-2 text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"><X aria-hidden="true" className="h-5 w-5" /></button>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:px-6">
-          <ProjectOverview overview={overview} verifiedFiles={verifiedFiles} compact={true} />
+          <label className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-gray-800">
+            <span>Chapter selection</span>
+            <select ref={modeSelect} disabled={working} value={mode}
+              onChange={event => { setMode(event.target.value as CompilerMode); clearResult(); }}
+              className="max-w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-gray-900">
+              <option value="publisher">Publisher manuscript</option>
+              <option value="stages">Partial stage export</option>
+            </select>
+          </label>
+          {publisher && roster.length === 0 && (
+            <section aria-labelledby="review-readiness-title" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              <h3 id="review-readiness-title" className="font-semibold">No chapters are eligible for publisher compilation</h3>
+              {chapters.length > 0 && <ul className="space-y-1">{readinessRows(chapters.slice(0, 3))}</ul>}
+              {chapters.length > 3 && (
+                <details>
+                  <summary className="cursor-pointer font-medium">Show {chapters.length - 3} more chapters to review</summary>
+                  <ul className="mt-2 space-y-1">{readinessRows(chapters.slice(3))}</ul>
+                </details>
+              )}
+              <p>{chapters.length
+                ? 'Mark a chapter ready and link its approved Word document.'
+                : 'Add chapters to the project before reviewing publisher readiness.'}</p>
+              {chapters.length > 0 && (
+                <button type="button" onClick={() => { setMode('stages'); clearResult(); }}
+                  className="rounded font-medium text-indigo-700 underline underline-offset-4">
+                  Switch to partial stage export instead
+                </button>
+              )}
+            </section>
+          )}
           {missingList.length > 0 && (
             <section aria-labelledby="missing-sources-title" className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
               <h3 id="missing-sources-title" className="font-semibold text-amber-900">
@@ -315,7 +356,7 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
                 Next step to unlock full publisher compilation ({pendingChapters.length} {pendingChapters.length === 1 ? 'chapter' : 'chapters'} pending)
               </h3>
               <p className="mt-1 max-w-[68ch] text-xs text-gray-800">
-                Full publisher export stays locked until every eligible chapter has an approved Word document on record ({pendingChapters.map(c => c.id).join(', ')}). Your export format and template choice stay kept.
+                Link the approved Word {pendingChapters.length === 1 ? 'file' : 'files'} for {pendingChapters.map(c => c.id).join(', ')}. We’ll keep your export format and template.
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 {onOpenChapter ? (
@@ -327,7 +368,7 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
                     Open {pendingChapters[0].id} to link approved file
                   </button>
                 ) : (
-                  <span className="text-xs text-gray-700">Open each pending chapter → Ready for publisher submission → Choose approved Word file.</span>
+                  <span className="text-xs text-gray-700">Open each pending chapter → Publisher readiness → Choose approved Word file.</span>
                 )}
                 <button
                   type="button"
@@ -341,7 +382,9 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
           )}
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
             {publisher ? <>
-              <p className="font-medium text-gray-900">{roster.length} eligible for publisher compilation · {sourceCount} file reference{sourceCount === 1 ? '' : 's'} recorded · {pending} file{pending === 1 ? '' : 's'} pending</p>
+              <p className="font-medium text-gray-900">{roster.length} editorially eligible · {sourceCount} file reference{sourceCount === 1 ? '' : 's'} recorded</p>
+              {roster.length > 0 && <details className="mt-2">
+                <summary className="cursor-pointer font-medium text-accent">View chapter file status</summary>
               <ul className="mt-2 divide-y divide-gray-200/80">{roster.map(chapter => {
                 const hasDoc = Boolean(publisherDocument(chapter));
                 const isMissing = missingList.some(item => item.chapterId === chapter.id);
@@ -374,10 +417,12 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
                   </li>
                 );
               })}</ul>
+              </details>}
               {conflicts.length > 0 && <p className="mt-2 font-medium text-amber-900">Review conflicting editorial and readiness decisions: {conflicts.map(c => c.id).join(', ')}.</p>}
             </> : <>
               <p className="font-medium text-amber-900">Partial / internal production-stage export — not a complete publisher handoff.</p>
               <p className="mt-1">{sourceCount} of {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} linked to a source in the selected stages.</p>
+              <p className="mt-1 text-sm">Selected stages: {compilerStageOptions.filter(option => selectedStages.has(option.value)).map(option => option.label).join(', ') || 'None'}.</p>
             </>}
             {!publisher && selectedStages.size > 0 && omittedChapters.length > 0 && (
               <details className="mt-2">
@@ -413,8 +458,11 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
           </fieldset>
 
           {format === 'docx' && (
-            <fieldset disabled={working} className="rounded-lg border border-gray-200 p-4">
-              <legend className="px-1 text-sm font-semibold text-gray-900">Word template (optional)</legend>
+            <details key={compilationBlocked ? 'blocked-template' : 'available-template'} open={!compilationBlocked} className="rounded-lg border border-gray-200 px-4 py-3">
+              <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">
+                Word template (optional){template && <span className="ml-2 break-all font-normal">{template.name}</span>}
+              </summary>
+              <fieldset disabled={working} aria-label="Word template controls" className="mt-2">
               <p className="text-sm text-gray-700">
                 Use a .docx or .dotx for page layout and matching Word styles. Chapter-specific styles and direct formatting can carry through.
               </p>
@@ -432,15 +480,15 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => templateInput.current?.click()} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">Choose Word template</button>
                 {template && <>
-                  <span className="min-w-0 break-all text-sm text-gray-700" role="status">{template.name}</span>
                   <button type="button" onClick={() => { setTemplate(null); clearResult(); }} className="text-sm text-indigo-700 underline">Remove template</button>
                 </>}
               </div>
             </fieldset>
+            </details>
           )}
 
           <details className="rounded-lg border border-gray-200 px-4 py-3">
-            <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">Source and content options</summary>
+            <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">{publisher ? 'Content options' : 'Change selected stages and content'}</summary>
             {!publisher && <fieldset disabled={working} className="mt-4">
               <legend className="mb-2 text-sm font-medium text-gray-900">Which stages can supply a document?</legend>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -462,10 +510,14 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
             </fieldset>
           </details>
 
+          <details className="rounded-lg border border-gray-200 px-4 py-3">
+            <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">View work and readiness summary</summary>
+            <div className="mt-2"><ProjectOverview overview={overview} verifiedFiles={verifiedFiles} compact={true} /></div>
+          </details>
         </div>
         <div className="shrink-0 border-t border-gray-200 px-4 py-2.5 sm:px-6 sm:py-3">
-          <div id="compile-status" role="status" className={footerMessage ? 'mb-2 max-h-[14dvh] overflow-y-auto break-words text-xs sm:text-sm text-gray-700' : 'sr-only'}>
-            <p className={unavailableSource && !locating ? 'font-medium text-amber-900' : ''}>{missingFiles.length > 1 && unavailableSource ? `${missingFiles.length} sources missing. ` : ''}{footerMessage}</p>
+          <div id="compile-status" role="status" className={footerMessage || (unavailableSource && message) ? 'mb-2 max-h-[14dvh] overflow-y-auto break-words text-xs sm:text-sm text-gray-700' : 'sr-only'}>
+            {footerMessage && <p className="text-pretty">{footerMessage}</p>}
             {unavailableSource && !locating && message && (
               <p className="mt-0.5">{message}</p>
             )}

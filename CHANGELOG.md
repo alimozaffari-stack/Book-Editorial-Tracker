@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.9 - 2026-12-08
+
+- Added Aubergine and Classic White & Blue appearances with matching layouts and a remembered local preference.
+- Simplified Dashboard around editorial actions and publisher readiness, with compact production-stage summaries and optional project statistics.
+- Streamlined Tasks & reports with grouped report selection, one shared finding per filtered report, contextual chapter navigation and save confirmations tied to the current results.
+- Reorganized chapter sections and the Chapters table for clearer headings, column choices and horizontal scrolling at high zoom; added one-click cancellation of batch selections.
+- Reduced compiler repetition and collapsed optional Word template controls while compilation is blocked, retaining export settings during chapter recovery.
+- Clarified empty Bios, Abstracts and Figures & Tables pages, added report and permissions guidance, and explained how to reach the new-project folder builder.
+- Removed the duplicated Export materials disclosure while preserving its export choices and save guards.
+
 ## 0.5.8 - 2026-12-07
 
 - Refined the desktop UI with a Muted Warm Light design system (`DESIGN.md`), calm sidebar navigation, high-contrast status tokens, and responsive wrapping in Activity at `900x760` and 200% zoom.

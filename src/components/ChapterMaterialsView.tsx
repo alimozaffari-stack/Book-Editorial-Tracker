@@ -51,26 +51,27 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
 
   const chaptersWithMaterials = chapters.filter(chapter => (chapter.materials?.length ?? 0) > 0).length;
 
-  return <section className="mx-auto max-w-5xl space-y-4 p-6" aria-labelledby="materials-view-title">
+  return <section className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6" aria-labelledby="materials-view-title">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h1 id="materials-view-title" className="text-2xl font-semibold text-gray-900">Figures, Tables &amp; Permissions</h1>
       {chapters.length > 0 && (
         <p className="text-sm text-gray-600 tabular-nums">
-          {chaptersWithMaterials} of {chapters.length} {chapters.length === 1 ? 'chapter has' : 'chapters have'} uploaded materials
+          Material records in {chaptersWithMaterials} of {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}
         </p>
       )}
     </div>
-    <p className="text-sm text-gray-600">Upload figures and tables here, separately from the chapter manuscript. Assign each item to its chapter. These files aren’t inserted into the manuscript or included in manuscript compilation.</p>
-    <MaterialsExportPanel chapters={chapters} onExport={onExport} disabled={changed || busy} />
+    {!draft && chapters.length > 0 && <p className="max-w-[65ch] text-sm text-gray-700">{editable
+      ? 'Choose a chapter to add figures or tables and record their permissions.'
+      : 'Choose a chapter to view its figures, tables and permission records.'}</p>}
     {chapters.length === 0 ? <p>Add a chapter before uploading materials.</p> :
       <div className="flex flex-wrap items-end gap-3">
-        <label className="block w-full min-w-0 max-w-md text-sm font-semibold">Assign to chapter
+        <label className="block min-w-0 max-w-md flex-[1_1_16rem] text-sm font-semibold">Chapter
           <select className="mt-1 block w-full min-w-0 truncate rounded-md border border-gray-300 p-2" value={draft?.id ?? ''} disabled={busy} onChange={e => select(e.target.value)}>
             <option value="">Choose a chapter</option>
             {chapters.map(chapter => <option key={chapter.id} value={chapter.id}>{chapter.id}: {chapter.title}</option>)}
           </select>
         </label>
-        {draft && <button type="button" className="rounded-md border border-gray-300 px-3 py-2 text-sm" disabled={busy} onClick={() => select(draft.id)}>Reload chapter records</button>}
+        {draft && <button type="button" className="px-1 py-2 text-sm font-medium text-accent underline underline-offset-2" disabled={busy} onClick={() => select(draft.id)}>Reload chapter records</button>}
       </div>}
     {draft && <form onSubmit={save}>
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 bg-slate-50 px-3 py-2">
@@ -85,5 +86,6 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
         onDeclarations={contributorDeclarations => setDraft(current => current && { ...current, contributorDeclarations })}
       />
     </form>}
+    <MaterialsExportPanel chapters={chapters} onExport={onExport} disabled={changed || busy} />
   </section>;
 }

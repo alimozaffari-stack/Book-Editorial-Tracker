@@ -25,5 +25,10 @@ test('dashboard separates reviewed work from unclassified and introduction', () 
     {...chapter(),id:'CH03'},
   ];
   const html=renderToStaticMarkup(<Dashboard chapters={entries} onOpenChapter={()=>{}} onViewChapters={()=>{}} />);
-  assert.match(html,/Editorial worklist/); assert.match(html,/Contributor chapters settled/); assert.match(html,/Introduction CH00: Not started/); assert.match(html,/Scope not classified/);
+  const visibleWork = html.split('aria-label="Publisher readiness"')[0];
+  assert.match(visibleWork, /Editorial work<\/h2>/);
+  assert.match(visibleWork, /1 contributor chapter settled/);
+  assert.match(visibleWork, /Introduction · <button[^>]*>CH00[^<]*<\/button> · not-started/);
+  assert.match(visibleWork, /1 chapter needs editorial classification/);
+  assert.match(visibleWork, /CH03/);
 });

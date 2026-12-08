@@ -3,19 +3,30 @@ import { ArrowRight, ChevronDown } from 'lucide-react';
 import { Chapter } from '../types';
 import { projectOverview } from '../domain/projectOverview';
 import { ProjectOverview } from './ProjectOverview';
+import { EditorialWorkReview } from './EditorialWorkReview';
 import { deriveChapterProgress } from '../domain/chapterProgress';
 import {
   additionalTaskCategories,
   allTasks,
+  defaultEditorialReason,
   evidenceMetrics,
   filterTaskReport,
-  reportCategories,
+  openContributors,
+  unclassifiedContributors,
   reportLabel,
   taskCategories,
   taskReportCsv,
   type TaskReportCategory,
 } from '../domain/remainingTasks';
 import type { ChapterDetailSection } from './ChapterDetail';
+
+export const reportGroups: { label: string; categories: readonly TaskReportCategory[] }[] = [
+  { label: 'Work overview', categories: [allTasks, openContributors, unclassifiedContributors, 'Unclassified Editorial Actions', 'Introduction', 'Work Status to Check'] },
+  { label: 'Editorial actions', categories: ['Abstracts', 'Chapter Submissions', 'Feedback to Send', 'Revisions', 'Editor Updates', 'Chapter Content Review'] },
+  { label: 'Production checks', categories: ['Image Lists', 'Indexing Terms', 'Production Requirements to Check'] },
+  { label: 'Records present', categories: evidenceMetrics.map(metric => metric.recorded) },
+  { label: 'Records missing', categories: evidenceMetrics.map(metric => metric.missing) },
+];
 
 export interface TasksViewProps {
   chapters: Chapter[];
@@ -71,19 +82,8 @@ export function taskDestinationSection(category: TaskReportCategory): ChapterDet
   return undefined;
 }
 
-function sectionHint(section?: ChapterDetailSection): string {
-  switch (section) {
-    case 'feedback':
-      return 'Feedback & Revisions';
-    case 'editorial-work':
-      return 'Editorial worklist';
-    case 'abstract':
-      return 'Abstract';
-    case 'production':
-      return 'Finalization';
-    default:
-      return 'Chapter detail';
-  }
+function taskButtonLabel(task: { category: TaskReportCategory; action: string }): string {
+  return task.category === 'Feedback to Send' ? 'Record sent feedback' : task.action;
 }
 
 export function TasksView({
@@ -102,7 +102,14 @@ export function TasksView({
   const [message, setMessage] = useState('');
 
   const category = controlledCategory ?? internalCategory;
+  const group = reportGroups.find(g => g.categories.includes(category))!;
   const query = controlledQuery ?? internalQuery;
+  // A native save dialog can finish after the user has changed reports.
+  const reportRevision = React.useRef(0);
+  React.useLayoutEffect(() => {
+    reportRevision.current++;
+    setMessage('');
+  }, [category, query, chapters]);
 
   const setCategory = (next: TaskReportCategory) => {
     if (onCategoryChange) onCategoryChange(next);
@@ -118,6 +125,12 @@ export function TasksView({
   const nextActions = filterTaskReport(chapters, allTasks);
   const introductionRows = filterTaskReport(chapters, 'Introduction');
   const results = filterTaskReport(chapters, category, query);
+  const firstFinding = results[0]?.tasks[0];
+  const sharedFinding = category !== allTasks && firstFinding && results.every(({tasks}) =>
+    tasks.length === 1 && tasks[0].category === firstFinding.category && tasks[0].action === firstFinding.action)
+    ? firstFinding : undefined;
+  const sharedReason = sharedFinding && results.every(({tasks}) => tasks[0].reason === sharedFinding.reason);
+  const showRowFindings = !sharedFinding || !sharedReason;
 
   const allCheckCategories = [...taskCategories, ...additionalTaskCategories];
   const categoryCounts = allCheckCategories.map(label => ({
@@ -139,6 +152,7 @@ export function TasksView({
   }
 
   const exportReport = async () => {
+    const revision = reportRevision.current;
     if (!window.editorialTracker) {
       setMessage('Report downloads are available in the desktop app.');
       return;
@@ -151,9 +165,9 @@ export function TasksView({
         `chapter-report-${name}-${new Date().toISOString().slice(0, 10)}.csv`,
         taskReportCsv(results, category),
       );
-      setMessage(result.cancelled ? 'Report save cancelled.' : result.filePath ? `Report saved to ${result.filePath}` : 'Report saved.');
+      if (revision === reportRevision.current) setMessage(result.cancelled ? 'Report save cancelled.' : result.filePath ? `Report saved to ${result.filePath}` : 'Report saved.');
     } catch {
-      setMessage('The report could not be saved. Choose a destination and try again.');
+      if (revision === reportRevision.current) setMessage('The report could not be saved. Choose a destination and try again.');
     } finally {
       setSaving(false);
     }
@@ -162,7 +176,7 @@ export function TasksView({
   return (
     <div className="mx-auto max-w-6xl space-y-8 p-4 sm:p-6">
       <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-slate-200 pb-4">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tasks</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tasks &amp; reports</h1>
         <p className="text-sm text-slate-600 tabular-nums">
           {nextActions.length} open contributor {nextActions.length === 1 ? 'action' : 'actions'}
           {' · '}
@@ -170,15 +184,21 @@ export function TasksView({
           {' · '}
           {overview.settled.length} settled
         </p>
+        <button type="button" className="rounded text-sm font-medium text-accent underline underline-offset-4" onClick={() => {
+          const selector = document.getElementById('task-report-group');
+          selector?.focus({ preventScroll: true });
+          const target = window.matchMedia('(max-width: 639px)').matches
+            ? selector?.closest('label') : document.getElementById('task-report');
+          target?.scrollIntoView({ block: 'start' });
+        }}>
+          Find a report
+        </button>
       </header>
 
       {/* 1. NEXT ACTIONS FIRST */}
       <section aria-labelledby="next-actions-heading" className="rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 id="next-actions-heading" className="text-lg font-semibold text-slate-900">Next actions</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Open contributor work. Select a chapter title for its full detail or an action to jump to that section.
-          </p>
           {overview.unclassified.length > 0 && (
             <p className="mt-2 text-sm font-medium text-amber-800">
               {overview.unclassified.length} open contributor {overview.unclassified.length === 1 ? 'chapter has' : 'chapters have'} no classified next action.
@@ -191,7 +211,6 @@ export function TasksView({
             {nextActions.map(({ chapter, tasks }) => {
               const stage = deriveChapterProgress(chapter).currentStage.label;
               const primaryTask = tasks[0];
-              const destination = primaryTask ? taskDestinationSection(primaryTask.category) : undefined;
               const isPrimaryFeedback = primaryTask?.category === 'Feedback to Send';
               return (
                 <li key={chapter.id} className="px-5 py-4">
@@ -215,10 +234,12 @@ export function TasksView({
                       <p className="text-sm text-slate-600">
                         {chapter.contributorName || 'Contributor not recorded'} · Stage: {stage}
                       </p>
-                      {tasks.map(task => (
+                      {tasks.filter(task => task.reason !== defaultEditorialReason || task.category === 'Feedback to Send').map(task => (
                         <p key={task.action} className="max-w-[70ch] text-sm text-slate-700 text-pretty">
-                          {tasks.length > 1 ? <strong className="font-medium text-slate-900">{task.action}: </strong> : null}
-                          {task.reason}
+                          {(task.category === 'Feedback to Send' || tasks.length > 1) && (
+                            <strong className="font-medium text-slate-900">{task.action}{task.reason !== defaultEditorialReason ? ' · ' : ''}</strong>
+                          )}
+                          {task.reason !== defaultEditorialReason && task.reason}
                         </p>
                       ))}
                     </div>
@@ -231,7 +252,7 @@ export function TasksView({
                           <button
                             key={task.action}
                             type="button"
-                            aria-label={`${chapter.id}: ${task.action}`}
+                            aria-label={`${chapter.id}: ${taskButtonLabel(task)}`}
                             onClick={event => openChapter(chapter, targetSection, event)}
                             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                               highlight
@@ -239,7 +260,7 @@ export function TasksView({
                                 : 'border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
                             }`}
                           >
-                            {task.action}
+                            {taskButtonLabel(task)}
                             <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                           </button>
                         ) : (
@@ -248,9 +269,6 @@ export function TasksView({
                           </span>
                         );
                       })}
-                      {onOpenChapter && (
-                        <span className="text-xs text-slate-500">Opens {sectionHint(destination)}</span>
-                      )}
                     </div>
                   </div>
                 </li>
@@ -260,6 +278,10 @@ export function TasksView({
         ) : (
           <p className="px-5 py-6 text-sm text-slate-600">No open contributor actions.</p>
         )}
+
+        <div className="px-5 pb-4 empty:hidden">
+          <EditorialWorkReview chapters={chapters} onReview={onOpenChapter && ((chapter, trigger) => onOpenChapter(chapter, 'editorial-work', trigger))} />
+        </div>
 
         {/* INTRODUCTION TRACKED SEPARATELY */}
         {introductionRows.length > 0 && (
@@ -311,7 +333,7 @@ export function TasksView({
       {/* 2. REPORTS AND CHECKS */}
       <section aria-labelledby="reports-checks-heading" className="space-y-6 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="border-b border-slate-200 pb-4">
-          <h2 id="reports-checks-heading" className="text-lg font-semibold text-slate-900">Reports and checks</h2>
+          <h2 id="reports-checks-heading" tabIndex={-1} className="scroll-mt-4 text-lg font-semibold text-slate-900">Reports and checks</h2>
           <p className="mt-1 text-sm text-slate-600">
             Editorial readiness, file references, compiler verification, and record checks are tracked separately from open editorial work.
           </p>
@@ -322,10 +344,10 @@ export function TasksView({
           <div className="sm:pr-4">
             <dt className="text-sm font-medium text-slate-600">Editorial readiness</dt>
             <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">
-              {overview.eligible.length} eligible for compilation
+              {overview.eligible.length} editorially eligible
             </dd>
             <dd className="mt-0.5 text-xs text-slate-600">
-              Settled contributor chapters ({overview.open.length} open)
+              {overview.open.length} contributor {overview.open.length === 1 ? 'chapter' : 'chapters'} still open
             </dd>
           </div>
           <div className="sm:px-4">
@@ -334,7 +356,7 @@ export function TasksView({
               {overview.references.length} recorded · {overview.missingReferences.length} missing
             </dd>
             <dd className="mt-0.5 text-xs text-slate-600">
-              Saved path on record; does not verify the file on disk
+              Saved file paths, not checked on disk
             </dd>
           </div>
           <div className="sm:pl-4">
@@ -354,7 +376,7 @@ export function TasksView({
               )}
             </dd>
             <dd className="mt-0.5 text-xs text-slate-600">
-              Verifies each approved Word file on disk before export
+              Checks approved Word files before exporting
             </dd>
           </div>
         </dl>
@@ -381,6 +403,14 @@ export function TasksView({
           </div>
 
           <div className="flex flex-wrap items-end gap-4">
+            <label className="text-sm font-medium text-slate-700">Report group
+              <select id="task-report-group" value={group.label} onChange={event => {
+                const next = reportGroups.find(g => g.label === event.target.value);
+                if (next) { setCategory(next.categories[0]); setMessage(''); }
+              }} className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
+                {reportGroups.map(g => <option key={g.label}>{g.label}</option>)}
+              </select>
+            </label>
             <label className="text-sm font-medium text-slate-700">
               Report
               <select
@@ -388,9 +418,7 @@ export function TasksView({
                 onChange={event => { setCategory(event.target.value as TaskReportCategory); setMessage(''); }}
                 className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-focus"
               >
-                {reportCategories.map(label => (
-                  <option value={label} key={label}>{reportLabel(label)}</option>
-                ))}
+                {group.categories.map(label => <option value={label} key={label}>{reportLabel(label)}</option>)}
               </select>
             </label>
             <label className="min-w-52 flex-1 text-sm font-medium text-slate-700">
@@ -414,19 +442,23 @@ export function TasksView({
           </div>
 
           <p className="text-sm text-slate-600 tabular-nums" aria-live="polite">
-            {results.length} {results.length === 1 ? 'chapter' : 'chapters'} match{results.length === 1 ? 'es' : ''}. The CSV contains these results.
+            {results.length} {results.length === 1 ? 'chapter' : 'chapters'} match{results.length === 1 ? 'es' : ''}.
           </p>
           {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
 
           {results.length ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[36rem] text-left text-sm">
+              {sharedFinding && <p id="shared-report-finding" className="mb-3 text-sm text-slate-700">
+                <strong className="font-semibold text-slate-900">{sharedFinding.action}</strong>
+                {sharedReason && sharedFinding.reason !== defaultEditorialReason && <> · {sharedFinding.reason}</>}
+              </p>}
+              <table aria-describedby={sharedFinding ? 'shared-report-finding' : undefined} className={`w-full ${showRowFindings ? 'min-w-[36rem]' : ''} text-left text-sm`}>
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600">
                     <th scope="col" className="py-2 pr-4 font-medium">Chapter</th>
                     <th scope="col" className="py-2 pr-4 font-medium">Contributor</th>
                     <th scope="col" className="py-2 pr-4 font-medium">Current stage</th>
-                    <th scope="col" className="py-2 font-medium">Finding</th>
+                    {showRowFindings && <th scope="col" className="py-2 font-medium">{sharedFinding ? 'Chapter note' : 'Finding'}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -436,12 +468,12 @@ export function TasksView({
                         {onOpenChapter ? (
                           <button
                             type="button"
-                            onClick={event => openChapter(chapter, undefined, event)}
+                            onClick={event => openChapter(chapter, sharedFinding ? taskDestinationSection(sharedFinding.category) : undefined, event)}
                             className="rounded text-left text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                           >
                             <span className="font-semibold tabular-nums">{chapter.id}</span>
                             <br />
-                            <span className="text-slate-900">{chapter.title}</span>
+                            <span className="font-medium text-accent underline decoration-accent-border underline-offset-4">{chapter.title}</span>
                           </button>
                         ) : (
                           <>
@@ -453,27 +485,27 @@ export function TasksView({
                       </td>
                       <td className="py-3 pr-4 text-slate-700">{chapter.contributorName || 'Not recorded'}</td>
                       <td className="py-3 pr-4 text-slate-700">{deriveChapterProgress(chapter).currentStage.label}</td>
-                      <td className="py-3 space-y-2">
+                      {showRowFindings && <td className="py-3 space-y-2">
                         {tasks.map(task => {
                           const targetSection = taskDestinationSection(task.category);
                           return (
                             <div key={task.action}>
-                              {onOpenChapter ? (
+                              {!sharedFinding && (onOpenChapter ? (
                                 <button
                                   type="button"
                                   onClick={event => openChapter(chapter, targetSection, event)}
                                   className="rounded font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                                 >
-                                  {task.action}
+                                  {taskButtonLabel(task)}
                                 </button>
                               ) : (
                                 <span className="font-medium text-slate-900">{task.action}</span>
-                              )}
-                              <p className="mt-0.5 max-w-[60ch] text-sm text-slate-600 text-pretty">{task.reason}</p>
+                              ))}
+                              {task.reason !== defaultEditorialReason && <p className="mt-0.5 max-w-[60ch] text-sm text-slate-600 text-pretty">{task.reason}</p>}
                             </div>
                           );
                         })}
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>

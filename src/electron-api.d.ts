@@ -60,6 +60,8 @@ interface ChapterMaterialFileRequest {
 }
 interface Window {
   editorialTracker?: {
+    getAppearance: () => Promise<'warm' | 'classic'>;
+    setAppearance: (appearance: 'warm' | 'classic') => Promise<void>;
     saveLocalExport: (filename: string, contents: string) => Promise<{ cancelled: boolean; filePath?: string }>;
     compileManuscript: (request: CompileManuscriptRequest) => Promise<CompileManuscriptResult>;
     locateCompilerSource: (request: Pick<CompileManuscriptSource, 'sourceRelativePath' | 'sourceSha256'>) => Promise<LocateCompilerSourceResult>;

@@ -49,7 +49,8 @@ test('legacy-shaped book shows three open chapters, eight eligible and unresolve
       'Next action unclassified', 'Introduction work', 'File references recorded', 'File references missing']) assert.ok(html.includes(label));
     assert.match(html, /CH04, CH08, CH10/);
   }
-  assert.ok(rendered[0].indexOf('Recorded milestones') < rendered[0].indexOf('Current work and readiness'));
+  const work = rendered[0].indexOf('Editorial work</h2>');
+  assert.ok(work >= 0 && work < rendered[0].indexOf('Recorded milestones'));
   assert.match(rendered[1], /Chapter evidence/);
   assert.equal(JSON.stringify(fixture), before);
 });
@@ -125,5 +126,5 @@ test('settled contributor with blank readiness is eligible while preserving expl
   assert.equal(filterTaskReport(reopened.chapters, allTasks).some(row => row.chapter.id === 'CH01'), false);
 
   const modalHtml = renderToStaticMarkup(<CompileManuscriptModal chapters={[introUnfinished, legacySettledBlank]} projectName="Legacy Book" onClose={() => {}} />);
-  assert.match(modalHtml, /1 eligible for publisher compilation · 0 file references recorded · 1 file pending/);
+  assert.match(modalHtml, /1 editorially eligible · 0 file references recorded/);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Chapter, ChapterStageRecord } from '../src/types';
-import { TasksView, taskDestinationSection } from '../src/components/TasksView';
+import { TasksView, taskDestinationSection, reportGroups } from '../src/components/TasksView';
 import { chapterTasks, allTasks, filterTaskReport, evidenceMetrics, openContributors, unclassifiedContributors, reportCategories, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
 import { createChapter, parseRows } from '../src/utils/chapterImport';
 
@@ -17,6 +17,22 @@ Object.assign(chapters[4], {editorialWorkStatus: 'open', editorialNextAction: 'e
 Object.assign(chapters[8], {editorialWorkStatus: 'open', editorialNextAction: 'revision'});
 Object.assign(chapters[10], {editorialWorkStatus: 'open', editorialNextAction: 'send-feedback'});
 const ids = (category: Parameters<typeof filterTaskReport>[1], query = '') => filterTaskReport(chapters, category, query).map(row => row.chapter.id);
+
+test('filtered results summarize common evidence once and keep differing chapter notes and CSV rows', () => {
+  const category = 'Revisions without a receipt';
+  const rows = [chapter('CH01', { revision01Submitted: 'No' }), chapter('CH02', { revision01Submitted: 'No' })];
+  const report = () => renderToStaticMarkup(<TasksView chapters={rows} category={category} />).split('id="shared-report-finding"')[1].split('</table>')[0];
+  assert.equal(report().split(category).length - 1, 1);
+  assert.equal(report().split('Marked No in the chapter record.').length - 1, 1);
+  assert.doesNotMatch(report(), /Chapter note/);
+  rows[1].revision01Submitted = '';
+  assert.match(report(), /Chapter note/);
+  assert.match(report(), /No positive evidence/);
+  assert.match(report(), /Marked No in the chapter record/);
+  const csv = taskReportCsv(filterTaskReport(rows, category), category);
+  assert.match(csv, /CH01/);
+  assert.match(csv, /CH02/);
+});
 
 test('eight settled chapters have zero editorial chases; introduction and the three distinct actions have separate rows', () => {
   assert.deepEqual(ids(allTasks), ['CH04','CH08','CH10']);
@@ -66,7 +82,28 @@ test('filtered export carries the displayed IDs, category actions and reasons, w
 
 test('task screen exposes category buttons, search, review, result count and CSV save', () => {
   const html = renderToStaticMarkup(<TasksView chapters={chapters} />);
-  for (const label of [...taskCategories,'Production Requirements to Check','Introduction','Save report as CSV','3 chapters match']) assert.ok(html.includes(label),label);
+  for (const label of ['Find a report','Report group','Records missing','Introduction','Save report as CSV','3 chapters match']) assert.ok(html.includes(label),label);
+  for (const category of [...taskCategories, 'Production Requirements to Check'] as const) {
+    const selected = renderToStaticMarkup(<TasksView chapters={chapters} category={category} />);
+    assert.ok(selected.includes('value="' + category + '" selected'), category);
+  }
+});
+
+test('Tasks groups every existing report and offers a direct review for unclassified work', () => {
+  const chapter = { ...chapters[0], editorialWorkScope: undefined, editorialWorkStatus: undefined };
+  const html = renderToStaticMarkup(<TasksView chapters={[chapter]} onOpenChapter={() => {}} />);
+  const values = reportGroups.flatMap(group => group.categories);
+  assert.deepEqual(values.sort(), [...reportCategories].sort());
+  for (const group of reportGroups) {
+    assert.ok(group.categories.length <= 6);
+    const rendered = renderToStaticMarkup(<TasksView chapters={[chapter]} category={group.categories[0]} />);
+    assert.ok(rendered.includes(group.label));
+    const reportChoices = [...rendered.matchAll(/<select[^>]*>([\s\S]*?)<\/select>/g)][1][1];
+    for (const entry of group.categories) assert.ok(reportChoices.includes('value="'+entry+'"'));
+    assert.equal((reportChoices.match(/<option /g) ?? []).length, group.categories.length);
+  }
+  assert.match(html, /chapter needs editorial classification/);
+  assert.ok(html.includes(`Review ${chapter.id}:`));
 });
 
 test('legacy open contributors remain visible before the editor classifies their actions', () => {
@@ -192,7 +229,8 @@ test('actionable tasks screen puts Next actions first, separates Introduction, m
   const html = renderToStaticMarkup(<TasksView chapters={chapters} onOpenChapter={() => {}} />);
   assert.ok(html.indexOf('Next actions') < html.indexOf('Reports and checks'));
   assert.ok(html.indexOf('Introduction (tracked separately)') < html.indexOf('Reports and checks'));
-  assert.ok(html.includes('aria-label="CH10: Send feedback"'));
+  assert.match(html, /aria-label="CH10: Record sent feedback"[^>]*>Record sent feedback/);
+  assert.equal(html.includes('Opens Feedback'), false);
   assert.ok(html.includes('aria-label="CH04: Editor update"'));
   assert.ok(html.includes('Editorial readiness'));
   assert.ok(html.includes('Recorded file references'));

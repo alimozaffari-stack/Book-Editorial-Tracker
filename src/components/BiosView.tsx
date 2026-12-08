@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Chapter } from '../types';
+import { EmptyCollection, type CollectionActions } from './EmptyCollection';
 import { Download } from 'lucide-react';
 import { deriveChapterProgress } from '../domain/chapterProgress';
 
-export function BiosView({ chapters }: { chapters: Chapter[] }) {
+export function BiosView({ chapters, onEditEntry, onViewChapters }: CollectionActions) {
   const [message, setMessage] = useState('');
   const [savedPath, setSavedPath] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,29 +37,29 @@ export function BiosView({ chapters }: { chapters: Chapter[] }) {
   };
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
-      <div className="flex justify-between items-center">
+    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-gray-900">Biographical Statements</h1>
-        <div className="flex items-center gap-3"><button
+        {chapters.some(c => c.bioText?.trim()) && <div className="flex flex-wrap items-center gap-3"><button
           onClick={handleDownload}
           disabled={busy}
           className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors"
         >
           <Download className="w-4 h-4 mr-2" />
           {busy ? 'Saving…' : 'Save Word document'}
-        </button>{savedPath && <button onClick={() => window.editorialTracker?.openFolderForFile(savedPath)} className="text-sm font-medium text-indigo-700">Open folder</button>}</div>
+        </button>{savedPath && <button onClick={() => window.editorialTracker?.openFolderForFile(savedPath)} className="text-sm font-medium text-indigo-700">Open folder</button>}</div>}
       </div>
       {message && <p className="text-sm text-gray-700" role="status">{message}</p>}
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8 space-y-8">
-        {sortedChapters.filter(c => c.bioText).length === 0 ? (
-          <p className="text-gray-500 italic text-center py-8">No biographical statements have been added yet.</p>
+      <div className="space-y-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
+        {!sortedChapters.some(c => c.bioText?.trim()) ? (
+          <EmptyCollection chapters={sortedChapters} kind="bio" onEditEntry={onEditEntry} onViewChapters={onViewChapters} />
         ) : (
           sortedChapters.map(chapter => chapter.bioText ? (
             <div key={chapter.id} className="border-b border-gray-100 pb-6 last:border-0 last:pb-0">
               <h2 className="text-lg font-bold text-gray-900 mb-2">{chapter.contributorName}</h2>
               <p className="text-xs text-indigo-700 mb-2">{chapter.id} · Current stage: {deriveChapterProgress(chapter).currentStage.label}</p>
-              <div className="text-gray-700 whitespace-pre-wrap">{chapter.bioText}</div>
+              <div className="max-w-[70ch] whitespace-pre-wrap wrap-anywhere leading-relaxed text-gray-700">{chapter.bioText}</div>
             </div>
           ) : null)
         )}

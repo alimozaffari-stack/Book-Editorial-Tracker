@@ -1,10 +1,16 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.8 refines the editorial workspace with a warm light interface, Tasks-first actionable workflow, one-click Compile Manuscript access with missing/pending chapter recovery, an unsaved-edit guard and keyboard save shortcut (`Ctrl+S`) in Chapter Details, and verified conflict-safe saves, while preserving v0.5.7 legacy eligibility and strict publisher compilation checks.
+Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.9 adds Aubergine and Classic White & Blue appearances with the same layout and controls, a simpler Dashboard, clearer Tasks & reports, and chapter sections organized around editorial work. It retains conflict-safe saves, the unsaved-edit guard, and the publisher compiler's file checks.
 
 ## Download
 
 Download and run the Windows x64 **Setup.exe** installer from [GitHub Releases](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/latest) (see also the [Getting Started site](https://book-editorial-tracker.alimoz.chatgpt.site/)). Because the installer is unsigned, Windows may display a SmartScreen warning; verify the download came from the official release and check its SHA-256 checksum. Open Book Editorial Tracker and enter your name for the edit history. If you already have a book, open its existing project file or select it from recent projects. Upgrading requires no CSV import.
+
+Earlier versions, including [v0.5.8](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/tag/v0.5.8), remain available on their original release pages. Keep a JSON backup of your project before upgrading.
+
+## Appearance
+
+Use **Appearance** in the footer to choose **Aubergine** or **Classic White & Blue**. Both use the same pages and actions, and your choice is remembered on this computer. In compact windows or at high zoom, open **Menu** to find Appearance.
 
 ![Opening screen with recent projects](docs/screenshots/11-recent-projects.png)
 
@@ -18,6 +24,8 @@ Both modes store tracker data in a portable project file. Source Word documents 
 ## Working with a project
 
 To create a local project, enter your editor label and book title, then choose or make a book folder in the Windows picker. Review the folder tree and any moves into **00 Existing files**, then confirm. Chapter folders appear when you add a chapter or import a chapter list.
+
+If a project is already open, select **Close project** at the bottom of the sidebar to return to the opening screen. Enter a **New project name**, select **Choose project folder…**, review **Folders to create**, and select **Create project**. This creates a separate project. The guarded reset in Project & Help starts a new generation within the current project file.
 
 Use Backups & intake to download a chapter-list template, review a CSV/JSON import, export backups, or scan an existing folder. During intake, selected source documents/folders are never edited, renamed, moved, or deleted.
 
@@ -35,9 +43,11 @@ Deleted chapters can be restored with **Undo deletion** while the project remain
 
 ## Current work, readiness and recorded milestones
 
-Dashboard, Chapters, Tasks and Compile Manuscript use the same project overview. **Open contributor chapters** includes work whose next action is still unclassified. On Dashboard, select **Next action unclassified** to see those chapters in Tasks. Select **Introduction work** for the introduction. Unconfirmed image-list or indexing requirements have a separate report. In Tasks, select a count to see chapters with evidence of receipt or dispatch, chapters without that evidence, or chapters with an outstanding action. Search by chapter or contributor to narrow the results, then select **Save report as CSV** to download the rows on screen.
+Dashboard puts **Editorial work** and **Publisher readiness** first. Open a chapter from its listed action to reach the relevant section, then use the contextual Back action to return. **Production stages** summarizes recorded history. Expand **View project statistics** for the detailed totals.
 
-The Dashboard charts and Chapter milestone labels show recorded history. Chapters distinguishes stage-history records from milestones derived from legacy fields. Use the separate current-work and compilation indicators for today’s decisions.
+In **Tasks & reports**, use **Next actions** for current work or **Find a report** to choose a report group and report. Search by chapter or contributor to narrow the rows. A shared finding appears once above a filtered report. Select a chapter title to review its record, then **Back to Tasks & reports** to return to the same row. **Save report as CSV** saves the filtered results. Changing the report or search clears the previous save confirmation.
+
+In **Chapters**, search and use **Columns** (or **Fields** in compact windows) to choose the information you need. Select **Clear selection** to cancel a batch selection while keeping your search. Chapter details has named section links for metadata, editorial work, stage history and publisher readiness. **Save Changes** or `Ctrl+S` saves your edits. Closing a changed record asks whether to keep editing or discard the changes.
 
 **Eligible for publisher compilation** is an editorial decision. A file reference records which document is expected. Compile Manuscript checks whether the document is available and matches its saved fingerprint. Missing or unmatched files stay on the roster and block an incomplete publisher compilation. The app does not record publisher delivery when a file is checked or exported. A combined Word export is an internal working copy.
 
@@ -61,8 +71,7 @@ The executable may be unsigned; signing and Windows trust behaviour must be repo
 
 ### Export figures, tables and permissions
 
-Open **Figures, Tables & Permissions** (or **Materials & exports** beside
-**Compile Manuscript**) and expand **Export materials**. Choose a separate
+Open **Figures & Tables** in the sidebar and expand **Export materials**. Choose a separate
 Word-compatible List of Figures (including photos), Word-compatible List of
 Tables, Permissions register (CSV), or Materials checklist (CSV, readable by
 Excel). Exports cover all saved chapters. The permissions register separates

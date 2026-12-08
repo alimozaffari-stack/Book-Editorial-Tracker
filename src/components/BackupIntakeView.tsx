@@ -331,14 +331,15 @@ export function BackupIntakeView({
     }
   };
 
-  return <div className="mx-auto max-w-5xl p-6">
+  return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Backups & intake</h1>
     <p className="mt-2 max-w-[72ch] text-sm text-gray-600">Exports use Save As. Imports preview first and never overwrite existing chapters or source documents.</p>
     <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="font-semibold text-gray-900">Back up</h2>
+      <h2 className="font-semibold text-gray-900">Backup and chapter export</h2>
+      <p className="mt-1 max-w-[72ch] text-sm text-gray-600">Keep a separate copy of your project file for full recovery. JSON import brings back chapters only. The CSV is a chapter list.</p>
       <div className="mt-3 flex flex-wrap gap-3">
         <button disabled={busy} onClick={() => runExport('json')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50">Save JSON backup</button>
-        <button disabled={busy} onClick={() => runExport('csv')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50">Export CSV</button>
+        <button disabled={busy} onClick={() => runExport('csv')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50">Export chapter list (CSV)</button>
         {savedPath && window.editorialTracker && <button onClick={() => window.editorialTracker?.openFolderForFile(savedPath)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Open folder</button>}
       </div>
     </div>
@@ -350,7 +351,7 @@ export function BackupIntakeView({
         <input ref={input} type="file" className="hidden" onChange={selectImport} />
         <div className="mt-3 flex flex-wrap gap-3">
           <button ref={importCsvButton} disabled={busy} onClick={() => chooseImport('csv')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Choose CSV</button>
-          <button ref={restoreJsonButton} disabled={busy} onClick={() => chooseImport('json')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Choose JSON backup</button>
+          <button ref={restoreJsonButton} disabled={busy} onClick={() => chooseImport('json')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Import chapters from JSON backup</button>
           <button disabled={busy} onClick={saveTemplate} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Download chapter-list template</button>
         </div>
       </div>

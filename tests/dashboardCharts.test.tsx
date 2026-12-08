@@ -4,6 +4,24 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Dashboard } from '../src/components/Dashboard';
 import { createChapter } from '../src/utils/chapterImport';
+import { BiosView } from '../src/components/BiosView';
+import { AbstractsView } from '../src/components/AbstractsView';
+
+for (const [view, field, addLabel] of [[BiosView, 'bioText', 'Add a bio'], [AbstractsView, 'abstractText', 'Add an abstract']] as const) {
+  test(`${addLabel} guides editors through empty, read-only and populated collections`, () => {
+    const chapter = createChapter({ id: 'CH03', title: 'Harbours', contributorName: 'Lee' });
+    const render = (chapters: typeof chapter[], editable: boolean) => renderToStaticMarkup(React.createElement(view, {
+      chapters, onEditEntry: editable ? () => {} : undefined, onViewChapters: () => {},
+    }));
+    const empty = render([chapter], true);
+    assert.ok(empty.includes(addLabel) && empty.includes('Choose a chapter'));
+    assert.ok(!empty.includes('Save Word document'));
+    assert.ok(!render([chapter], false).includes(addLabel));
+    assert.ok(render([], true).includes('Go to Chapters'));
+    const populated = render([{ ...chapter, [field]: 'Text from this chapter.' }], true);
+    assert.ok(populated.includes('Text from this chapter.') && populated.includes('Save Word document'));
+  });
+}
 
 test('dashboard charts and text summary share derived stages for empty and mixed books', () => {
   const empty = renderToStaticMarkup(<Dashboard chapters={[]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
@@ -16,27 +34,47 @@ test('dashboard charts and text summary share derived stages for empty and mixed
   ];
   const html = renderToStaticMarkup(<Dashboard chapters={chapters} onOpenChapter={() => {}} onViewChapters={() => {}} />);
   const legend = html.split('aria-label="Stage chart legend"')[1].split('</section>')[0];
-  const summary = html.split('Chapters by current stage')[1];
+  const summary = html.split('Production stages</h2>')[1].split('</section>')[0];
   for (const label of ['No confirmed history', 'Initial manuscript', 'Feedback sent']) {
     assert.ok(legend.includes(label));
     assert.ok(summary.includes(label));
   }
   assert.match(legend, /Initial manuscript<\/span><\/div><div[^>]*><span[^>]*>2<\/span>/);
-  assert.match(summary, /Initial manuscript<\/dt><dd[^>]*>2<\/dd>/);
+  assert.match(summary, /Initial manuscript<\/dt><dd[^>]*><div[^>]*><\/div><\/dd><dd>2 · \d+%<\/dd>/);
   assert.doesNotMatch(html, /Final manuscript/);
   assert.match(html, /Stage chart legend/);
 });
 
-test('stage charts immediately follow the project heading ahead of editorial and readiness details', () => {
-  const html = renderToStaticMarkup(<Dashboard chapters={[]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
-  assert.match(html, /<\/header><section aria-label="Recorded milestones"/);
-  const headings = ['Progress Breakdown', 'Current Production Stages', 'Current work and readiness', 'Editorial worklist'];
+test('editorial work and actionable classifications appear before stage charts', () => {
+  const chapter = createChapter({ id: 'CH01', title: 'Needs classification', contributorName: 'A' });
+  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  assert.match(html, /chapter needs editorial classification/);
+  assert.match(html, /<button[^>]*>Review CH01: Needs classification<\/button>/);
+  const headings = ['Editorial work</h2>', 'chapter needs editorial classification', 'Publisher readiness', 'Production stages', 'Progress Breakdown', 'Current Production Stages'];
   let previous = -1;
   for (const heading of headings) {
     const index = html.indexOf(heading);
     assert.ok(index > previous, heading);
     previous = index;
   }
+});
+
+test('publisher panel groups conflicting decisions into one review list with chapter-specific next steps', () => {
+  const chapter = (id: string, title: string) => createChapter({ id, title, contributorName: 'Editor' });
+  const chapters = [
+    { ...chapter('CH01', 'Open editorial work'), editorialWorkScope: 'contributor', editorialWorkStatus: 'open', manuscriptReadiness: 'ready' },
+    { ...chapter('CH02', 'Not ready'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled', manuscriptReadiness: 'not-ready' },
+    { ...chapter('CH03', 'Eligible from editorial status'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled' },
+  ] as const;
+  const html = renderToStaticMarkup(<Dashboard chapters={[...chapters]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const panel = html.split('aria-label="Publisher readiness"')[1].split('</section>')[0];
+  assert.equal(panel.match(/Conflicting readiness decisions/g)?.length, 1);
+  assert.match(panel, /Review publisher readiness for CH01: Open editorial work/);
+  assert.match(panel, /Marked ready · Editorial work unfinished/);
+  assert.match(panel, /Review publisher readiness for CH02: Not ready/);
+  assert.match(panel, /Editorial work settled · Marked not ready/);
+  assert.match(panel, /Review publisher readiness for CH03/);
+  assert.match(panel, /Eligible from settled editorial work · Approved Word file still needed.*Link approved Word file for CH03/);
 });
 
 test('dashboard stage chart and summary follow canonical editorial order regardless of chapter input order', () => {
@@ -51,7 +89,7 @@ test('dashboard stage chart and summary follow canonical editorial order regardl
   ];
   const html = renderToStaticMarkup(<Dashboard chapters={outOfOrder} onOpenChapter={() => {}} onViewChapters={() => {}} />);
   const legend = html.split('aria-label="Stage chart legend"')[1].split('</section>')[0];
-  const summary = html.split('Chapters by current stage')[1];
+  const summary = html.split('Production stages</h2>')[1].split('</section>')[0];
   const expectedOrder = [
     'No confirmed history',
     'Abstract',
@@ -71,5 +109,5 @@ test('dashboard stage chart and summary follow canonical editorial order regardl
     prevSummary = si;
   }
   assert.match(legend, /Revision 01<\/span><\/div><div[^>]*><span[^>]*>2<\/span>/);
-  assert.match(summary, /Revision 01<\/dt><dd[^>]*>2<\/dd>/);
+  assert.match(summary, /Revision 01<\/dt><dd[^>]*><div[^>]*><\/div><\/dd><dd>2 · \d+%<\/dd>/);
 });

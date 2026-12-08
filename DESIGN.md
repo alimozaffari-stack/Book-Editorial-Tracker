@@ -108,6 +108,8 @@ components:
 
 Book Editorial Tracker is a calm, long-session desktop workspace for academic book editors managing chapters, contributor revisions, permissions, and publisher manuscript compilation. Its visual language is **Muted Warm Light**: warm paper surfaces soften glare during multi-hour reading and review sessions, while deep editorial navy anchors actions and links without decorative noise.
 
+**Warm Light** is the default. The **Appearance** selector in the footer also offers **Classic White & Blue**, which restores the original white surfaces, cool neutrals, indigo actions, and chart colours. Both palettes use the same layouts, text labels, and keyboard focus treatment. The choice is saved locally for the app and does not travel with a project.
+
 This is an operational tool, not a marketing site. Precision, scannability, predictable Windows desktop conventions, and plain editorial language outrank visual flair. Every accent, badge, and divider exists to clarify what needs editorial attention right now and keep audit records distinct from active tasks.
 
 **Key Characteristics:**

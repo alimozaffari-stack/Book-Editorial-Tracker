@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('editorialTracker', {
+  getAppearance: () => ipcRenderer.invoke('get-appearance'),
+  setAppearance: (appearance) => ipcRenderer.invoke('set-appearance', appearance),
   saveLocalExport: (filename, contents) => ipcRenderer.invoke('save-local-export', { filename, contents }),
   compileManuscript: (request) => ipcRenderer.invoke('compile-manuscript', request),
   locateCompilerSource: (request) => ipcRenderer.invoke('locate-compiler-source', request),

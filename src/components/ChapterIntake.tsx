@@ -121,16 +121,13 @@ export function ChapterIntake({
       )}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="chapter-intake-title">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden">
-            <div className="flex items-center justify-between p-6 border-b border-gray-100">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="chapter-intake-title">
+          <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-3 sm:px-6">
               <div>
                 <h2 id="chapter-intake-title" className="text-xl font-semibold text-gray-900">
-                  Add chapter and contributor
+                  Add chapter
                 </h2>
-                <p className="text-sm text-gray-500 mt-1">
-                  Progress is tracked on this chapter record.
-                </p>
               </div>
               <button
                 onClick={close}
@@ -141,7 +138,7 @@ export function ChapterIntake({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto">
+            <div className="grid min-h-0 flex-1 content-start grid-cols-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2 sm:px-6">
               {message && (
                 <p className="md:col-span-2 text-sm text-red-700" role="alert">
                   {message}
@@ -155,16 +152,11 @@ export function ChapterIntake({
                 placeholder="e.g. CH14"
               />
               <Field
-                label="Lead editor"
-                value={form.leadEditor}
-                onChange={(value) => setForm({ ...form, leadEditor: value })}
-              />
-              <Field
                 inputRef={titleRef}
                 label="Chapter title *"
                 value={form.title}
                 onChange={(value) => setForm({ ...form, title: value })}
-                className="md:col-span-2"
+                className="sm:col-span-2"
               />
               <Field
                 inputRef={contributorRef}
@@ -181,6 +173,11 @@ export function ChapterIntake({
                 onChange={(value) =>
                   setForm({ ...form, contributorEmail: value })
                 }
+              />
+              <Field
+                label="Lead editor"
+                value={form.leadEditor}
+                onChange={(value) => setForm({ ...form, leadEditor: value })}
               />
               <Field
                 label="Institutional affiliation"
@@ -216,7 +213,7 @@ export function ChapterIntake({
                 className="md:col-span-2"
               />
             </div>
-            <div className="p-6 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-gray-200 bg-gray-50 px-4 py-3 sm:px-6">
               <button
                 onClick={close}
                 disabled={busy}
