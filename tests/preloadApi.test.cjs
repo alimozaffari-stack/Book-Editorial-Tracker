@@ -62,6 +62,16 @@ test('desktop preload sends Save As exports in the main-process payload shape', 
   assert.equal(calls[0][1].contents, 'chapter_id,title');
 });
 
+test('desktop preload confirms reviewed Templates setup with a token only', async () => {
+  const { exposed, calls } = loadPreloadApi();
+  await exposed.api.planLocalProjectSetup();
+  await exposed.api.createProjectTemplatesFromPlan('preview-token');
+  assert.deepEqual(calls, [
+    ['plan-local-project-setup'],
+    ['create-project-templates-from-plan', 'preview-token'],
+  ]);
+});
+
 test('desktop appearance uses dedicated preference channels without project data', async () => {
   const { exposed, calls } = loadPreloadApi();
   await exposed.api.getAppearance();
@@ -88,4 +98,14 @@ test('the chapter materials file picker and reveal do not use manuscript intake'
   await exposed.api.uploadChapterMaterial(project);
   await exposed.api.revealChapterMaterial(reference);
   assert.deepEqual(calls, [['upload-chapter-material', project], ['reveal-chapter-material', reference]]);
+});
+
+test('the proposal and contract picker and opening IPCs are scoped to the active project', async () => {
+  const { exposed, calls } = loadPreloadApi();
+  const context = { fileToken: 'active-token', generationId: 'active-generation' };
+  const entry = { ...context, recordId: 'contract', reference: 'Proposal/Contract.pdf' };
+  await exposed.api.pickProjectRecordFile(context);
+  await exposed.api.openProjectRecord(entry);
+  await exposed.api.closeProjectRecordContext(context.fileToken);
+  assert.deepEqual(calls, [['pick-project-record-file', context], ['open-project-record', entry], ['close-project-record-context', context.fileToken]]);
 });

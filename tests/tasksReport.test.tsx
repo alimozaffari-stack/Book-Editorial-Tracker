@@ -232,7 +232,7 @@ test('actionable tasks screen puts Next actions first, separates Introduction, m
   assert.match(html, /aria-label="CH10: Record sent feedback"[^>]*>Record sent feedback/);
   assert.equal(html.includes('Opens Feedback'), false);
   assert.ok(html.includes('aria-label="CH04: Editor update"'));
-  assert.ok(html.includes('Editorial readiness'));
+  assert.ok(html.includes('Publisher readiness'));
   assert.ok(html.includes('Recorded file references'));
   assert.ok(html.includes('Compiler-verified files'));
   assert.equal(html.includes('Per Chapter Tasks'), false);

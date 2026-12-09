@@ -5,6 +5,21 @@ import { isSafeChapterId, isCalendarDate } from './chapterValidation';
 
 export const MAX_CHAPTER_IMPORT_ROWS = 50;
 
+/** Publisher decisions belong to the source volume and require a new record in the destination. */
+export function chapterForImport(chapter: Chapter): Chapter {
+  const { publisherManuscriptAcceptance, publisherSubmission, publisherSubmissionDate, typesetSubmission,
+    typesetSubmissionDate, proofCycles, requirementChecks, submissions, historyResolutions, ...fields } = chapter;
+  return {
+    ...fields,
+    ...(submissions === undefined ? {} : {
+      submissions: submissions.filter(record => record.stage !== 'publisher-submission' && record.stage !== 'typeset-submission'),
+    }),
+    ...(historyResolutions === undefined ? {} : {
+      historyResolutions: historyResolutions.filter(record => record.field !== 'publisherSubmission' && record.field !== 'typesetSubmission'),
+    }),
+  };
+}
+
 function normalizeId(id: string): string {
   return id.trim().toLowerCase();
 }

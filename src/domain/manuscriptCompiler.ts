@@ -1,5 +1,8 @@
 import type { Chapter, ChapterStage, ChapterStageRecord } from '../types';
 import { chapterStageRank } from './chapterStageHistory';
+import { canAcceptPublisherManuscript, isPublisherEligible } from './publisherAcceptance';
+
+export { isPublisherEligible } from './publisherAcceptance';
 
 export const compilerStageOptions: Array<{ value: ChapterStage; label: string }> = [
   { value: 'abstract', label: 'Abstract' },
@@ -37,23 +40,33 @@ export function latestCompilerSource(
   chapter: Chapter,
   selectedStages: ReadonlySet<ChapterStage>,
 ): ChapterStageRecord | undefined {
+  return compilerSources(chapter).find(record => selectedStages.has(record.stage));
+}
+
+export function compilerSources(chapter: Chapter): ChapterStageRecord[] {
   return (chapter.submissions ?? [])
     .filter(record => record.state === 'active'
-      && selectedStages.has(record.stage)
       && Boolean(record.sourceRelativePath || record.sourceSha256))
-    .sort(compareStageRecords)[0];
+    .sort(compareStageRecords);
 }
 
 export type CompilerMode = 'stages' | 'publisher';
 
-export function isPublisherEligible(
-  chapter: Pick<Chapter, 'editorialWorkScope' | 'editorialWorkStatus' | 'manuscriptReadiness'>,
-): boolean {
-  if (chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started') return false;
-  if (chapter.editorialWorkScope === 'introduction' && chapter.editorialWorkStatus !== 'settled') return false;
-  if (chapter.manuscriptReadiness === 'not-ready') return false;
-  if (chapter.manuscriptReadiness === 'ready') return true;
-  return chapter.editorialWorkScope === 'contributor' && chapter.editorialWorkStatus === 'settled';
+export type WorkingDraftChoice = string | null | { kind: 'approved' } | { kind: 'file'; fileName: string; sha256: string };
+export type WorkingDraftChoices = ReadonlyMap<string, WorkingDraftChoice>;
+type WorkingDraftSource = CompileManuscriptSource & { stage: ChapterStage | 'working-draft-file' };
+
+export function workingDraftSource(chapter: Chapter, choice?: WorkingDraftChoice): WorkingDraftSource | undefined {
+  if (choice === null) return;
+  if (typeof choice === 'object' && choice.kind === 'file') {
+    return { stage: 'working-draft-file', sourceFileName: choice.fileName, sourceSha256: choice.sha256 };
+  }
+  const approved = publisherDocument(chapter);
+  const linkedSource = approved && { ...approved, stage: 'working-draft-file' as const };
+  if (typeof choice === 'object') return linkedSource;
+  const sources = compilerSources(chapter);
+  if (choice !== undefined) return sources.find(record => record.id === choice);
+  return sources.find(record => defaultCompilerStages.includes(record.stage)) ?? sources[0] ?? linkedSource;
 }
 
 export function publisherRoster(chapters: Chapter[]): Chapter[] {
@@ -63,7 +76,7 @@ export function publisherRoster(chapters: Chapter[]): Chapter[] {
 export function publisherEligibilityConflicts(chapters: Chapter[]): Chapter[] {
   return chapters
     .filter(chapter =>
-      (chapter.manuscriptReadiness === 'ready' && !isPublisherEligible(chapter))
+      (chapter.manuscriptReadiness === 'ready' && !canAcceptPublisherManuscript(chapter))
       || (chapter.manuscriptReadiness === 'not-ready' && chapter.editorialWorkStatus === 'settled'))
     .sort(compareChaptersBySequence);
 }
@@ -114,6 +127,7 @@ export function buildCompileManuscriptRequest(
   includeMetadata: boolean,
   mode: CompilerMode = 'stages',
   projectContext?: CompileManuscriptProjectContext,
+  workingDraftChoices?: WorkingDraftChoices,
 ): CompileManuscriptRequest {
   const targetChapters = mode === 'publisher' ? publisherRoster(chapters) : chapters;
   const totalAbstractLength = targetChapters.reduce((acc, c) => acc + (c.abstractText?.length || 0), 0);
@@ -123,11 +137,11 @@ export function buildCompileManuscriptRequest(
   const sorted = targetChapters.slice().sort(compareChaptersBySequence);
   if (mode === 'publisher') {
     if (sorted.length === 0) {
-      throw new Error('Publisher compilation requires at least one eligible chapter.');
+      throw new Error('Publisher compilation requires at least one chapter explicitly accepted for the publisher manuscript.');
     }
     const missingIds = sorted.filter(chapter => !publisherDocument(chapter)).map(chapter => chapter.id);
     if (missingIds.length > 0) {
-      throw new Error(`Publisher compilation requires approved files for all eligible chapters; missing: ${missingIds.join(', ')}.`);
+      throw new Error(`Publisher compilation requires approved files for all accepted chapters. Missing files for ${missingIds.join(', ')}.`);
     }
   }
 
@@ -139,7 +153,12 @@ export function buildCompileManuscriptRequest(
     includeMetadata,
     ...(projectContext ? { projectContext } : {}),
     chapters: sorted.flatMap(chapter => {
-      const source = mode === 'publisher' ? publisherDocument(chapter) : latestCompilerSource(chapter, selectedStages);
+      const choice = workingDraftChoices?.get(chapter.id);
+      const source = mode === 'publisher' ? publisherDocument(chapter)
+        : workingDraftChoices ? workingDraftSource(chapter, choice) : latestCompilerSource(chapter, selectedStages);
+      if (!source && mode === 'stages' && choice !== null && choice !== undefined) {
+        throw new Error(`The selected working draft source for ${chapter.id} is no longer recorded. Choose another source or exclude the chapter.`);
+      }
       if (!source) return [];
       return [{
         id: chapter.id,

@@ -59,22 +59,22 @@ test('editorial work and actionable classifications appear before stage charts',
   }
 });
 
-test('publisher panel groups conflicting decisions into one review list with chapter-specific next steps', () => {
+test('publisher panel shows the three chapter states and approval file status', () => {
   const chapter = (id: string, title: string) => createChapter({ id, title, contributorName: 'Editor' });
   const chapters = [
-    { ...chapter('CH01', 'Open editorial work'), editorialWorkScope: 'contributor', editorialWorkStatus: 'open', manuscriptReadiness: 'ready' },
+    { ...chapter('CH01', 'Open editorial work'), editorialWorkScope: 'contributor', editorialWorkStatus: 'open', editorialNextAction: 'revision', manuscriptReadiness: 'ready' },
     { ...chapter('CH02', 'Not ready'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled', manuscriptReadiness: 'not-ready' },
-    { ...chapter('CH03', 'Eligible from editorial status'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled' },
+    { ...chapter('CH03', 'Accepted explicitly'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled', publisherManuscriptAcceptance: 'accepted' },
   ] as const;
   const html = renderToStaticMarkup(<Dashboard chapters={[...chapters]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
   const panel = html.split('aria-label="Publisher readiness"')[1].split('</section>')[0];
-  assert.equal(panel.match(/Conflicting readiness decisions/g)?.length, 1);
+  assert.match(panel, /1 accepted for publisher manuscript/);
   assert.match(panel, /Review publisher readiness for CH01: Open editorial work/);
-  assert.match(panel, /Marked ready · Editorial work unfinished/);
+  assert.match(panel, /Under revision · 1/);
   assert.match(panel, /Review publisher readiness for CH02: Not ready/);
-  assert.match(panel, /Editorial work settled · Marked not ready/);
+  assert.match(panel, /Acceptance needed · 1/);
   assert.match(panel, /Review publisher readiness for CH03/);
-  assert.match(panel, /Eligible from settled editorial work · Approved Word file still needed.*Link approved Word file for CH03/);
+  assert.match(panel, /Accepted for publisher manuscript · Approved Word file still needed/);
 });
 
 test('dashboard stage chart and summary follow canonical editorial order regardless of chapter input order', () => {

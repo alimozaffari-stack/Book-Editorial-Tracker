@@ -1,10 +1,16 @@
+import { assertChapterProofAvailable, preserveProductionConflict, productionDecision } from '../../electron/volume-production.mjs';
 import { ActivityViewEvent } from '../domain/activityView';
 import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectLegacyStageFields } from '../domain/chapterStageHistory';
 import { sameEditableChapterField } from '../domain/chapterMaterials';
 import { isSafeChapterMetadata, isSafeStageRecord } from '../domain/chapterValidation';
+import { applyPublisherAcceptanceChanges } from '../domain/publisherAcceptance';
+import { chapterForImport } from '../domain/chapterImportPlan';
+import { applyPublisherCommand, publisherReviewState } from '../domain/publisherWorkflow';
+import { addProofCorrection, addProofReview, addTypesetProof, approveFinalProof, ProofCorrectionInput, ProofReviewInput, TypesetProofInput } from '../domain/proofProduction';
+import type { ProductionDecisionDetails, ProductionDecisionKind, PublisherCommand } from '../types';
 import { ProjectImportPlan, ProjectImportResult, validateInventoryChaptersForCreation } from '../domain/projectImportPlan';
 import { normalizeProjectState, validateProjectState } from '../domain/projectState';
-import { Chapter, ChapterStageRecord, ProjectState, ReviewedResetInput, WriteResult } from '../types';
+import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState, ReviewedResetInput, WriteResult } from '../types';
 import { TrackerBackend, TrackerSnapshot, Unsubscribe } from './TrackerBackend';
 import {
   PortableProjectFile,
@@ -40,8 +46,8 @@ function nextId(prefix: string): string {
 
 function changedFields(incoming: Chapter, current: Chapter): string[] {
   return [...new Set([...Object.keys(current), ...Object.keys(incoming)])].filter(key =>
-    !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions'].includes(key)
-    && (key === 'materials' || key === 'contributorDeclarations' || key === 'historyResolutions'
+    !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions', 'proofCycles'].includes(key)
+    && (key === 'requirementChecks' ? JSON.stringify(incoming.requirementChecks ?? {}) !== JSON.stringify(current.requirementChecks ?? {}) : key === 'materials' || key === 'contributorDeclarations' || key === 'historyResolutions'
       ? key === 'historyResolutions' ? JSON.stringify(incoming.historyResolutions ?? []) !== JSON.stringify(current?.historyResolutions ?? []) : !sameEditableChapterField(key, incoming, current)
       : (incoming as unknown as Record<string, unknown>)[key] !== (current as unknown as Record<string, unknown>)[key]),
   );
@@ -94,12 +100,14 @@ export class LocalFileTrackerBackend implements TrackerBackend {
       const current = currentIndex >= 0 ? nextFile.chapters[currentIndex] : undefined;
       const currentRevision = current?.dataRevision ?? 0;
       if (currentRevision !== expectedRevision) return { kind: 'conflict', current: current ?? {} as Chapter };
-      const fields = current ? changedFields(chapter, current) : Object.keys(chapter).filter(key => !['dataRevision', 'updatedAt', 'updatedBy'].includes(key));
+      const acceptedChapter = applyPublisherAcceptanceChanges(chapter, current);
+      const fields = current ? changedFields(acceptedChapter, current) : Object.keys(acceptedChapter).filter(key => !['dataRevision', 'updatedAt', 'updatedBy'].includes(key));
       if (current && fields.length === 0) return { kind: 'unchanged', current };
       const timestamp = nowIso();
       const saved: Chapter = {
-        ...chapter,
+        ...acceptedChapter,
         submissions: current?.submissions ?? chapter.submissions ?? [],
+        proofCycles: current?.proofCycles,
         dataRevision: currentRevision + 1,
         updatedAt: timestamp,
         updatedBy: actor,
@@ -112,18 +120,23 @@ export class LocalFileTrackerBackend implements TrackerBackend {
   }
 
   async batchUpdateChapterFields(chapterIds: string[], field: keyof Chapter, value: string, actor: string): Promise<void> {
+    if (field === 'publisherManuscriptAcceptance') throw new Error('Publisher manuscript acceptance must be recorded on each chapter.');
     return this.withMutation(async nextFile => {
       if (!chapterIds.length) return;
       const timestamp = nowIso();
       const ids = new Set(chapterIds);
       let changed = 0;
+      let acceptanceCleared = false;
       nextFile.chapters = nextFile.chapters.map(chapter => {
         if (!ids.has(chapter.id)) return chapter;
         changed += 1;
-        return { ...chapter, [field]: value, dataRevision: (chapter.dataRevision ?? 0) + 1, updatedAt: timestamp, updatedBy: actor };
+        const updated = applyPublisherAcceptanceChanges({ ...chapter, [field]: value, dataRevision: (chapter.dataRevision ?? 0) + 1, updatedAt: timestamp, updatedBy: actor }, chapter);
+        if (chapter.publisherManuscriptAcceptance !== updated.publisherManuscriptAcceptance) acceptanceCleared = true;
+        return updated;
       });
       if (changed !== chapterIds.length) throw new Error('A selected chapter no longer exists.');
-      await this.recordMutation(nextFile, actor, 'batch-status-updated', `Updated ${chapterIds.length} chapter${chapterIds.length === 1 ? '' : 's'}`, { chapterIds, changedFields: [String(field)], counts: { chapters: chapterIds.length } });
+      const fields = acceptanceCleared ? [String(field), 'publisherManuscriptAcceptance'] : [String(field)];
+      await this.recordMutation(nextFile, actor, 'batch-status-updated', `Updated ${chapterIds.length} chapter${chapterIds.length === 1 ? '' : 's'}`, { chapterIds, changedFields: fields, counts: { chapters: chapterIds.length } });
     });
   }
 
@@ -166,6 +179,72 @@ export class LocalFileTrackerBackend implements TrackerBackend {
     });
   }
 
+  async savePublisherRequirements(requirements: NonNullable<ProjectState['publisherRequirements']>, expectedRevision: number, actor: string): Promise<void> {
+    return this.withMutation(async nextFile => {
+      if (nextFile.projectRevision !== expectedRevision) throw new Error('Project changed. Reopen the requirements editor.');
+      nextFile.project = validateProjectState({ ...nextFile.project, publisherRequirements: requirements });
+      await this.recordMutation(nextFile, actor, 'publisher-requirements-updated', 'Updated publisher requirements');
+    });
+  }
+
+  async recordProductionDecision(kind: ProductionDecisionKind, chapterIds: string[], expectedRevision: number,
+    actor: string, details?: ProductionDecisionDetails): Promise<void> {
+    return this.withMutation(async nextFile => {
+      if (expectedRevision !== nextFile.projectRevision) throw new Error('The project changed. Review the production roster before saving.');
+      const production = productionDecision(nextFile.project, nextFile.chapters, kind, chapterIds, actor, nowIso(), details);
+      nextFile.project = { ...nextFile.project, production };
+      const summaries = {
+        clear: 'Recorded publisher clearance for production',
+        reconcile: 'Reconciled publisher clearance for production',
+        approve: 'Recorded final volume proof approval',
+      };
+      await this.recordMutation(nextFile, actor, 'production-' + kind, summaries[kind], {chapterIds: production.chapterIds});
+    });
+  }
+
+  async recordPublisherEvent(command: PublisherCommand, expectedRevision: number, actor: string): Promise<void> {
+    return this.withMutation(async nextFile => {
+      if (nextFile.projectRevision !== expectedRevision) throw new Error('The project changed. Review the current publisher records before saving.');
+      const update = applyPublisherCommand(nextFile.project.publisherEvents ?? [], nextFile.chapters, command, actor, nowIso());
+      nextFile.project = { ...nextFile.project, publisherEvents: update.events };
+      nextFile.chapters = update.chapters;
+      const labels = { 'first-submission': 'first publisher submission', feedback: 'publisher feedback',
+        correction: 'chapter correction', 'sign-off': 'fresh chapter sign-off', resubmission: 'publisher resubmission' };
+      await this.recordMutation(nextFile, actor, 'publisher-' + command.kind, 'Recorded ' + labels[command.kind],
+        'chapterId' in command ? {chapterId: command.chapterId} : 'chapterIds' in command ? {chapterIds: command.chapterIds} : {});
+    });
+  }
+
+  async recordTypesetProof(chapterId: string, input: TypesetProofInput, expectedRevision: number, actor: string): Promise<WriteResult> {
+    return this.updateProof(chapterId, expectedRevision, actor, (chapter, superseded) => addTypesetProof(chapter, input, superseded), 'typeset-proof-received');
+  }
+  async recordProofReview(chapterId: string, cycleId: string, input: ProofReviewInput, expectedRevision: number, actor: string): Promise<WriteResult> { return this.updateProof(chapterId, expectedRevision, actor, chapter => addProofReview(chapter, cycleId, input), 'proof-review-recorded'); }
+  async recordProofCorrections(chapterId: string, cycleId: string, input: ProofCorrectionInput, expectedRevision: number, actor: string): Promise<WriteResult> { return this.updateProof(chapterId, expectedRevision, actor, chapter => addProofCorrection(chapter, cycleId, input), 'proof-corrections-returned'); }
+  async approveFinalProof(chapterId: string, cycleId: string, input: import('../types').ChapterProofApproval, expectedRevision: number, actor: string): Promise<WriteResult> { return this.updateProof(chapterId, expectedRevision, actor, chapter => approveFinalProof(chapter, cycleId, input), 'final-proof-approved'); }
+
+  private async updateProof(chapterId: string, expectedRevision: number, actor: string,
+    update: (chapter: Chapter, superseded: boolean) => Chapter, action: string): Promise<WriteResult> {
+    return this.withMutation(async nextFile => {
+      const superseded = assertChapterProofAvailable(nextFile.project, nextFile.chapters, chapterId, action);
+      const index = nextFile.chapters.findIndex(chapter => chapter.id === chapterId);
+      if (index < 0) throw new Error('The chapter no longer exists.');
+      const current = nextFile.chapters[index];
+      if ((current.dataRevision ?? 0) !== expectedRevision) return { kind: 'conflict', current };
+      const updated = { ...update(current, superseded), dataRevision: (current.dataRevision ?? 0) + 1, updatedAt: nowIso(), updatedBy: actor };
+      nextFile.chapters[index] = updated;
+      await this.recordMutation(nextFile, actor, action, `Recorded ${action.replaceAll('-', ' ')} for ${chapterId}`, { chapterId, changedFields: ['proofCycles'] });
+      return {kind: 'ok', new: updated};
+    });
+  }
+
+  async saveProjectRecordLinks(links: readonly ProjectRecordLink[], expectedRevision: number, actor: string): Promise<void> {
+    return this.withMutation(async nextFile => {
+      if (nextFile.projectRevision !== expectedRevision) throw new Error('The project changed while you were editing. Cancel and review the current records.');
+      nextFile.project = validateProjectState({ ...nextFile.project, recordLinks: links });
+      await this.recordMutation(nextFile, actor, 'project-record-links-updated', 'Updated proposal and contract records');
+    });
+  }
+
   async createInitialProject(name: string, actor: string): Promise<ProjectState> {
     const timestamp = nowIso();
     const project = validateProjectState(normalizeProjectState(name, nextId('generation'), actor, timestamp));
@@ -184,7 +263,7 @@ export class LocalFileTrackerBackend implements TrackerBackend {
       const created: string[] = [];
       const timestamp = nowIso();
       for (const chapter of chapters) {
-        const nextChapter = { ...chapter, submissions: [], dataRevision: 1, updatedAt: timestamp, updatedBy: actor };
+        const nextChapter = { ...chapterForImport(chapter), submissions: [], dataRevision: 1, updatedAt: timestamp, updatedBy: actor };
         nextFile.chapters.push(nextChapter);
         created.push(chapter.id);
       }
@@ -254,7 +333,8 @@ export class LocalFileTrackerBackend implements TrackerBackend {
         if (existing.has(chapter.id)) {
           skipped.push(chapter.id);
         } else {
-          nextFile.chapters.push({ ...chapter, submissions: chapter.submissions ?? [], dataRevision: 1, updatedAt: timestamp, updatedBy: actor });
+          const imported = chapterForImport(chapter);
+          nextFile.chapters.push({ ...imported, submissions: imported.submissions ?? [], dataRevision: 1, updatedAt: timestamp, updatedBy: actor });
           existing.add(chapter.id);
           created.push(chapter.id);
         }
@@ -353,7 +433,8 @@ export class LocalFileTrackerBackend implements TrackerBackend {
       project: { ...file.project },
       chapters: file.chapters.map(chapter => ({
         ...chapter,
-        submissions: chapter.submissions ? [...chapter.submissions] : undefined,
+          submissions: chapter.submissions ? [...chapter.submissions] : undefined,
+          proofCycles: chapter.proofCycles ? structuredClone(chapter.proofCycles) : undefined,
       })),
       activity: file.activity.map(event => ({ ...event })),
     };
@@ -361,8 +442,8 @@ export class LocalFileTrackerBackend implements TrackerBackend {
 
   private snapshot(): TrackerSnapshot {
     return {
-      project: this.file.project,
-      chapters: this.file.chapters.map(chapter => ({ ...chapter, submissions: chapter.submissions ? [...chapter.submissions] : undefined })),
+      project: structuredClone(this.file.project),
+        chapters: this.file.chapters.map(chapter => ({ ...chapter, submissions: chapter.submissions ? [...chapter.submissions] : undefined, proofCycles: chapter.proofCycles ? structuredClone(chapter.proofCycles) : undefined })),
       activity: this.file.activity.map(event => ({ ...event })),
       revision: this.file.projectRevision,
       fileHash: this.currentHash,
@@ -371,10 +452,22 @@ export class LocalFileTrackerBackend implements TrackerBackend {
 
   private async recordMutation(nextFile: PortableProjectFile, actor: string, action: string, summary: string, details: Partial<ActivityViewEvent> & { changedFields?: string[]; counts?: Record<string, number>; revisionBefore?: number; revisionAfter?: number } = {}): Promise<void> {
     const timestamp = nowIso();
+    if (nextFile.project.publisherEvents?.length && action !== 'publisher-sign-off') {
+      const review = publisherReviewState(nextFile.project.publisherEvents);
+      for (const id of review.reopened) {
+        const chapter = nextFile.chapters.find(c => c.id === id);
+        if (chapter?.publisherManuscriptAcceptance === 'accepted' && (!review.signed.includes(id)
+          || this.file.chapters.find(c => c.id === id)?.publisherManuscriptAcceptance !== 'accepted')) {
+          throw new Error('Use fresh sign-off in Publisher review for this reopened chapter.');
+        }
+      }
+    }
     nextFile.projectRevision += 1;
     nextFile.savedAt = timestamp;
     nextFile.savedBy = this.editorLabel;
-    nextFile.project = { ...nextFile.project, updatedAt: timestamp };
+    const previousChapters = action === 'production-clear' || action === 'production-reconcile' ? undefined : this.file.chapters;
+    const production = preserveProductionConflict(nextFile.project, nextFile.chapters, previousChapters);
+    nextFile.project = { ...nextFile.project, updatedAt: timestamp, ...(production ? {production} : {}) };
     nextFile.activity.unshift({
       id: nextId('local-activity'),
       actorEmail: actor || this.editorLabel,

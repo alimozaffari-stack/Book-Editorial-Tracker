@@ -1,4 +1,8 @@
+import { validateProduction } from '../../electron/volume-production.mjs';
+import { validateRequirements } from './publisherRequirements';
+import { validatePublisherEvents } from './publisherWorkflow';
 import { ProjectState } from '../types';
+import { validateProjectRecordLinks } from '../../electron/project-record-links.mjs';
 
 function isSafeText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
@@ -43,6 +47,10 @@ export function validateProjectState(candidate: unknown): ProjectState {
     startedAt: project.startedAt,
     startedBy,
     updatedAt: project.updatedAt,
+    ...(project.publisherRequirements !== undefined ? { publisherRequirements: validateRequirements(project.publisherRequirements) } : {}),
+    ...(project.recordLinks !== undefined ? { recordLinks: validateProjectRecordLinks(project.recordLinks) } : {}),
+    ...(project.production !== undefined ? {production:validateProduction(project.production)} : {}),
+    ...(project.publisherEvents !== undefined ? { publisherEvents: validatePublisherEvents(project.publisherEvents) } : {}),
   };
 }
 

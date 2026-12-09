@@ -3,9 +3,60 @@ import test from 'node:test';
 import * as chapterProgress from '../src/domain/chapterProgress';
 import { activeStageConflicts } from '../src/domain/chapterStageHistory';
 import { Chapter } from '../src/types';
+import { materialsStatus, nextActionOwner, validateRequirements } from '../src/domain/publisherRequirements';
 
 const chapter = (overrides: Partial<Chapter> = {}): Chapter => ({
   id: 'CH01', contributorId: 'C01', contributorName: 'A', contributorEmail: '', title: 'T', folderUrl: '', leadEditor: '', initialAbstractSubmitted: 'No', updatedAbstractSubmitted: 'No', initialChapterSubmission: 'No', initialChapterDate: '', submittedWordCount: '', followUpForInitialSubmission: 'No', followUpDate: '', feedbackSent: 'No', dateFeedbackSent: '', feedbackLink: '', revision01Submitted: 'No', dateRevision01Submitted: '', followUpContacted: 'No', dateFollowUpContacted: '', decisionToProceed: 'Yes', reasonIfNo: '', imageListSubmitted: 'No', imagesMeetQc: 'No', indexingTermsSubmitted: 'No', ...overrides,
+});
+
+test('editorial handoff follows feedback and the received revision, ignoring voided records', () => {
+  const base = { recordedAt: '2026-02-01T10:00Z', recordedBy: 'Editor', state: 'active' } as const;
+  const item = chapter({ leadEditor: 'Sam', contributorName: 'Alex', editorialNextAction: 'revision',
+    submissions: [{ ...base, id: 'feedback', stage: 'feedback-sent', effectiveOn: '2026-01-01' }] });
+  assert.match(nextActionOwner(item), /Alex.*return revised chapter/);
+  item.submissions!.push({ ...base, id: 'r2', stage: 'revision', effectiveOn: '2026-02-01', sourceFileName: 'revision-2.docx' });
+  assert.match(nextActionOwner(item), /Sam.*review revision-2.docx/);
+  item.submissions![1].state = 'voided';
+  assert.match(nextActionOwner(item), /Alex.*return revised chapter/);
+  assert.equal(nextActionOwner(chapter()), 'Next action unassigned');
+});
+
+test('project checklist distinguishes unassessed, outstanding, complete and inapplicable materials', () => {
+  const rules = validateRequirements([{ id: 'a', label: 'Abstract' }, { id: 'b', label: 'Image rights' }]);
+  assert.equal(materialsStatus(chapter(),rules),'2 to assess');
+  assert.match(materialsStatus(chapter({requirementChecks:{a:'required',b:'not-applicable'}}),rules),/Outstanding: Abstract/);
+  assert.equal(materialsStatus(chapter({requirementChecks:{a:'complete',b:'not-applicable'}}),rules),'Chapter checklist complete');
+  assert.throws(()=>validateRequirements([...rules,{id:'c',label:'abstract'}]));
+});
+
+test('flags a later imported milestone without changing history or the chapter', () => {
+  const item = chapter({ publisherSubmission: 'Yes', submissions: [{ id: 'initial', stage: 'initial-manuscript', effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'editor', state: 'active' }] });
+  const before = JSON.stringify(item);
+  const progress = chapterProgress.deriveChapterProgress(item);
+  assert.equal(progress.currentStage.label, 'Initial manuscript');
+  assert.match(progress.discrepancies.find(issue => issue.code === 'legacy-stage-ahead')?.message ?? '', /Publisher submission.*Initial manuscript/);
+  assert.equal(JSON.stringify(item), before);
+  assert.equal(chapterProgress.findChapterDiscrepancies(chapter({ publisherSubmission: 'Yes' })).some(issue => issue.code === 'legacy-stage-ahead'), false);
+});
+
+test('combines imported and recorded versions of the same production stage without changing their records', () => {
+  const cases = [
+    ['initial-manuscript', 'initialChapterSubmission', 'Initial manuscript'],
+    ['publisher-submission', 'publisherSubmission', 'Publisher submission'],
+    ['typeset-submission', 'typesetSubmission', 'Typeset submission'],
+  ] as const;
+  for (const [stage, field, label] of cases) {
+    const imported = chapter({ [field]: 'Yes' });
+    const recorded = chapter({ submissions: [{
+      id: 'recorded', stage, effectiveOn: '2026-12-08', state: 'active',
+      recordedAt: '2026-12-08T00:00:00Z', recordedBy: 'Test editor',
+    }] });
+    const before = JSON.stringify([imported, recorded]);
+    const stages = [imported, recorded].map(chapterProgress.deriveCurrentStage);
+    assert.deepEqual(stages.map(item => item.label), [label, label]);
+    assert.deepEqual([...chapterProgress.orderedStageCounts(stages)], [[label, 2]]);
+    assert.equal(JSON.stringify([imported, recorded]), before);
+  }
 });
 
 test('prefers active history and its latest manuscript word count', () => {

@@ -1,6 +1,8 @@
 import { ActivityViewEvent } from '../domain/activityView';
-import { isSafeChapterMetadata, isSafeStageRecord } from '../domain/chapterValidation';
+import { isSafeChapterMetadata, isSafeStageRecord, isSafeProofProduction } from '../domain/chapterValidation';
+import { validChecks } from '../domain/publisherRequirements';
 import { validateProjectState } from '../domain/projectState';
+import { publisherReviewState } from '../domain/publisherWorkflow';
 import { Chapter, ProjectState } from '../types';
 
 export interface PortableProjectFile {
@@ -81,10 +83,12 @@ function validateActivity(event: unknown): ActivityViewEvent {
 function validateChapter(chapter: unknown): Chapter {
   if (!chapter || typeof chapter !== 'object' || Array.isArray(chapter)) throw new Error('Invalid chapter record.');
   const candidate = chapter as Chapter;
+  if (candidate.requirementChecks !== undefined && !validChecks(candidate.requirementChecks)) throw new Error('Invalid publisher checklist.');
   // The new structured records validate their references independently; their captions and credits are prose.
   const { materials: _materials, contributorDeclarations: _declarations, ...legacyFields } = candidate;
   assertNoUnsafeReferences(legacyFields, 'project file.chapters');
   if (!isSafeChapterMetadata(candidate)) throw new Error('Invalid chapter record.');
+  if (!isSafeProofProduction(candidate)) throw new Error('Invalid proof production records.');
   if (!Number.isInteger(candidate.dataRevision ?? 0) || (candidate.dataRevision ?? 0) < 0) throw new Error('Invalid chapter record.');
   const records = candidate.submissions ?? [];
   if (!Array.isArray(records)) throw new Error('Invalid chapter record.');
@@ -108,8 +112,15 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
   if (!Array.isArray(file.activity)) throw new Error('Invalid activity records.');
   if (file.activity.length > MAX_PORTABLE_ACTIVITY_RECORDS) throw new Error('A portable project file may contain at most 5000 activity records.');
   const chapters = file.chapters.map(validateChapter);
+  if (project.publisherEvents?.length) {
+    const review = publisherReviewState(project.publisherEvents);
+    if (chapters.some(c => c.publisherManuscriptAcceptance === 'accepted' && review.reopened.includes(c.id) && !review.signed.includes(c.id))) {
+      throw new Error('Reopened chapters require fresh sign-off in Publisher review.');
+    }
+  }
   const activity = file.activity.map(validateActivity);
-  assertNoUnsafeReferences({ ...file, project, chapters: [], activity });
+  const { recordLinks: _recordLinks, publisherEvents: _publisherEvents, ...legacyProjectFields } = project;
+  assertNoUnsafeReferences({ ...file, project: legacyProjectFields, chapters: [], activity });
   return {
     format: PORTABLE_PROJECT_FORMAT,
     version: PORTABLE_PROJECT_VERSION,

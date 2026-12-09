@@ -44,13 +44,28 @@ async function extractDocxText(bytes) {
     .filter(Boolean);
 }
 
+function contentsEntry(section) {
+  return `${section.id}: ${section.title}${section.contributorName ? ' — ' + section.contributorName : ''}`;
+}
+
+function markdownContents(sections) {
+  return ['## Table of contents', '', ...sections.map(section => '- ' + contentsEntry(section)), ''];
+}
+
+function biographyLines(sections) {
+  const bios = sections.filter(s => s.bioText?.trim());
+  return bios.length ? ['## Contributor biographies', '', ...bios.flatMap(s => ['### ' + contentsEntry(s), '', s.bioText.trim(), ''])] : [];
+}
+
 function markdownForSections(projectName, sections, options) {
   const lines = [`# ${projectName || 'Compiled manuscript'}`, ''];
   if (options.includeMetadata) lines.push(`_Compiled ${new Date().toISOString()}_`, '');
+  if (options.includeContents) lines.push(...markdownContents(sections));
   for (const section of sections) {
     lines.push(`## ${section.id}: ${section.title}`);
+    if (options.publisher && section.contributorName) lines.push('', section.contributorName, '');
     if (options.includeMetadata) {
-      if (section.contributorName) lines.push(`**Contributor:** ${section.contributorName}`);
+      if (!options.publisher && section.contributorName) lines.push(`**Contributor:** ${section.contributorName}`);
       if (section.contributorEmail) lines.push(`**Email:** ${section.contributorEmail}`);
       if (section.institutionalAffiliation) lines.push(`**Affiliation:** ${section.institutionalAffiliation}`);
       lines.push(`**Source stage:** ${section.stageLabel}`);
@@ -62,6 +77,7 @@ function markdownForSections(projectName, sections, options) {
     }
     lines.push('### Manuscript', '', section.paragraphs.join('\n\n'), '');
   }
+  lines.push(...biographyLines(sections));
   return `${lines.join('\n').trim()}\n`;
 }
 
@@ -78,21 +94,44 @@ function paragraphsFromText(text, style) {
 
 function documentXml(projectName, sections, options) {
   const body = [paragraph(projectName || 'Compiled manuscript', 'Title')];
+  if (options.includeContents) body.push(paragraph('Table of contents', 'Heading2'), ...sections.map(section => paragraph(contentsEntry(section))));
+  const grouped = options.wordLayout === 'grouped', inline = options.wordLayout === 'chapter';
+  const bioTitle = options.biographyHeading || 'Contributor biographies';
+  const biographies = sections.filter(s => s.bioText?.trim());
+  if (grouped && biographies.length) {
+    body.push(paragraph(bioTitle, 'Heading1', true));
+    for (const s of biographies) {
+      body.push(paragraph(contentsEntry(s), 'Heading2'), paragraphsFromText(s.bioText.trim()));
+      if (s.institutionalAffiliation) body.push(paragraph(s.institutionalAffiliation));
+    }
+  }
+  const abstracts = sections.filter(s => s.abstractText?.trim());
+  if (grouped && options.includeAbstracts && abstracts.length) {
+    body.push(paragraph('Chapter abstracts', 'Heading1', true));
+    for (const s of abstracts) body.push(paragraph(contentsEntry(s), 'Heading2'), paragraphsFromText(s.abstractText));
+  }
   sections.forEach((section, index) => {
-    body.push(paragraph(`${section.id}: ${section.title}`, 'Heading1', index > 0));
+    body.push(paragraph(`${section.id}: ${section.title}`, 'Heading1', grouped || options.includeContents || index > 0));
+    if ((options.wordBylines || options.publisher) && section.contributorName) body.push(paragraph(section.contributorName));
+    if (inline && section.bioText?.trim()) body.push(paragraph('Contributor biography', 'Heading2'), paragraphsFromText(section.bioText.trim()));
+    if (inline && section.institutionalAffiliation) body.push(paragraph(section.institutionalAffiliation));
     if (options.includeMetadata) {
-      if (section.contributorName) body.push(paragraph(`Contributor: ${section.contributorName}`));
+      if (!options.publisher && !options.wordBylines && section.contributorName) body.push(paragraph(`Contributor: ${section.contributorName}`));
       if (section.contributorEmail) body.push(paragraph(`Email: ${section.contributorEmail}`));
-      if (section.institutionalAffiliation) body.push(paragraph(`Affiliation: ${section.institutionalAffiliation}`));
+      if (!inline && section.institutionalAffiliation) body.push(paragraph(`Affiliation: ${section.institutionalAffiliation}`));
       body.push(paragraph(`Source stage: ${section.stageLabel}`));
       if (section.effectiveOn) body.push(paragraph(`Effective date: ${section.effectiveOn}`));
     }
-    if (options.includeAbstracts && section.abstractText) {
+    if (!grouped && options.includeAbstracts && section.abstractText) {
       body.push(paragraph('Abstract', 'Heading2'), paragraphsFromText(section.abstractText));
     }
     body.push(paragraph('Manuscript', 'Heading2'));
     section.paragraphs.forEach(text => body.push(paragraph(text)));
   });
+  if (!grouped && !inline && biographies.length) {
+    body.push(paragraph(bioTitle, 'Heading1', true));
+    for (const s of biographies) body.push(paragraph(contentsEntry(s), 'Heading2'), paragraphsFromText(s.bioText.trim()));
+  }
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`;
 }
 
@@ -156,16 +195,19 @@ async function buildSourceArchive(projectName, sources, options) {
       effectiveOn: item.section.effectiveOn,
     });
   });
-  if (options.includeMetadata) {
+  const bios = biographyLines(sources.map(item => item.section));
+  if (bios.length) zip.file('contributor-biographies.md', bios.join('\n'));
+  if (options.includeContents) zip.file('table-of-contents.md', markdownContents(sources.map(item => item.section)).join('\n'));
+  if (options.includeMetadata || options.publisher) {
     zip.file('manuscript-metadata.json', JSON.stringify({
       projectName,
       compiledAt: new Date().toISOString(),
-      chapters: manifestChapters,
+      chapters: options.includeMetadata ? manifestChapters : manifestChapters.map(({sequence,id,title,entryPath,contributorName}) => ({sequence,id,title,entryPath,contributorName})),
     }, null, 2));
   }
   if (options.includeAbstracts) {
     const abstractSections = sources.filter(({ section }) => section.abstractText).map(({ section }) => section);
-    if (abstractSections.length) zip.file('chapter-abstracts.md', markdownForSections(projectName, abstractSections.map(section => ({ ...section, paragraphs: [] })), { includeMetadata: false, includeAbstracts: true }).replace(/### Manuscript\n*/g, ''));
+    if (abstractSections.length) zip.file('chapter-abstracts.md', markdownForSections(projectName, abstractSections.map(section => ({ ...section, bioText: undefined, paragraphs: [] })), { includeMetadata: false, includeAbstracts: true }).replace(/### Manuscript\n*/g, ''));
   }
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }

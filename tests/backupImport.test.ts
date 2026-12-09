@@ -58,6 +58,32 @@ test('backupCollectionCounts reports users and activity as informational only', 
   assert.deepEqual(backupCollectionCounts({ collections: { chapters: [1], users: [1, 2], auditEvents: [1, 2, 3] } }), { chapters: 1, users: 2, auditEvents: 3 });
 });
 
+test('chapter-only JSON import keeps internal history and excludes authority recorded for the source volume', () => {
+  const timestamp = '2026-01-01T00:00:00.000Z';
+  const original = {
+    ...createChapter({id:'CH03',title:'Shared chapter',contributorName:'Author'}),
+    abstractText: 'Chapter abstract',
+    publisherManuscriptAcceptance: 'accepted',
+    publisherSubmission: 'Yes', publisherSubmissionDate: '2026-01-01',
+    typesetSubmission: 'Yes', typesetSubmissionDate: '2026-01-01',
+    requirementChecks: {publisherSpecificApproval:'complete'},
+    proofCycles: [{id:'proof-a',round:1,reviews:[],corrections:[],finalApproval:{approvedBy:'Book A editor'}}],
+    submissions: ['initial-manuscript','publisher-submission','typeset-submission'].map((stage,index)=>({
+      id:`stage-${index}`,stage,state:'active',recordedAt:timestamp,recordedBy:'Book A editor',effectiveOn:'2026-01-01',
+    })),
+    historyResolutions: ['initialChapterSubmission','publisherSubmission','typesetSubmission'].map(field=>({
+      field,previous:'No',value:'Yes',source:'Recorded in Book A',confirmedBy:'Book A editor',confirmedAt:timestamp,
+    })),
+  };
+  const [chapter] = chaptersFromBackup({format:'editorial-review-tracker-backup',version:2,collections:{chapters:[original]}});
+  for (const key of ['publisherManuscriptAcceptance','publisherSubmission','publisherSubmissionDate','typesetSubmission',
+    'typesetSubmissionDate','requirementChecks','proofCycles'] as const) assert.equal(chapter[key],undefined,key);
+  assert.deepEqual(chapter.submissions?.map(record=>record.stage),['initial-manuscript']);
+  assert.deepEqual(chapter.historyResolutions?.map(record=>record.field),['initialChapterSubmission']);
+  assert.equal(chapter.abstractText,original.abstractText);
+  assert.equal(original.publisherManuscriptAcceptance,'accepted');
+});
+
 test('backup chapter intake retains reviewed tasks, editorial scope and the readiness decision', () => {
   const chapter = {
     ...createChapter({ id: 'CH01', title: 'Example', contributorName: 'Example Author' }),

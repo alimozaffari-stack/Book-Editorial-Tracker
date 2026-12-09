@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for managing chapter metadata, editorial stages, manuscript references and activity history. Version 0.5.9 adds Aubergine and Classic White & Blue appearances with the same layout and controls, a simpler Dashboard, clearer Tasks & reports, and chapter sections organized around editorial work. It retains conflict-safe saves, the unsaved-edit guard, and the publisher compiler's file checks.
+Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. Version 0.6.0 adds explicit chapter acceptance, working drafts in your chosen chapter order, and a record of submissions, corrections and production clearance. Both appearances share the same editorial workflow.
 
 ## Download
 
@@ -49,7 +49,9 @@ In **Tasks & reports**, use **Next actions** for current work or **Find a report
 
 In **Chapters**, search and use **Columns** (or **Fields** in compact windows) to choose the information you need. Select **Clear selection** to cancel a batch selection while keeping your search. Chapter details has named section links for metadata, editorial work, stage history and publisher readiness. **Save Changes** or `Ctrl+S` saves your edits. Closing a changed record asks whether to keep editing or discard the changes.
 
-**Eligible for publisher compilation** is an editorial decision. A file reference records which document is expected. Compile Manuscript checks whether the document is available and matches its saved fingerprint. Missing or unmatched files stay on the roster and block an incomplete publisher compilation. The app does not record publisher delivery when a file is checked or exported. A combined Word export is an internal working copy.
+To include a chapter in the **Publisher manuscript**, open its record, choose **Accept for publisher manuscript** and save. Existing projects start with their historical milestones, readiness decisions and file links intact. Each chapter needs an explicit acceptance for the publisher manuscript. Reopening a chapter for revision removes it from that manuscript until you accept it again. The compiler checks every accepted chapter’s approved Word file before export.
+
+For an editorial meeting or a revision round, choose **Working draft** in Compile Manuscript. Select the chapters you want, including chapters at different stages. Saving a draft leaves each chapter’s acceptance and delivery history unchanged.
 
 ## Saving and recovery
 

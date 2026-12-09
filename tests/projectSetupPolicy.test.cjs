@@ -38,11 +38,13 @@ test('a populated book previews its moves without writing, then creates a reopen
   fs.writeFileSync(path.join(rootPath, 'letter.txt'), 'letter');
   const plan = await policy.planLocalProjectSetup();
   assert.deepEqual(fs.readdirSync(rootPath).sort(), ['Earlier work', 'letter.txt']);
+  assert.ok(plan.folders.includes('01 Editorial/Templates'));
   assert.deepEqual(plan.moves, ['Earlier work', 'letter.txt'].map(from => ({ from, to: path.join('00 Existing files', from) })));
   const result = policy.createLocalProjectFromPlan(plan.planToken, contents());
   assert.equal(result.hash, hashProjectFileContents(contents()));
   assert.equal(filePolicy.openRecentProject(result.fileToken, 'local').contents, contents());
   assert.ok(fs.statSync(path.join(rootPath, '01 Editorial', 'Contract and proposal')).isDirectory());
+  assert.ok(fs.statSync(path.join(rootPath, '01 Editorial', 'Templates')).isDirectory());
   assert.ok(fs.statSync(path.join(rootPath, '03 Manuscript', '10 Proof corrections')).isDirectory());
   assert.deepEqual(fs.readdirSync(path.join(rootPath, '02 Chapters')), []);
   assert.equal(fs.readFileSync(path.join(rootPath, '00 Existing files', 'Earlier work', 'notes.txt'), 'utf8'), 'notes');
@@ -64,9 +66,47 @@ test('an existing Tracker file offers the regular open flow and cannot be moved'
   fs.writeFileSync(path.join(rootPath, 'old-book.json'), contents());
   const plan = await policy.planLocalProjectSetup();
   assert.equal(plan.existingProject, 'old-book.json');
+  assert.equal(plan.templatesPreview, undefined);
+  assert.match(plan.templatesMessage, /when 01 Editorial is an ordinary folder/);
   assert.equal(filePolicy.openRecentProject(plan.existingProjectToken, 'local').contents, contents());
   assert.throws(() => policy.createLocalProjectFromPlan(plan.planToken, contents()), /Choose the project folder again/);
   assert.deepEqual(fs.readdirSync(rootPath), ['old-book.json']);
+});
+
+test('an older book can explicitly add only the reviewed Templates directory', async t => {
+  const { rootPath, filePolicy, policy } = fixture(t);
+  const editorialPath = path.join(rootPath, '01 Editorial');
+  const templatesPath = path.join(editorialPath, 'Templates');
+  fs.mkdirSync(editorialPath);
+  fs.writeFileSync(path.join(editorialPath, 'existing.txt'), 'keep this');
+  const original = contents({ managedFolderLayout: undefined });
+  fs.writeFileSync(path.join(rootPath, filename), original);
+
+  const plan = await policy.planLocalProjectSetup();
+  assert.equal(plan.templatesPreview.path, templatesPath);
+  assert.equal(filePolicy.openRecentProject(plan.existingProjectToken, 'local').contents, original);
+  assert.deepEqual(fs.readdirSync(editorialPath), ['existing.txt']);
+  policy.createTemplatesFromPlan(plan.templatesPreview.token);
+
+  assert.deepEqual(fs.readdirSync(rootPath).sort(), ['01 Editorial', filename]);
+  assert.ok(fs.statSync(templatesPath).isDirectory());
+  assert.equal(fs.readFileSync(path.join(rootPath, filename), 'utf8'), original);
+  assert.equal(fs.readFileSync(path.join(editorialPath, 'existing.txt'), 'utf8'), 'keep this');
+  assert.throws(() => policy.createTemplatesFromPlan(plan.templatesPreview.token), /Choose the project folder again/);
+  const next = await policy.planLocalProjectSetup();
+  assert.equal(next.templatesPreview, undefined);
+  assert.match(next.templatesMessage, /already exists/);
+});
+
+test('a new item at the reviewed Templates path survives confirmation', async t => {
+  const { rootPath, policy } = fixture(t);
+  const editorialPath = path.join(rootPath, '01 Editorial');
+  fs.mkdirSync(editorialPath);
+  fs.writeFileSync(path.join(rootPath, filename), contents());
+  const plan = await policy.planLocalProjectSetup();
+  fs.writeFileSync(plan.templatesPreview.path, 'keep this');
+  assert.throws(() => policy.createTemplatesFromPlan(plan.templatesPreview.token), /path changed/);
+  assert.equal(fs.readFileSync(plan.templatesPreview.path, 'utf8'), 'keep this');
 });
 
 test('new contents after preview abort all setup operations', async t => {

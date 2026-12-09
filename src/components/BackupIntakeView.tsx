@@ -347,7 +347,7 @@ export function BackupIntakeView({
       <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="font-semibold text-gray-900">Import chapters</h2>
         <p className="mt-1 max-w-[72ch] text-sm text-gray-600">Choose CSV or JSON, preview new and unchanged IDs, then add only the new chapters.</p>
-        <p className="mt-1 max-w-[72ch] text-sm text-gray-700 text-pretty">This chapter-list import carries no later editorial history. It creates new chapter records only; project identity, team members, and activity are not restored.</p>
+        <p className="mt-1 max-w-[72ch] text-sm text-gray-700 text-pretty">Publisher acceptance, submission, requirements checks, production clearance and proofs belong to the source book. Record those decisions separately in this project. To recover the full book record, open a copy of its portable project file.</p>
         <input ref={input} type="file" className="hidden" onChange={selectImport} />
         <div className="mt-3 flex flex-wrap gap-3">
           <button ref={importCsvButton} disabled={busy} onClick={() => chooseImport('csv')} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Choose CSV</button>

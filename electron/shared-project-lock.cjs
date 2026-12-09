@@ -4,9 +4,10 @@ const path = require('node:path');
 const {
   hashProjectFileContents,
   readValidatedProjectFile,
-  validateProjectFileContents,
+  parseProjectFileContents,
   writeProjectFileAtomically,
 } = require('./project-file-policy.cjs');
+const { clearEditorialDeletionReceipts, prepareEditorialSave } = require('./editorial-save-transition.cjs');
 
 const LOCK_FORMAT = 'book-editorial-tracker-lock';
 const LOCK_VERSION = 1;
@@ -89,6 +90,7 @@ function createSharedProjectLockPolicy(options) {
       fd = fs.openSync(lockPath, 'wx');
       fs.writeFileSync(fd, JSON.stringify(details), 'utf8');
       fs.fsyncSync(fd);
+      clearEditorialDeletionReceipts(filePath);
       return { ok: true, lock: details };
     } catch (error) {
       caughtError = error;
@@ -145,6 +147,7 @@ function createSharedProjectLockPolicy(options) {
     if (!current.lock) return { ok: false, message: 'No lock exists for this project.' };
     if (current.lock.instanceId !== instanceId) return { ok: false, message: 'This instance does not own the lock.' };
     fs.unlinkSync(lockPath);
+    clearEditorialDeletionReceipts(filePath);
     return { ok: true };
   }
 
@@ -163,11 +166,12 @@ function createSharedProjectLockPolicy(options) {
     if (!current.lock) return { ok: false, message: 'No lock exists for this project.' };
     if (confirmationText !== 'FORCE UNLOCK') return { ok: false, message: 'Type FORCE UNLOCK to remove a stale lock.' };
     fs.unlinkSync(lockPath);
+    clearEditorialDeletionReceipts(filePath);
     return { ok: true };
   }
 
   async function saveSharedProjectFile(fileToken, instanceId, expectedHash, expectedProjectRevision, contents) {
-    validateProjectFileContents(contents);
+    const next = parseProjectFileContents(contents);
     if (typeof expectedHash !== 'string' || !/^[0-9a-f]{64}$/i.test(expectedHash)) {
       return { ok: false, message: 'Invalid project file hash.' };
     }
@@ -190,8 +194,16 @@ function createSharedProjectLockPolicy(options) {
       return { ok: false, message: 'The shared project revision changed on disk. Save As conflict copy to keep your changes.' };
     }
 
+    let commitEditorialSave;
+    try {
+      commitEditorialSave = prepareEditorialSave(current.parsed, next, filePath, `${fileToken}:${instanceId}`, currentHash);
+    } catch (error) {
+      return { ok: false, message: error.message };
+    }
+    const hash = hashProjectFileContents(contents);
     writeProjectFileAtomically(filePath, contents);
-    return { ok: true, hash: hashProjectFileContents(contents), message: 'Project file saved.' };
+    commitEditorialSave(hash);
+    return { ok: true, hash, message: 'Project file saved.' };
   }
 
   return {

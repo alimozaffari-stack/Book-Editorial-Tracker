@@ -5,11 +5,13 @@ const { hashProjectFileContents, parseProjectFileContents, readValidatedProjectF
 
 const PROJECT_FILE = 'book-editorial-tracker-project.betp.json';
 const ARCHIVE = '00 Existing files';
+const EDITORIAL = '01 Editorial';
+const TEMPLATES = 'Templates';
 const CHAPTER_ROOT = '02 Chapters';
 const CHAPTER_FOLDERS = ['01 Submissions', '02 Working drafts', '03 Feedback sent', '04 Figures and rights', '05 Approved'];
 const PROJECT_FOLDERS = [
-  '01 Editorial',
-  ...['Brief', 'Contract and proposal', 'Contents and schedule', 'Correspondence'].map(name => `01 Editorial/${name}`),
+  EDITORIAL,
+  ...['Brief', 'Contract and proposal', 'Contents and schedule', 'Correspondence', TEMPLATES].map(name => `${EDITORIAL}/${name}`),
   CHAPTER_ROOT,
   '03 Manuscript',
   ...[
@@ -91,8 +93,10 @@ function chapterFolderPrefix(id) {
 
 function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
   let pending;
+  let pendingTemplates;
   async function planLocalProjectSetup() {
     pending = undefined;
+    pendingTemplates = undefined;
     const selected = await dialog.showOpenDialog({ title: 'Choose project folder', properties: ['openDirectory', 'createDirectory'] });
     if (selected.canceled || !selected.filePaths?.[0]) return { cancelled: true };
     const rootPath = path.resolve(selected.filePaths[0]);
@@ -126,6 +130,28 @@ function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
           } catch {
             // Offer the regular file picker for a candidate that could not be validated.
           }
+          if (result.existingProjectToken) {
+            const editorialPath = path.join(rootPath, EDITORIAL);
+            const editorialStat = currentEntry(editorialPath, io);
+            if (!editorialStat?.isDirectory() || editorialStat.isSymbolicLink()) {
+              result.templatesMessage = 'Templates can be added here when 01 Editorial is an ordinary folder.';
+            } else {
+              const templatesPath = path.join(editorialPath, TEMPLATES);
+              const templatesStat = currentEntry(templatesPath, io);
+              if (templatesStat) {
+                result.templatesMessage = templatesStat.isDirectory() && !templatesStat.isSymbolicLink()
+                  ? '01 Editorial/Templates already exists.'
+                  : 'An item blocks 01 Editorial/Templates.';
+              } else {
+                const token = crypto.randomUUID();
+                pendingTemplates = {
+                  token, rootPath, rootIdentity: before.root, existingPath, fileFingerprint: fingerprint(stat),
+                  editorialPath, editorialIdentity: JSON.stringify(identity(editorialStat)), templatesPath,
+                };
+                result.templatesPreview = { token, path: templatesPath };
+              }
+            }
+          }
         }
       }
       return result;
@@ -138,6 +164,25 @@ function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
     const folders = moves.length ? [ARCHIVE, ...PROJECT_FOLDERS] : [...PROJECT_FOLDERS];
     pending = { planToken, rootPath, filePath, before, moves, folders };
     return { cancelled: false, planToken, rootPath, folders, moves };
+  }
+
+  function createTemplatesFromPlan(token) {
+    const plan = pendingTemplates;
+    if (!plan || plan.token !== token) throw new Error('Choose the project folder again to review Templates.');
+    pendingTemplates = undefined;
+    const root = currentEntry(plan.rootPath, io);
+    if (!root?.isDirectory() || root.isSymbolicLink() || JSON.stringify(identity(root)) !== plan.rootIdentity) {
+      throw new Error('The project folder changed. Choose it again to review Templates.');
+    }
+    const editorial = currentEntry(plan.editorialPath, io);
+    const projectFile = currentEntry(plan.existingPath, io);
+    if (!editorial?.isDirectory() || editorial.isSymbolicLink()
+      || JSON.stringify(identity(editorial)) !== plan.editorialIdentity
+      || !projectFile?.isFile() || fingerprint(projectFile) !== plan.fileFingerprint
+      || currentEntry(plan.templatesPath, io)) {
+      throw new Error('The reviewed project or Templates path changed. Choose the project folder again.');
+    }
+    io.mkdirSync(plan.templatesPath);
   }
 
   function createLocalProjectFromPlan(planToken, contents) {
@@ -263,7 +308,7 @@ function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
     }
   }
 
-  return { planLocalProjectSetup, createLocalProjectFromPlan, ensureLocalChapterFolders };
+  return { planLocalProjectSetup, createLocalProjectFromPlan, createTemplatesFromPlan, ensureLocalChapterFolders };
 }
 
 module.exports = { createProjectSetupPolicy };

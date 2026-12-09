@@ -85,7 +85,7 @@ export function ActivityView({ project, events, syncError, onRetry }: ActivityVi
       {visible.map(event => {
         const chapters = [event.chapterId, ...(event.chapterIds ?? [])].filter(Boolean);
         return <li key={event.id} className="min-w-0 p-4">
-          <p className="max-w-[75ch] break-words [overflow-wrap:anywhere] font-medium text-slate-900 text-pretty">{event.summary}</p>
+          <p className="max-w-[62ch] break-words [overflow-wrap:anywhere] font-medium text-slate-900 text-pretty">{event.summary}</p>
           {chapters.length > 0 && <p className="mt-1 max-w-[75ch] break-words [overflow-wrap:anywhere] text-xs text-slate-600 text-pretty">Affected chapters: {chapters.join(', ')}</p>}
           <p className="mt-1 break-words text-xs text-slate-600">{event.actorEmail} · {event.clientAt ? new Date(event.clientAt).toLocaleString() : 'Time pending'}</p>
         </li>;

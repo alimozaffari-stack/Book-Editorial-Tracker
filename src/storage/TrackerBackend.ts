@@ -1,4 +1,4 @@
-import { Chapter, ChapterStageRecord, ProjectState, WriteResult, ReviewedResetInput } from '../types';
+import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState, WriteResult, ReviewedResetInput, ChapterProofApproval } from '../types';
 import { ActivityViewEvent } from '../domain/activityView';
 import { ProjectImportPlan, ProjectImportResult } from '../domain/projectImportPlan';
 
@@ -14,6 +14,13 @@ export interface TrackerSnapshot {
 }
 
 export interface TrackerBackend {
+  recordProductionDecision(kind: import('../types').ProductionDecisionKind, chapterIds: string[], expectedRevision: number,
+    actor: string, details?: import('../types').ProductionDecisionDetails): Promise<void>;
+  recordPublisherEvent(command: import('../types').PublisherCommand, expectedRevision: number, actor: string): Promise<void>;
+  recordTypesetProof(chapterId: string, input: import('../domain/proofProduction').TypesetProofInput, expectedRevision: number, actor: string): Promise<WriteResult>;
+  recordProofReview(chapterId: string, cycleId: string, input: import('../domain/proofProduction').ProofReviewInput, expectedRevision: number, actor: string): Promise<WriteResult>;
+  recordProofCorrections(chapterId: string, cycleId: string, input: import('../domain/proofProduction').ProofCorrectionInput, expectedRevision: number, actor: string): Promise<WriteResult>;
+  approveFinalProof(chapterId: string, cycleId: string, input: ChapterProofApproval, expectedRevision: number, actor: string): Promise<WriteResult>;
   readonly kind: BackendKind;
   readonly supportsConcurrentEditing: boolean;
   subscribe(listener: (snapshot: TrackerSnapshot) => void, onError: (message: string) => void): Unsubscribe;
@@ -21,6 +28,8 @@ export interface TrackerBackend {
   batchUpdateChapterFields(chapterIds: string[], field: keyof Chapter, value: string, actor: string): Promise<void>;
   applyProjectImport(plan: ProjectImportPlan, actor: string): Promise<ProjectImportResult>;
   createInitialProject(name: string, actor: string): Promise<ProjectState>;
+  savePublisherRequirements(requirements: NonNullable<ProjectState['publisherRequirements']>, expectedRevision: number, actor: string): Promise<void>;
+  saveProjectRecordLinks(links: readonly ProjectRecordLink[], expectedRevision: number, actor: string): Promise<void>;
   createChaptersFromInventory(chapters: Chapter[], actor: string): Promise<{ created: string[]; skipped: string[] }>;
   appendStageRecord(chapterId: string, record: ChapterStageRecord, expectedRevision: number, actor: string): Promise<WriteResult>;
   voidStageRecord(chapterId: string, recordId: string, reason: string, expectedRevision: number, actor: string): Promise<WriteResult>;

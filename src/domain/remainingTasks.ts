@@ -1,8 +1,9 @@
 import type { Chapter, ChapterStage } from '../types';
 import { deriveChapterProgress } from './chapterProgress';
+import { publisherAcceptanceLabel, publisherAcceptanceLabels } from './publisherAcceptance';
 
 export const taskCategories = ['Abstracts', 'Chapter Submissions', 'Feedback to Send', 'Revisions', 'Image Lists', 'Indexing Terms'] as const;
-export const allTasks = 'All remaining tasks';
+export const allTasks = 'Open actions and production requests';
 export const defaultEditorialReason = 'Recorded as the current editorial action.';
 export const additionalTaskCategories = ['Editor Updates', 'Chapter Content Review', 'Unclassified Editorial Actions', 'Introduction', 'Production Requirements to Check', 'Work Status to Check'] as const;
 export const evidenceMetrics = [
@@ -18,7 +19,7 @@ export const openContributors = 'Open contributor chapters';
 export const unclassifiedContributors = 'Open contributors without a classified action';
 export const reportCategories = [
   allTasks, openContributors, unclassifiedContributors, ...taskCategories, ...additionalTaskCategories,
-  ...evidenceMetrics.flatMap(metric => [metric.recorded, metric.missing]),
+  ...publisherAcceptanceLabels, ...evidenceMetrics.flatMap(metric => [metric.recorded, metric.missing]),
 ] as const;
 export type TaskReportCategory = (typeof reportCategories)[number];
 
@@ -109,8 +110,18 @@ function chapterEvidence(chapter: Chapter, metric: EvidenceMetric) {
 export function filterTaskReport(chapters: Chapter[], category: Category, query = ''): TaskReportRow[] {
   const search = query.trim().toLocaleLowerCase();
   const metric = evidenceMetrics.find(item => item.recorded === category || item.missing === category);
+  const acceptanceCategory = publisherAcceptanceLabels.find(label => label === category);
   return chapters.flatMap(chapter => {
     if (search && ![chapter.id, chapter.title, chapter.contributorName].some(v => (v ?? '').toLocaleLowerCase().includes(search))) return [];
+    if (acceptanceCategory) {
+      if (publisherAcceptanceLabel(chapter) !== acceptanceCategory) return [];
+      const reason = acceptanceCategory === 'Accepted for publisher manuscript'
+        ? 'The editor recorded acceptance for this chapter.'
+        : acceptanceCategory === 'Under revision'
+          ? 'Revision is the open editorial action.'
+          : 'Acceptance needs to be recorded in Publisher readiness.';
+      return [{ chapter, tasks: [{ category, action: acceptanceCategory, reason }] }];
+    }
     if (metric) {
       const evidence = chapterEvidence(chapter, metric);
       if (evidence.recorded !== (category === metric.recorded)) return [];

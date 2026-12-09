@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 - local release candidate
+
+- Track the next editorial action, project-specific publisher requirements, proposal and contract references, and project templates.
+- Compile working drafts in a chosen chapter order with optional contents, author information, abstracts and biographies. Only explicitly accepted chapters can enter the publisher manuscript.
+- Record first submission, publisher feedback and resubmission. Reopened chapters require fresh editorial sign-off. Unchanged chapters retain their acceptance.
+- Record production clearance against a submitted chapter list, then track proof rounds, requested corrections and approval. Existing inconsistent records can be reviewed without silently changing them.
+- Enlarge the sidebar pen to match the two-line application name on desktop.
+
 ## 0.5.9 - 2026-12-08
 
 - Added Aubergine and Classic White & Blue appearances with matching layouts and a remembered local preference.

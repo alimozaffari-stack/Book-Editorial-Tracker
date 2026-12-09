@@ -1,15 +1,20 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Chapter, ChapterStageRecord } from "../types";
 import { X, Save } from "lucide-react";
+import { materialsStatus, nextActionOwner } from '../domain/publisherRequirements';
+import type { PublisherRequirement, RequirementStatus } from '../types';
 import { StageIntakeDialog } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
 import { isSafeProjectReference } from "../domain/projectReference";
-import { isSafeHistorySource } from "../domain/chapterValidation";
-import { isPublisherEligible } from "../domain/manuscriptCompiler";
+import { isSafePublisherFile } from "../domain/chapterValidation";
+import { applyPublisherAcceptanceChanges, canAcceptPublisherManuscript, isPublisherEligible, publisherAcceptanceLabel } from "../domain/publisherAcceptance";
 import { deriveChapterProgress } from "../domain/chapterProgress";
 import { formatStageEffectiveDate, stageLabel } from "../domain/chapterStageHistory";
+import { publisherReviewState } from "../domain/publisherWorkflow";
+import { ChapterPublisherReview, type PublisherReviewAccess } from "./PublisherReview";
+import { ChapterProofReview, type ProofReviewAccess } from './ProofReview';
 
-export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'abstract' | 'production';
+export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'abstract' | 'production' | 'publisher-review' | 'proofs';
 
 type ChapterPanel = ChapterDetailSection | 'details' | 'history';
 
@@ -21,16 +26,21 @@ const SECTION_HEADING_IDS: Record<ChapterPanel, string> = {
   feedback: 'feedback-revisions-heading',
   abstract: 'abstract-heading',
   production: 'production-heading',
+  'publisher-review': 'publisher-review-heading',
+  proofs: 'chapter-proofs-heading',
 };
 
 const panelGroups: { label: string; panels: [ChapterPanel, string][] }[] = [
   { label: 'Chapter record', panels: [['details', 'Chapter details'], ['abstract', 'Abstract & bio']] },
   { label: 'Editorial process', panels: [['editorial-work', 'Editorial work'], ['feedback', 'Feedback & revisions'], ['history', 'Stage history']] },
-  { label: 'Publisher handoff', panels: [['production', 'Finalization'], ['readiness', 'Publisher readiness']] },
+  { label: 'Publisher handoff', panels: [['production', 'Finalization'], ['readiness', 'Publisher readiness'], ['publisher-review', 'Publisher review'], ['proofs', 'Proofs']] },
 ];
 
 /** Props for the ChapterDetail component. */
 interface ChapterDetailProps {
+  requirements?: PublisherRequirement[];
+  publisherReview?: PublisherReviewAccess;
+  proofReview?: ProofReviewAccess;
   /** The chapter to edit, or null to create a new one. */
   chapter: Chapter | null;
   /** Optional section to scroll into view and focus when opened. */
@@ -63,6 +73,9 @@ interface ChapterDetailProps {
  */
 export function ChapterDetail({
   chapter,
+  requirements = [],
+  publisherReview,
+  proofReview,
   initialSection,
   closeLabel,
   onClose,
@@ -109,6 +122,7 @@ export function ChapterDetail({
   const hasEditableChanges = Boolean(formData && editableKeys.some(key => {
     const current = (formData as unknown as Record<string, unknown>)[key] ?? '';
     const saved = (lastSavedChapter as unknown as Record<string, unknown> | null)?.[key] ?? '';
+    if (key === 'requirementChecks') return JSON.stringify(current || {}) !== JSON.stringify(saved || {});
     return current !== saved;
   }));
 
@@ -216,6 +230,19 @@ export function ChapterDetail({
   const fileStatus = formData.manuscriptReadyFile
     ? fileChanged ? 'File selected. Save changes to record it.' : 'File reference recorded'
     : fileChanged ? 'File removed. Save changes to update the record.' : 'Approved Word file still needed';
+  const manuscriptAccepted = isPublisherEligible(formData);
+  const acceptanceChanged = formData.publisherManuscriptAcceptance !== lastSavedChapter?.publisherManuscriptAcceptance;
+  const replacingAcceptedFile = fileChanged && !!lastSavedChapter && isPublisherEligible(lastSavedChapter) && !!lastSavedChapter.manuscriptReadyFile;
+
+  const reopenForRevision = () => {
+    setFormData(current => current && ({
+      ...current,
+      publisherManuscriptAcceptance: undefined,
+      editorialWorkStatus: 'open',
+      editorialNextAction: 'revision',
+      editorialActionNote: undefined,
+    }));
+  };
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -231,7 +258,7 @@ export function ChapterDetail({
       if (name === 'editorialWorkStatus' && value !== 'open' && value !== 'not-started') delete next.editorialNextAction;
       const introductionWork = next.editorialWorkScope === 'introduction' && next.editorialWorkStatus !== 'settled';
       if (next.editorialNextAction !== prev.editorialNextAction || (!next.editorialNextAction && !introductionWork)) delete next.editorialActionNote;
-      return next;
+      return applyPublisherAcceptanceChanges(next, prev);
     });
   };
 
@@ -244,9 +271,9 @@ export function ChapterDetail({
       openPanel('details', titleRef.current);
       return;
     }
-    if ((formData.manuscriptReadyFile && (!(formData.manuscriptReadiness === 'ready' || isPublisherEligible(formData)) || !isSafeHistorySource(formData.manuscriptReadyFile) || !/\.docx$/i.test(formData.manuscriptReadyFile.trim()) || !/^[a-f0-9]{64}$/i.test(formData.manuscriptReadyFileSha256 ?? ''))) || (!formData.manuscriptReadyFile && formData.manuscriptReadyFileSha256)) {
+    if (!isSafePublisherFile(formData)) {
       setMessageIsError(true);
-      setMessage('To link a file, mark the chapter Ready (or settled) and choose the approved .docx from the project folder. If the chapter is not ready, clear both file fields.');
+      setMessage('Choose the approved .docx from the project folder or enter its path and SHA-256 together.');
       openPanel('readiness');
       return;
     }
@@ -303,7 +330,9 @@ export function ChapterDetail({
       setFormData(saved);
       setLastSavedChapter(saved);
       setMessageIsError(false);
-      setMessage("Stage record added — no further save is needed.");
+      setMessage(manuscriptAccepted && !isPublisherEligible(saved)
+        ? 'Revision recorded. Accept the chapter again after review.'
+        : 'Stage record added.');
       return { ok: true };
     } catch (error) {
       if ((error as any)?.kind === "duplicate")
@@ -373,14 +402,18 @@ export function ChapterDetail({
   };
 
   const openPanel = (panel: ChapterPanel, field?: HTMLElement | null) => {
+    const previousFocus = document.activeElement;
     setActivePanel(panel);
     requestAnimationFrame(() => {
+      if (!field && document.activeElement !== previousFocus && document.activeElement !== document.body) return;
       const target = field ?? document.getElementById(SECTION_HEADING_IDS[panel]);
       if (!target) return;
       target.scrollIntoView({ block: 'nearest' });
       target.focus({ preventScroll: true });
     });
   };
+
+  const reopenedForPublisher = publisherReview && publisherReviewState(publisherReview.events).reopened.includes(formData.id);
 
   return (
     <dialog ref={modalRef} aria-labelledby="chapter-detail-title" onCancel={event => event.preventDefault()}
@@ -401,18 +434,19 @@ export function ChapterDetail({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <label className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-800 sm:hidden">
+        <label className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-800 sm:[@media(min-height:650px)]:hidden">
           Section
-          <select value={activePanel} onChange={event => openPanel(event.target.value as ChapterPanel)}
+          <select value={activePanel} disabled={busy} onChange={event => openPanel(event.target.value as ChapterPanel)}
             className="min-w-0 rounded-md border border-gray-300 bg-white px-2 py-1.5">
             {panelGroups.map(group => <optgroup key={group.label} label={group.label}>{group.panels.map(([panel, label]) => <option key={panel} value={panel}>{label}</option>)}</optgroup>)}
           </select>
         </label>
-        <nav aria-label="Chapter sections" className="hidden flex-wrap gap-x-5 gap-y-2 border-b border-gray-200 bg-gray-50 px-6 py-2 sm:flex">
+        <nav aria-label="Chapter sections" className="hidden flex-wrap gap-x-5 gap-y-2 border-b border-gray-200 bg-gray-50 px-6 py-2 sm:[@media(min-height:650px)]:flex">
           {panelGroups.map(group => <div role="group" aria-label={group.label} key={group.label}><p className="px-2 text-xs font-semibold text-gray-600">{group.label}</p><div className="flex flex-wrap gap-1">{group.panels.map(([panel, label]) => (
             <button
               key={panel}
               type="button"
+              disabled={busy}
               onClick={() => openPanel(panel)}
               aria-current={activePanel === panel ? 'true' : undefined}
               className={'rounded-md border px-2 py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-focus ' + (activePanel === panel ? 'border-indigo-300 bg-accent-soft text-accent' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:text-accent')}
@@ -465,6 +499,7 @@ export function ChapterDetail({
             )}
             <section hidden={activePanel !== 'editorial-work'} aria-labelledby="editorial-work-heading">
               <h3 id="editorial-work-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-2 focus-visible:outline-2 focus-visible:outline-focus">Editorial worklist</h3>
+              <p className="mb-3 text-sm">Next action · {nextActionOwner(formData)}</p>
               <p className="mb-3 text-sm text-gray-600">Record the current editorial action separately from formal production stages.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <label className="block text-sm font-medium text-gray-700">Chapter group<select name="editorialWorkScope" value={formData.editorialWorkScope ?? ''} onChange={handleChange} className="mt-1 w-full px-3 py-2 border border-gray-300 bg-white rounded-lg"><option value="">Unclassified</option><option value="contributor">Contributor chapter</option><option value="introduction">Introduction</option></select></label>
@@ -492,11 +527,36 @@ export function ChapterDetail({
             </section>
             <section hidden={activePanel !== 'readiness'} aria-labelledby="manuscript-ready-heading">
               <h3 id="manuscript-ready-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-2 focus-visible:outline-2 focus-visible:outline-focus">Publisher readiness</h3>
-              <label className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium text-gray-700">Readiness<select name="manuscriptReadiness" value={formData.manuscriptReadiness ?? ''} onChange={handleChange} className="rounded-lg border border-gray-300 bg-white px-3 py-2"><option value="">Unknown</option><option value="ready">Ready</option><option value="not-ready">Not ready</option></select></label>
-              <p className="mb-3 max-w-[60ch] text-sm text-gray-600">Marking a chapter ready leaves its editorial tasks unchanged. Submission to the publisher is a separate step.</p>
-              {isPublisherEligible(formData) && <p className="mb-3 text-sm font-medium text-gray-800">{formData.manuscriptReadiness === 'ready' ? 'Editorially ready' : 'Eligible from settled editorial work'} · {fileStatus}</p>}
+              <fieldset className="mb-4 space-y-2" disabled={!canEdit || busy}>
+                <legend className="font-medium">Submission materials</legend>
+                <p className="text-sm text-gray-600">{materialsStatus(formData, requirements)}</p>
+                {requirements.map(rule => <label key={rule.id} className="flex items-center justify-between gap-3 text-sm">{rule.label}
+                  <select aria-label={rule.label} className="rounded border p-2" value={formData.requirementChecks?.[rule.id] ?? ''} onChange={event => {
+                    const checks = { ...formData.requirementChecks };
+                    if (event.target.value) checks[rule.id] = event.target.value as RequirementStatus;
+                    else delete checks[rule.id];
+                    setFormData({ ...formData, requirementChecks: checks });
+                  }}>
+                    <option value="">To assess</option><option value="required">Required · outstanding</option>
+                    <option value="complete">Required · complete</option><option value="not-applicable">Not applicable</option>
+                  </select></label>)}
+              </fieldset>
+              <p className="mb-2 text-sm font-semibold text-gray-800">{publisherAcceptanceLabel(formData)}{acceptanceChanged ? ' · Save changes to record this decision' : ''}</p>
+              {manuscriptAccepted ? (
+                <button type="button" onClick={reopenForRevision} className="mb-3 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800">Reopen for revision</button>
+              ) : reopenedForPublisher ? (
+                <p className="mb-3 text-sm">Record the correction and sign-off in <button type="button" onClick={() => openPanel('publisher-review')} className="font-medium text-accent underline underline-offset-4">Publisher review</button>.</p>
+              ) : (
+                <div className="mb-3 space-y-1">
+                  <button type="button" disabled={!canAcceptPublisherManuscript(formData) || replacingAcceptedFile} onClick={() => setFormData(current => current && ({ ...current, publisherManuscriptAcceptance: 'accepted' }))} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 disabled:opacity-60">Accept for publisher manuscript</button>
+                  <p className="text-sm text-gray-600">{!canAcceptPublisherManuscript(formData)
+                    ? 'Settle the editorial work before accepting this chapter.'
+                    : replacingAcceptedFile ? 'Save the file change before accepting this chapter again.' : 'Accept when revisions are complete.'}</p>
+                </div>
+              )}
+              <p className="mb-3 text-sm font-medium text-gray-800">{fileStatus}</p>
               <div className="mb-3 flex flex-wrap items-center gap-3">
-                <button type="button" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={async()=>{if(!window.editorialTracker)return;try{const selected=await window.editorialTracker.selectDocx();if(selected)setFormData(current=>current?{...current,manuscriptReadyFile:selected.fileName,manuscriptReadyFileSha256:selected.sha256}:current);}catch{setMessageIsError(true);setMessage('Could not inspect this file. Choose a readable .docx file and try again.');}}}>Choose approved Word file</button>
+                <button type="button" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={async()=>{if(!window.editorialTracker)return;try{const selected=await window.editorialTracker.selectDocx();if(selected)setFormData(current=>current?applyPublisherAcceptanceChanges({...current,manuscriptReadyFile:selected.fileName,manuscriptReadyFileSha256:selected.sha256},current):current);}catch{setMessageIsError(true);setMessage('Could not inspect this file. Choose a readable .docx file and try again.');}}}>Choose approved Word file</button>
                 <span className="max-w-[55ch] text-xs text-gray-600">Choose a .docx file, then save your changes. Compile Manuscript verifies it before export.</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -698,6 +758,7 @@ export function ChapterDetail({
             </section>
             {/* Feedback & Revisions */}
             <section hidden={activePanel !== 'feedback'} aria-labelledby="feedback-revisions-heading">
+              <p className="mb-3 text-sm"><strong>Next action</strong> · {nextActionOwner(formData)}</p>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b pb-2">
                 <h3 id="feedback-revisions-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-focus">
                   Feedback & Revisions
@@ -710,6 +771,7 @@ export function ChapterDetail({
                   Jump to Stage History
                 </button>
               </div>
+              <p className="mb-4 text-sm">For corrections requested after the volume was sent, open <button type="button" onClick={() => openPanel('publisher-review')} className="font-medium text-accent underline underline-offset-4">Publisher review</button>.</p>
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-sm font-semibold text-gray-900">Outgoing feedback</legend>
                 <div className="grid grid-cols-2 items-end gap-x-3 gap-y-3 sm:gap-x-4">
@@ -957,6 +1019,31 @@ export function ChapterDetail({
               </div>
             </section>
           </form>
+          <section hidden={activePanel !== 'publisher-review'} aria-labelledby="publisher-review-heading">
+            <h3 id="publisher-review-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-focus">Publisher review</h3>
+            <ChapterPublisherReview events={publisherReview?.events ?? []} revision={publisherReview?.revision ?? 0}
+              onRecord={canEdit && publisherReview?.onRecord ? async (command, revision) => {
+                setBusy(true);
+                try { await publisherReview.onRecord?.(command, revision); }
+                finally { setBusy(false); }
+              } : undefined} chapter={lastSavedChapter ?? formData} hasEditableChanges={hasEditableChanges || busy}
+              onOpenReadiness={() => { if (!busy) openPanel('readiness'); }}
+              onOpenEditorialWork={() => { if (!busy) openPanel('editorial-work'); }} />
+          </section>
+          <section hidden={activePanel !== 'proofs'} aria-labelledby="chapter-proofs-heading">
+            <h3 id="chapter-proofs-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-focus">Chapter proofs</h3>
+            {proofReview && <ChapterProofReview {...proofReview} chapter={lastSavedChapter ?? formData} actorLabel={userEmail ?? ''}
+              onOpenHandoff={proofReview.onOpenHandoff ? action => {
+                if (hasEditableChanges || busy) return;
+                modalRef.current?.close();
+                proofReview.onOpenHandoff?.(action);
+              } : undefined}
+              onRecordChapterProof={canEdit && proofReview.onRecordChapterProof ? async (chapterId, command, revision) => {
+                setBusy(true);
+                try { await proofReview.onRecordChapterProof?.(chapterId, command, revision); }
+                finally { setBusy(false); }
+              } : undefined} blocked={hasEditableChanges || busy} />}
+          </section>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-gray-100 bg-gray-50 px-4 py-2 sm:px-6 sm:py-4">
           <button

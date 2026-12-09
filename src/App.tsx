@@ -1,6 +1,6 @@
 import { allTasks, type TaskReportCategory } from './domain/remainingTasks';
 import React, { useRef, useState, useEffect } from 'react';
-import { Chapter, ChapterStageRecord, ProjectState } from './types';
+import { Chapter, ChapterStageRecord, PublisherCommand, ProjectRecordLink, ProjectState } from './types';
 import { Dashboard } from './components/Dashboard';
 import { ChapterList } from './components/ChapterList';
 import { ChapterDetail, type ChapterDetailSection } from './components/ChapterDetail';
@@ -25,9 +25,14 @@ import { hashPortableProjectContents, parsePortableProjectFile, preparePortableP
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
 import { LocalFileTrackerBackend } from './storage/LocalFileTrackerBackend';
 import { saveAppearance, type Appearance } from './appearance';
+import type { ProofReviewAccess } from './components/ProofReview';
+import type { ProductionHandoffAccess, ProductionHandoffAction, ProductionHandoffRequest } from './components/ProductionHandoff';
+import { productionStatus } from '../electron/volume-production.mjs';
 
 type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
 type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
+type ChapterReturnState = { scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean };
+type ProofReturnState = { chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
 
 function localSetupError(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : fallback;
@@ -57,13 +62,25 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [mainFocusFromPointer, setMainFocusFromPointer] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
-  const chapterReturnState = useRef<{ scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean } | null>(null);
+  const chapterReturnState = useRef<ChapterReturnState | null>(null);
+  const [handoffRequest, setHandoffRequest] = useState<ProductionHandoffRequest | undefined>(undefined);
+  const [proofReturn, setProofReturn] = useState<ProofReturnState | undefined>(undefined);
   const compilerTrigger = useRef<HTMLElement | null>(null);
   const [showCompiler, setShowCompiler] = useState(false);
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, left: 0 });
   }, [activeTab]);
+  useEffect(() => {
+    if (activeTab === 'dashboard') return;
+    setHandoffRequest(undefined);
+    if (proofReturn) {
+      setProofReturn(undefined);
+      setShowCompiler(false);
+      compilerTrigger.current = null;
+    }
+  }, [activeTab, proofReturn]);
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
+  const publisherChapterToRefresh = useRef<string | undefined>(undefined);
   const [editingChapterSection, setEditingChapterSection] = useState<ChapterDetailSection | undefined>(undefined);
   const [editingCloseLabel, setEditingCloseLabel] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
@@ -186,6 +203,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     setEditingChapterSection(undefined);
     setEditingCloseLabel(undefined);
     chapterReturnState.current = null;
+    setHandoffRequest(undefined);
+    setProofReturn(undefined);
     setShowCompiler(false);
     compilerTrigger.current = null;
     setTasksQuery('');
@@ -208,6 +227,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setChapters(snapshot.chapters);
       setActivity(snapshot.activity);
       setProjectRevision(snapshot.revision);
+      const refreshedChapter = publisherChapterToRefresh.current && snapshot.chapters.find(chapter => chapter.id === publisherChapterToRefresh.current);
+      if (refreshedChapter) setEditingChapter(chapter => chapter?.id === refreshedChapter.id ? refreshedChapter : chapter);
       if (snapshot.fileHash) setProjectFileHash(snapshot.fileHash);
       if (backupRevision.current !== snapshot.revision) setJsonBackupExportedAt(null);
       setLocalSaveNeedsCopy(false);
@@ -286,8 +307,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     openChapterFromView(chapter, 'Back to Dashboard', section, trigger);
   };
 
-  const openChapterFromChapters = (chapter: Chapter, trigger?: HTMLElement | null) => {
-    openChapterFromView(chapter, 'Back to Chapters', undefined, trigger);
+  const openChapterFromChapters = (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => {
+    openChapterFromView(chapter, 'Back to Chapters', section, trigger);
   };
 
   const openChapterFromTasks = (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null) => {
@@ -309,6 +330,32 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
+  const openProductionHandoff = (action: ProductionHandoffAction, fromProofs = false) => {
+    if (fromProofs && editingChapter) {
+      setProofReturn({ chapterId: editingChapter.id, tab: activeTab, closeLabel: editingCloseLabel, origin: chapterReturnState.current });
+      chapterReturnState.current = null;
+      setEditingChapter(null);
+    } else if (showCompiler && !proofReturn) {
+      closeCompilerModal();
+    }
+    setHandoffRequest({ action });
+    setActiveTab('dashboard');
+  };
+
+  const returnChapter = proofReturn && chapters.find(chapter => chapter.id === proofReturn.chapterId);
+  const returnToProofs = proofReturn && returnChapter ? {
+    chapterId: returnChapter.id,
+    navigate: () => {
+      chapterReturnState.current = proofReturn.origin;
+      setEditingChapter(returnChapter);
+      setEditingChapterSection('proofs');
+      setEditingCloseLabel(proofReturn.closeLabel);
+      setActiveTab(proofReturn.tab);
+      setProofReturn(undefined);
+      setHandoffRequest(undefined);
+    },
+  } : undefined;
+
   // Restore the originating control only after React has removed the modal.
   useEffect(() => {
     if (editingChapter || !chapterReturnState.current) return;
@@ -321,6 +368,24 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
   const canEdit = !localSaveNeedsCopy && (isSharedMode ? sharedProjectCanEdit && !!actorLabel : !!actorLabel);
   const canDelete = canEdit;
+
+  const handleRecordPublisherEvent = async (command: PublisherCommand, expectedRevision: number) => {
+    if (!backend || !canEdit) throw new Error('This project is read-only.');
+    if ('chapterId' in command) publisherChapterToRefresh.current = command.chapterId;
+    try {
+      await backend.recordPublisherEvent(command, expectedRevision, actorLabel);
+    } catch (error) {
+      if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
+        setLocalSaveNeedsCopy(true);
+        throw new Error(FILE_STALE_SAVE_MESSAGE);
+      }
+      throw error;
+    } finally {
+      publisherChapterToRefresh.current = undefined;
+    }
+  };
+
+  const publisherReview = { events: project?.publisherEvents ?? [], revision: projectRevision, onRecord: canEdit ? handleRecordPublisherEvent : undefined };
 
   const handleSaveChapter = async (updatedChapter: Chapter, updateChapterDialog = true) => {
     if (!backend) throw new Error('Tracker backend is not ready.');
@@ -340,6 +405,44 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       }
       throw error;
     }
+  };
+
+  const productionHandoff: ProductionHandoffAccess = {
+    production: project?.production,
+    handoff: project ? productionStatus(project, chapters) : undefined,
+    onOpenHandoff: openProductionHandoff,
+  };
+  const proofReview: ProofReviewAccess = {
+    ...productionHandoff,
+    revision: projectRevision,
+    onRecordChapterProof: canEdit && backend ? async (chapterId, command, revision) => {
+      try {
+        const result = await (command.kind === 'receipt' ? backend.recordTypesetProof(chapterId, command.input, revision, actorLabel)
+          : command.kind === 'review' ? backend.recordProofReview(chapterId, command.cycleId, command.input, revision, actorLabel)
+          : command.kind === 'corrections' ? backend.recordProofCorrections(chapterId, command.cycleId, command.input, revision, actorLabel)
+          : backend.approveFinalProof(chapterId, command.cycleId, command.input, revision, actorLabel));
+        if (result.kind === 'conflict') {
+          throw new Error('This chapter changed while you were reviewing it. Reopen Chapter Detail and review the latest proof records.');
+        }
+        if (result.kind === 'ok') setEditingChapter(current => current?.id === chapterId ? result.new : current);
+      } catch (error) {
+        if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
+          setLocalSaveNeedsCopy(true);
+          throw new Error(FILE_STALE_SAVE_MESSAGE);
+        }
+        throw error;
+      }
+    } : undefined,
+    onRecordProduction: canEdit && backend ? async (kind, chapterIds, revision, details) => {
+      try { await backend.recordProductionDecision(kind, chapterIds, revision, actorLabel, details); }
+      catch (error) {
+        if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
+          setLocalSaveNeedsCopy(true);
+          throw new Error(FILE_STALE_SAVE_MESSAGE);
+        }
+        throw error;
+      }
+    } : undefined,
   };
 
   const handleBatchUpdateChapterFields = async (chapterIds: string[], field: keyof Chapter, value: string) => {
@@ -562,6 +665,43 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     return backend.createInitialProject(nextProjectName, actorLabel);
   };
 
+  const handleSaveProjectRecordLinks = async (links: readonly ProjectRecordLink[], expectedRevision: number) => {
+    if (!backend || !canEdit) throw new Error('This project is read-only.');
+    try {
+      await backend.saveProjectRecordLinks(links, expectedRevision, actorLabel);
+    } catch (error) {
+      if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
+        setLocalSaveNeedsCopy(true);
+        throw new Error(FILE_STALE_SAVE_MESSAGE);
+      }
+      throw error;
+    }
+  };
+
+  const getProjectRecordContext = (): ProjectRecordContext => {
+    if (!project || !openedFileToken.current) throw new Error('Open the project that owns this record first.');
+    return { fileToken: openedFileToken.current, generationId: project.generationId };
+  };
+
+  const pickProjectRecordFile = async () => {
+    try {
+      return (await window.editorialTracker?.pickProjectRecordFile(getProjectRecordContext()))?.reference;
+    } catch (error) {
+      throw new Error(localSetupError(error, 'The project file could not be selected.'));
+    }
+  };
+
+  const openProjectRecord = async (link: ProjectRecordLink) => {
+    const result = await window.editorialTracker?.openProjectRecord({ ...getProjectRecordContext(), recordId: link.id, reference: link.reference });
+    if (!result?.ok) throw new Error(result?.message ?? 'The linked record could not be opened.');
+  };
+
+  const closeProject = async () => {
+    const token = openedFileToken.current;
+    await closeCurrentBackend();
+    if (token) await window.editorialTracker?.closeProjectRecordContext?.(token);
+  };
+
   const handleProjectChoice = (choice: 'import-csv-json' | 'restore-json-backup' | 'scan-existing-folder') => {
     setProjectSetupFocus(choice === 'restore-json-backup' ? 'restore-json' : choice === 'scan-existing-folder' ? 'scan-folder' : 'import-csv-json');
     setActiveTab('backups');
@@ -713,11 +853,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     return configuredBackend;
   };
 
-  const openLocalProject = async (editorLabel: string, contents: string, fileToken: string, initialHash: string) => {
-    const backend = await openPortableBackend('local-file', editorLabel, contents, fileToken, initialHash);
-    if (backend instanceof LocalFileTrackerBackend) await ensureSavedChapterFolders(backend, fileToken);
-    return backend;
-  };
+  const openLocalProject = (editorLabel: string, contents: string, fileToken: string, initialHash: string) =>
+    openPortableBackend('local-file', editorLabel, contents, fileToken, initialHash);
 
   const handleChooseLocalProjectFolder = async () => {
     setStorageBusy(true);
@@ -735,7 +872,19 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
-  const handleCreateLocalProject = async (editorLabel: string, projectName: string, planToken: string) => {
+  const handleCreateProjectTemplates = async (token: string) => {
+    setRuntimeError(null);
+    setSetupMessage('');
+    try {
+      if (!window.editorialTracker?.createProjectTemplatesFromPlan) throw new Error('Templates setup is available in the desktop app.');
+      await window.editorialTracker.createProjectTemplatesFromPlan(token);
+      setSetupMessage('01 Editorial/Templates created.');
+    } catch (error) {
+      throw new Error(localSetupError(error, 'The Templates folder could not be created.'));
+    }
+  };
+
+  const handleCreateLocalProject = async (editorLabel: string, projectName: string, planToken: string, forImport = false) => {
     setStorageBusy(true);
     setRuntimeError(null);
     setSetupMessage('');
@@ -763,6 +912,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       if (!window.editorialTracker?.createLocalProjectFromPlan) throw new Error('Project folder setup is available in the desktop app.');
       const { fileToken, hash } = await window.editorialTracker.createLocalProjectFromPlan(planToken, contents);
       await openLocalProject(editorLabel, contents, fileToken, hash);
+      if (forImport) handleProjectChoice('scan-existing-folder');
+      else setActiveTab('dashboard');
       setSetupMessage('Local project file created.');
     } catch (error) {
       const message = localSetupError(error, 'Local project file could not be created.');
@@ -773,7 +924,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
-  const handleOpenLocalProject = async (editorLabel: string, recentToken?: string) => {
+  const handleOpenLocalProject = async (editorLabel: string, recentToken?: string, forImport = false) => {
     setStorageBusy(true);
     setRuntimeError(null);
     setSetupMessage('');
@@ -788,6 +939,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       if (!result.contents || !result.fileToken) throw new Error('The selected project file could not be opened.');
       const opened = await preparePortableProjectOpen(result.contents);
       await openLocalProject(editorLabel, result.contents, result.fileToken, opened.originalHash);
+      if (forImport) handleProjectChoice('scan-existing-folder');
+      else setActiveTab('dashboard');
     } catch (error) {
       setRuntimeError(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : 'Local project file could not be opened.');
     } finally {
@@ -795,7 +948,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
-  const handleOpenSharedProject = async (editorLabel: string, recentToken?: string) => {
+  const handleOpenSharedProject = async (editorLabel: string, recentToken?: string, forImport = false) => {
     setStorageBusy(true);
     setRuntimeError(null);
     setSetupMessage('');
@@ -830,12 +983,15 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           sharedLock,
           message: lockResult.message || 'Shared project acquired in read-only mode.',
         });
+        setActiveTab('dashboard');
         return;
       }
       await openPortableBackend('shared-folder', editorLabel, result.contents, result.fileToken, opened.originalHash, {
         canEdit: true,
         sharedLock: lockResult.lock ?? null,
       });
+      if (forImport) handleProjectChoice('scan-existing-folder');
+      else setActiveTab('dashboard');
       setSetupMessage('Shared project opened for editing.');
       return;
     } catch (error) {
@@ -855,6 +1011,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         error={runtimeError}
         onChooseLocalProjectFolder={handleChooseLocalProjectFolder}
         onCreateLocalProject={handleCreateLocalProject}
+        onCreateProjectTemplates={handleCreateProjectTemplates}
         onOpenLocalProject={handleOpenLocalProject}
         onOpenSharedProject={handleOpenSharedProject}
       />
@@ -864,7 +1021,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-gray-50 pt-8 font-sans md:flex-row">
       <aside className="project-sidebar flex max-h-[65%] min-h-0 w-full shrink-0 flex-col border-r border-gray-200 bg-white md:max-h-none md:w-64">
         <div className="flex shrink-0 items-center gap-3 border-b border-gray-100 p-3 md:p-6">
-          <img src={editorialMark} alt="" className="h-8 w-8 shrink-0 rounded-lg md:h-10 md:w-10" />
+          <img src={editorialMark} alt="" className="h-8 w-8 shrink-0 rounded-lg md:h-10 md:w-10 md:scale-125" />
           <p className="text-sm font-bold leading-tight text-gray-900 md:text-lg">Book Editorial <span className="md:block">Tracker</span></p>
           <button type="button" aria-expanded={navigationOpen} aria-controls="tracker-menu" onClick={() => setNavigationOpen(open => !open)} className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 md:hidden">
             <Menu aria-hidden="true" className="h-4 w-4" /> Menu
@@ -898,7 +1055,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           <div className="space-y-2 border-t border-gray-100 p-3 md:p-4">
             <button
               type="button"
-              onClick={() => { if (materialsDirty && !window.confirm('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeCurrentBackend().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
+              onClick={() => { if (materialsDirty && !window.confirm('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
               className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100"
             >
               <LogOut aria-hidden="true" className="h-4 w-4" />
@@ -982,13 +1139,33 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               jsonBackupExportedAt={jsonBackupExportedAt ?? ''}
               storageMode={storageKind ?? 'local-file'}
               sharedFolderMessage={sharedProjectLock ? `Shared-folder lock held by ${sharedProjectLock.editorLabel} since ${new Date(sharedProjectLock.acquiredAt).toLocaleString()}.` : ''}
+              projectRevision={projectRevision}
+              canEditRecords={canEdit}
+              onSaveRequirements={async (requirements, revision) => {
+                if (!backend || !canEdit) throw new Error('This project is read-only.');
+                try { await backend.savePublisherRequirements(requirements, revision, actorLabel); }
+                catch (error) {
+                  if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
+                    setLocalSaveNeedsCopy(true);
+                    throw new Error(FILE_STALE_SAVE_MESSAGE);
+                  }
+                  throw error;
+                }
+              }}
+              onSaveRecordLinks={handleSaveProjectRecordLinks}
+              onPickRecordFile={window.editorialTracker?.pickProjectRecordFile ? pickProjectRecordFile : undefined}
+              onOpenRecord={window.editorialTracker?.openProjectRecord ? openProjectRecord : undefined}
               onCreateProject={handleCreateProject}
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
-            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} onOpenChapter={openChapterFromDashboard} onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
+            {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} publisherReview={publisherReview} proofReview={proofReview}
+              handoffRequest={handoffRequest} returnToProofs={returnToProofs} onOpenChapter={openChapterFromDashboard}
+              onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
             {activeTab === 'chapters' && <ChapterList
               chapters={chapters}
+              publisherEvents={project?.publisherEvents}
+              productionHandoff={productionHandoff}
               onOpenMaterials={() => setActiveTab('materials')}
               onOpenCompiler={openCompilerModal}
               projectName={project?.name ?? 'Compiled manuscript'}
@@ -1023,6 +1200,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             {activeTab === 'tasks' && (
               <TasksView
                 chapters={chapters}
+                productionHandoff={productionHandoff}
                 category={taskCategory}
                 onCategoryChange={setTaskCategory}
                 query={tasksQuery}
@@ -1059,6 +1237,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       {showCompiler && (
         <CompileManuscriptModal
           chapters={chapters}
+          publisherEvents={project?.publisherEvents}
+          productionHandoff={productionHandoff}
           projectName={project?.name ?? 'Compiled manuscript'}
           projectContext={openedFileToken.current && projectFileHash ? {
             fileToken: openedFileToken.current,
@@ -1068,12 +1248,15 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           } : undefined}
           onClose={closeCompilerModal}
           onOpenChapter={openChapterFromCompiler}
-          paused={Boolean(editingChapter)}
+          paused={Boolean(editingChapter || proofReturn)}
         />
       )}
 
       {editingChapter && (
         <ChapterDetail
+          requirements={project?.publisherRequirements}
+          publisherReview={publisherReview}
+          proofReview={{ ...proofReview, onOpenHandoff: action => openProductionHandoff(action, true) }}
           chapter={editingChapter}
           initialSection={editingChapterSection}
           closeLabel={editingCloseLabel}

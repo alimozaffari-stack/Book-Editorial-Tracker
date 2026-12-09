@@ -1,16 +1,21 @@
 import { projectOverview } from '../domain/projectOverview';
 import { ProjectOverview } from './ProjectOverview';
+import { ProductionHandoff, type ProductionHandoffAccess } from './ProductionHandoff';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FolderSearch, X } from 'lucide-react';
-import type { Chapter, ChapterStage } from '../types';
+import type { Chapter } from '../types';
+import { stageLabel } from '../domain/chapterStageHistory';
+import { publisherAcceptanceLabel } from '../domain/publisherAcceptance';
 import {
   buildCompileManuscriptRequest,
   buildPublisherSourceCheckRequest,
   compilerStageOptions,
-  defaultCompilerStages,
-  latestCompilerSource,
+  compareChaptersBySequence,
+  compilerSources,
   publisherDocument,
+  workingDraftSource,
   type CompilerMode,
+  type WorkingDraftChoice,
 } from '../domain/manuscriptCompiler';
 
 const allCompilerStages = new Set(compilerStageOptions.map(option => option.value));
@@ -21,10 +26,15 @@ const formatHelp: Record<CompileManuscriptFormat, string> = {
   zip: 'Packages a copy of each selected source document in a ZIP archive.',
 };
 
+import { confirmedSubmissionChapterIds } from '../../electron/publisher-review-history.mjs';
+import { assertPublisherSignoffs } from '../../electron/publisher-review-export.mjs';
+import type { PublisherEvent } from '../types';
 import type { ChapterDetailSection } from './ChapterDetail';
 
 interface CompileManuscriptModalProps {
   chapters: Chapter[];
+  publisherEvents?: PublisherEvent[];
+  productionHandoff?: ProductionHandoffAccess;
   projectName: string;
   projectContext?: CompileManuscriptProjectContext;
   onClose: () => void;
@@ -32,20 +42,30 @@ interface CompileManuscriptModalProps {
   paused?: boolean;
 }
 
-export default function CompileManuscriptModal({ chapters, projectName, projectContext, onClose, onOpenChapter, paused = false }: CompileManuscriptModalProps) {
+export default function CompileManuscriptModal({ chapters, publisherEvents, productionHandoff, projectName, projectContext, onClose, onOpenChapter, paused = false }: CompileManuscriptModalProps) {
   const overview = useMemo(() => projectOverview(chapters), [chapters]);
-  const roster = overview.eligible;
+  const confirmedIds = useMemo(() => confirmedSubmissionChapterIds(publisherEvents), [publisherEvents]);
+  const roster = useMemo(() => confirmedIds ? overview.eligible.filter(chapter => confirmedIds.includes(chapter.id)) : overview.eligible, [overview, confirmedIds]);
   const [mode, setMode] = useState<CompilerMode>(() => roster.length > 0 || chapters.some(c => c.manuscriptReadiness) ? 'publisher' : 'stages');
   const publisher = mode === 'publisher';
-  const conflicts = overview.conflicts;
   const [format, setFormat] = useState<CompileManuscriptFormat>('docx');
   const [template, setTemplate] = useState<File | null>(null);
-  const [selectedStages, setSelectedStages] = useState<Set<ChapterStage>>(() => new Set(defaultCompilerStages));
+  const [draftChoices, setDraftChoices] = useState(() => new Map<string, WorkingDraftChoice>());
   const [includeAbstracts, setIncludeAbstracts] = useState(true);
-  const [includeMetadata, setIncludeMetadata] = useState(true);
+  const [draftMetadata, setDraftMetadata] = useState(true);
+  const [publisherMetadata, setPublisherMetadata] = useState(false);
+  const includeMetadata = publisher ? publisherMetadata : draftMetadata;
+  const setIncludeMetadata = publisher ? setPublisherMetadata : setDraftMetadata;
+  const [includeBios, setIncludeBios] = useState(false);
+  const [omittedBios, setOmittedBios] = useState<Set<string>>(new Set());
+  const [orders, setOrders] = useState<Partial<Record<CompilerMode,string[]>>>({});
+  const [wordLayout, setWordLayout] = useState<'standard' | 'grouped' | 'chapter'>('standard');
+  const [biographyHeading, setBiographyHeading] = useState('Contributor biographies');
+  const [includeContents, setIncludeContents] = useState(true);
   const [legacyFolderToken, setLegacyFolderToken] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [choosingDraftFile, setChoosingDraftFile] = useState(false);
   const [message, setMessage] = useState('');
   const [unavailableSource, setUnavailableSource] = useState<CompileManuscriptResult['unavailableSource']>(undefined);
   const [missingFiles, setMissingFiles] = useState<NonNullable<CompileManuscriptResult['unavailableSources']>>([]);
@@ -56,31 +76,59 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
   const locateButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const focusAfterRecovery = useRef(false);
-  const working = busy || locating;
+  const working = busy || locating || choosingDraftFile;
 
-  const omittedChapters = useMemo(
-    () => chapters.filter(chapter => !latestCompilerSource(chapter, selectedStages)),
-    [chapters, selectedStages],
-  );
-  const sourceCount = publisher ? overview.references.length : chapters.length - omittedChapters.length;
+  const draftRows = useMemo(() => [...chapters].sort(compareChaptersBySequence).map(chapter => {
+    const choice = draftChoices.get(chapter.id);
+    const automatic = workingDraftSource(chapter);
+    return {
+      chapter,
+      options: compilerSources(chapter),
+      approvedFile: publisherDocument(chapter),
+      automatic,
+      source: choice === undefined ? automatic : workingDraftSource(chapter, choice),
+      choice,
+    };
+  }), [chapters, draftChoices]);
+  const included = (publisher ? [...roster] : draftRows.filter(row => row.source).map(row => row.chapter)).sort(compareChaptersBySequence);
+  const orderRanks = new Map((orders[mode] ?? []).map((id,index) => [id,index]));
+  const ordered = included.slice().sort((a,b) => (orderRanks.get(a.id) ?? Infinity) - (orderRanks.get(b.id) ?? Infinity));
+  const moveChapter = (index: number, direction: -1 | 1) => {
+    const ids = ordered.map(c => c.id);
+    const target = index + direction;
+    if (target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    setOrders(previous => ({ ...previous, [mode]: ids }));
+    clearResult();
+  };
+  const availableBios = (publisher ? roster : draftRows.filter(row => row.source).map(row => row.chapter)).filter(c => c.bioText?.trim());
+  const omittedCount = draftRows.filter(row => !row.source).length;
+  const staleDraftChoice = draftRows.some(row => !row.source && row.choice !== undefined && row.choice !== null);
+  const sourceCount = publisher ? roster.filter(chapter => publisherDocument(chapter)).length : chapters.length - omittedCount;
   const pending = publisher ? roster.length - sourceCount : 0;
-  const blockedReason = publisher ? (sourceCount ? '' : roster.length === 0
-    ? 'No eligible chapters. Review readiness to proceed.'
-    : 'Link the approved Word documents for the eligible chapters.')
-    : selectedStages.size === 0
-    ? 'Select at least one stage under Change selected stages and content.'
+  let reviewBlock = '';
+  if (publisher && publisherEvents?.length) {
+    try { assertPublisherSignoffs(roster, publisherEvents); }
+    catch (error) { reviewBlock = error instanceof Error ? error.message : 'Check the publisher review record.'; }
+  }
+  const blockedReason = publisher ? reviewBlock || (sourceCount ? '' : roster.length === 0
+    ? 'No chapters are accepted for the publisher manuscript.'
+    : 'Link an approved Word document for each accepted chapter.')
+    : staleDraftChoice
+    ? 'A selected source is no longer recorded. Choose a source or exclude that chapter.'
     : sourceCount === 0
-      ? 'No sources match these stages. Change the stages or attach a Word document to a chapter.'
+      ? 'Select at least one linked source for the working draft.'
       : '';
   const hasRecordedHash = /^[a-f0-9]{64}$/i.test(unavailableSource?.source.sourceSha256 ?? '');
   const locateLabel = hasRecordedHash ? 'Locate source file' : 'Choose source folder';
   const saveLabel = publisher ? `Save publisher manuscript as ${formatNames[format]}` : sourceCount
-    ? `Save partial export (${sourceCount} chapter${sourceCount === 1 ? '' : 's'}) as ${formatNames[format]}`
-    : 'Save partial export';
+    ? `Save working draft (${sourceCount} chapter${sourceCount === 1 ? '' : 's'}) as ${formatNames[format]}`
+    : 'Save working draft';
   const [checkVersion, setCheckVersion] = useState(0);
-  const checkRequest = useMemo(() => ({ chapters, projectName, projectContext, selectedStages, legacyFolderToken, checkVersion, mode }),
-    [chapters, projectName, projectContext, selectedStages, legacyFolderToken, checkVersion, mode]);
+  const checkRequest = useMemo(() => ({ chapters: mode === 'publisher' ? roster : chapters, projectName, projectContext, draftChoices, legacyFolderToken, checkVersion, mode }),
+    [chapters, roster, projectName, projectContext, draftChoices, legacyFolderToken, checkVersion, mode]);
   const [checked, setChecked] = useState<typeof checkRequest | undefined>(undefined);
+  const [approvedCheck, setApprovedCheck] = useState<typeof checkRequest | undefined>(undefined);
   const [checkError, setCheckError] = useState('');
   const checking = !blockedReason && checked !== checkRequest;
   const verifiedFiles = publisher && !checking && !checkError
@@ -97,7 +145,7 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
           if (!window.editorialTracker?.checkCompilerSources) throw new Error('Open the desktop app to check source files.');
           const request = checkRequest.mode === 'publisher'
             ? buildPublisherSourceCheckRequest(checkRequest.chapters, checkRequest.projectName, checkRequest.projectContext)
-            : buildCompileManuscriptRequest(checkRequest.chapters, checkRequest.projectName, 'docx', checkRequest.selectedStages, false, false, checkRequest.mode);
+            : buildCompileManuscriptRequest(checkRequest.chapters, checkRequest.projectName, 'docx', allCompilerStages, false, false, checkRequest.mode, checkRequest.projectContext, checkRequest.draftChoices);
           const result = await window.editorialTracker.checkCompilerSources({ ...request, legacyFolderToken: checkRequest.legacyFolderToken });
           if (active) {
             setUnavailableSource(result.unavailableSource);
@@ -114,8 +162,9 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
     }
     return () => { active = false; };
   }, [checkRequest, blockedReason]);
-  const saveDisabled = working || checking || Boolean(checkError || unavailableSource || blockedReason || pending);
   const compilationBlocked = Boolean(checkError || unavailableSource || blockedReason || pending);
+  const handoffConfirmed = publisher && approvedCheck === checkRequest;
+  const saveDisabled = working || checking || compilationBlocked || (publisher && !handoffConfirmed);
   const saveAppearance = saveDisabled
     ? 'cursor-not-allowed bg-gray-100 text-gray-600'
     : unavailableSource
@@ -180,15 +229,31 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
     setSavedPath('');
   };
 
-  const toggleStage = (stage: ChapterStage) => {
-    setSelectedStages(current => {
-      const next = new Set(current);
-      if (next.has(stage)) next.delete(stage);
-      else next.add(stage);
+  const setDraftSource = (chapterId: string, choice: WorkingDraftChoice | undefined) => {
+    setDraftChoices(current => {
+      const next = new Map(current);
+      if (choice === undefined) next.delete(chapterId);
+      else next.set(chapterId, choice);
       return next;
     });
     clearResult();
     setUnavailableSource(undefined);
+  };
+
+  const chooseDraftFile = async (chapterId: string) => {
+    if (!window.editorialTracker?.selectDocx) {
+      setMessage('Open the desktop app to choose a Word file.');
+      return;
+    }
+    setChoosingDraftFile(true);
+    try {
+      const file = await window.editorialTracker.selectDocx();
+      if (file) setDraftSource(chapterId, { kind: 'file', fileName: file.fileName, sha256: file.sha256 });
+    } catch {
+      setMessage(`Could not open the Word file for ${chapterId}. Choose a readable .docx file.`);
+    } finally {
+      setChoosingDraftFile(false);
+    }
   };
 
   const compile = async () => {
@@ -198,13 +263,40 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
       return;
     }
     setBusy(true);
+    setApprovedCheck(undefined);
     clearResult();
     setUnavailableSource(undefined);
     try {
       const request = buildCompileManuscriptRequest(
-        chapters, projectName, format, selectedStages, includeAbstracts, includeMetadata, mode, projectContext,
+        publisher ? roster : chapters, projectName, format, allCompilerStages, includeAbstracts, includeMetadata, mode, projectContext, draftChoices,
       );
+      if (includeBios) {
+        const selected = new Map(availableBios.filter(c => !omittedBios.has(c.id)).map(c => [c.id, c]));
+        for (const row of request.chapters) {
+          const c = selected.get(row.id);
+          if (c) {
+            row.includeBio = true;
+            if (!publisher) row.bioText = c.bioText;
+          }
+        }
+      }
+      if (format === 'docx') {
+        request.wordLayout = wordLayout;
+        request.biographyHeading = biographyHeading.trim() || 'Contributor biographies';
+        request.includeContents = includeContents;
+        const byId = new Map(chapters.map(c => [c.id, c]));
+        for (const row of request.chapters) {
+          const c = byId.get(row.id);
+          row.contributorName = c?.contributorName;
+          if (wordLayout !== 'standard') row.institutionalAffiliation = c?.institutionalAffiliation;
+        }
+      }
+      request.chapterOrder = ordered.map(c => c.id);
       request.legacyFolderToken = legacyFolderToken;
+      if (publisher) {
+        request.publisherHandoffConfirmed = handoffConfirmed;
+        request.includeContents = includeContents;
+      }
       if (format === 'docx' && template) {
         request.template = { fileName: template.name, bytes: new Uint8Array(await template.arrayBuffer()) };
       }
@@ -266,7 +358,7 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
         onClick={() => onOpenChapter(chapter, 'readiness')}>
         Review readiness for {chapter.id}: {chapter.title}
       </button>
-    ) : <span>{chapter.id}: {chapter.title}</span>}</li>
+    ) : <span>{chapter.id}: {chapter.title}</span>} · {publisherAcceptanceLabel(chapter)}</li>
   ));
   const recoveryMessage = unavailableSource
     ? `Source unavailable for ${unavailableSource.chapterId}${unavailableSource.source.sourceFileName ? ` · ${unavailableSource.source.sourceFileName}` : ''}.`
@@ -301,12 +393,14 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
               onChange={event => { setMode(event.target.value as CompilerMode); clearResult(); }}
               className="max-w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-gray-900">
               <option value="publisher">Publisher manuscript</option>
-              <option value="stages">Partial stage export</option>
+              <option value="stages">Working draft</option>
             </select>
           </label>
+          {publisher && productionHandoff?.handoff && <ProductionHandoff {...productionHandoff} disabled={working} />}
+          {reviewBlock && <p role="status" className="rounded border p-3 text-sm">{reviewBlock}</p>}
           {publisher && roster.length === 0 && (
             <section aria-labelledby="review-readiness-title" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              <h3 id="review-readiness-title" className="font-semibold">No chapters are eligible for publisher compilation</h3>
+              <h3 id="review-readiness-title" className="font-semibold">No chapters are accepted for the publisher manuscript</h3>
               {chapters.length > 0 && <ul className="space-y-1">{readinessRows(chapters.slice(0, 3))}</ul>}
               {chapters.length > 3 && (
                 <details>
@@ -315,12 +409,12 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
                 </details>
               )}
               <p>{chapters.length
-                ? 'Mark a chapter ready and link its approved Word document.'
+                ? 'Accept a chapter in Publisher readiness and link its approved Word document.'
                 : 'Add chapters to the project before reviewing publisher readiness.'}</p>
               {chapters.length > 0 && (
                 <button type="button" onClick={() => { setMode('stages'); clearResult(); }}
                   className="rounded font-medium text-indigo-700 underline underline-offset-4">
-                  Switch to partial stage export instead
+                  Switch to working draft
                 </button>
               )}
             </section>
@@ -375,14 +469,20 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
                   onClick={() => { setMode('stages'); clearResult(); }}
                   className="rounded text-xs font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
-                  Switch to partial stage export instead
+                  Switch to working draft
                 </button>
               </div>
             </section>
           )}
           <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
             {publisher ? <>
-              <p className="font-medium text-gray-900">{roster.length} editorially eligible · {sourceCount} file reference{sourceCount === 1 ? '' : 's'} recorded</p>
+              <p className="font-medium text-gray-900">{confirmedIds ? `${roster.length} accepted chapter${roster.length === 1 ? '' : 's'} in the recorded submission` : `${roster.length} accepted for publisher manuscript`} · {sourceCount} file reference{sourceCount === 1 ? '' : 's'} recorded</p>
+              {roster.length > 0 && (overview.needsAcceptance.length > 0 || overview.underRevision.length > 0) && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer font-medium text-accent">Under revision · {overview.underRevision.length} · Acceptance needed · {overview.needsAcceptance.length}</summary>
+                  <ul className="mt-2 space-y-1">{readinessRows([...overview.underRevision, ...overview.needsAcceptance])}</ul>
+                </details>
+              )}
               {roster.length > 0 && <details className="mt-2">
                 <summary className="cursor-pointer font-medium text-accent">View chapter file status</summary>
               <ul className="mt-2 divide-y divide-gray-200/80">{roster.map(chapter => {
@@ -418,27 +518,43 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
                 );
               })}</ul>
               </details>}
-              {conflicts.length > 0 && <p className="mt-2 font-medium text-amber-900">Review conflicting editorial and readiness decisions: {conflicts.map(c => c.id).join(', ')}.</p>}
             </> : <>
-              <p className="font-medium text-amber-900">Partial / internal production-stage export — not a complete publisher handoff.</p>
-              <p className="mt-1">{sourceCount} of {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} linked to a source in the selected stages.</p>
-              <p className="mt-1 text-sm">Selected stages: {compilerStageOptions.filter(option => selectedStages.has(option.value)).map(option => option.label).join(', ') || 'None'}.</p>
-            </>}
-            {!publisher && selectedStages.size > 0 && omittedChapters.length > 0 && (
-              <details className="mt-2">
-                <summary className="cursor-pointer font-medium">{omittedChapters.length} chapter{omittedChapters.length === 1 ? '' : 's'} will be omitted</summary>
-                <ul className="mt-2 list-disc space-y-1 pl-5">
-                  {omittedChapters.map(chapter => (
-                    <li key={chapter.id}>
-                      <span className="font-medium">{chapter.id} · {chapter.title}</span>
-                      <span className="block text-gray-600">
-                        {latestCompilerSource(chapter, allCompilerStages) ? 'Source is in an unselected stage.' : 'No active manuscript source is linked.'}
-                      </span>
+              <p className="font-medium text-gray-900">{sourceCount} included · {omittedCount} omitted from the working draft</p>
+              <fieldset disabled={working} className="mt-3">
+                <legend className="font-medium text-gray-900">Source for each chapter</legend>
+                <ul className="mt-1 divide-y divide-gray-200">
+                  {draftRows.map(({ chapter, options, approvedFile, automatic, source, choice }) => (
+                    <li key={chapter.id} className="py-2">
+                      <label className="block">
+                        <span className="block font-medium">{chapter.id} · {chapter.title}</span>
+                        <select className="mt-1 w-full rounded border border-gray-300 bg-white p-1.5"
+                          value={choice === null ? 'omit' : choice === undefined ? 'automatic' : typeof choice === 'string' ? `source:${choice}` : choice.kind}
+                          onChange={event => {
+                            const value = event.target.value;
+                            if (value === 'file') return;
+                            setDraftSource(chapter.id, value === 'automatic' ? undefined : value === 'omit' ? null
+                              : value === 'approved' ? { kind: 'approved' } : value.slice('source:'.length));
+                          }}>
+                          <option value="automatic">{automatic ? `Automatic · ${automatic.stage === 'working-draft-file'
+                            ? 'Approved Word file' : stageLabel({ stage: automatic.stage, roundNumber: automatic.roundNumber })}` : 'Omitted · No Word source linked'}</option>
+                          {typeof choice === 'string' && !source && <option value={`source:${choice}`} disabled>Selected source is no longer recorded</option>}
+                          {options.map(record => <option key={record.id} value={`source:${record.id}`}>{stageLabel(record)} · {record.effectiveOn}{record.sourceFileName ? ` · ${record.sourceFileName}` : ''}</option>)}
+                          {approvedFile && <option value="approved">Approved Word file · {approvedFile.sourceFileName}</option>}
+                          {!approvedFile && choice && typeof choice === 'object' && choice.kind === 'approved' && (
+                            <option value="approved" disabled>Approved Word file is no longer linked</option>
+                          )}
+                          {choice && typeof choice === 'object' && choice.kind === 'file' && <option value="file">Chosen for this draft · {choice.fileName}</option>}
+                          <option value="omit">Exclude chapter</option>
+                        </select>
+                      </label>
+                      <button type="button" onClick={() => void chooseDraftFile(chapter.id)}
+                        aria-label={`Choose Word file for this draft for ${chapter.id}`}
+                        className="mt-1 text-sm font-medium text-accent underline underline-offset-4">Choose Word file for this draft</button>
                     </li>
                   ))}
                 </ul>
-              </details>
-            )}
+              </fieldset>
+            </>}
           </div>
           <fieldset disabled={working} aria-describedby="export-format-help">
             <legend className="mb-2 text-sm font-semibold text-gray-900">Export format</legend>
@@ -487,25 +603,41 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
             </details>
           )}
 
+          {ordered.length > 1 && <details className="rounded-lg border border-gray-200 px-4 py-3">
+            <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">Chapter order</summary>
+            <p className="my-2 text-sm text-gray-600">Applies to this compile, including its table of contents.</p>
+            <ol className="space-y-2">{ordered.map((c,i) => <li key={c.id} className="flex items-center gap-2 text-sm">
+              <span className="min-w-0 flex-1">{i+1}. {c.id} · {c.title}</span>
+              {([-1,1] as const).map(d => <button key={d} type="button" className="rounded border px-2 py-1 disabled:opacity-40"
+                disabled={working || i+d<0 || i+d>=ordered.length} aria-label={`Move ${c.id} ${d<0?'up':'down'}`} onClick={()=>moveChapter(i,d)}>{d<0?'Up':'Down'}</button>)}
+            </li>)}</ol>
+            <button type="button" disabled={working || !orders[mode]} onClick={()=>{setOrders(previous=>({...previous,[mode]:undefined}));clearResult();}} className="mt-2 text-sm underline disabled:opacity-40">Restore chapter ID order</button>
+          </details>}
           <details className="rounded-lg border border-gray-200 px-4 py-3">
-            <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">{publisher ? 'Content options' : 'Change selected stages and content'}</summary>
-            {!publisher && <fieldset disabled={working} className="mt-4">
-              <legend className="mb-2 text-sm font-medium text-gray-900">Which stages can supply a document?</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {compilerStageOptions.map(option => (
-                  <label key={option.value} className="flex min-h-7 items-center gap-2 text-sm text-gray-700">
-                    <input type="checkbox" checked={selectedStages.has(option.value)} onChange={() => toggleStage(option.value)} className="rounded border-gray-300 text-indigo-600" />
-                    {option.label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>}
+            <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">Content options</summary>
 
             <fieldset disabled={working} className="mt-4">
               <legend className="mb-2 text-sm font-medium text-gray-900">Extra content</legend>
               <div className="space-y-2">
+                {(publisher || format === 'docx') && <>
+                  <p className="text-sm text-gray-600">Each chapter includes its recorded author name. A source ZIP lists authors separately and preserves the original files.</p>
+                  <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeContents} onChange={event => { setIncludeContents(event.target.checked); clearResult(); }} /> Table of contents with chapter titles and authors</label>
+                </>}
+                {format === 'docx' && <label className="block text-sm">Word layout
+                  <select className="ml-2 rounded border p-1" value={wordLayout} onChange={e=>{setWordLayout(e.target.value as typeof wordLayout); clearResult();}}>
+                    <option value="standard">Abstracts with chapters, biographies at the end</option>
+                    <option value="grouped">Biographies together, then abstracts, then chapters</option>
+                    <option value="chapter">Each chapter with biography, affiliation and abstract</option>
+                  </select></label>}
+                {format === 'docx' && includeBios && wordLayout !== 'chapter' && <label className="block text-sm">Biographies heading
+                  <input className="ml-2 rounded border p-1" value={biographyHeading} maxLength={100} onChange={e=>{setBiographyHeading(e.target.value);clearResult();}} /></label>}
                 <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeAbstracts} onChange={event => { setIncludeAbstracts(event.target.checked); clearResult(); }} /> Chapter abstracts</label>
-                <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeMetadata} onChange={event => { setIncludeMetadata(event.target.checked); clearResult(); }} /> Chapter and source metadata</label>
+                <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeBios} onChange={e => { setIncludeBios(e.target.checked); clearResult(); }} /> Contributor biographies</label>
+                {includeBios && <fieldset className="ml-6 space-y-1"><legend className="text-sm text-gray-600">{availableBios.length ? 'Include these recorded biographies' : 'No biographies recorded for the included chapters.'}</legend>
+                  {availableBios.map(c => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!omittedBios.has(c.id)} onChange={e => {
+                    const next = new Set(omittedBios); if (e.target.checked) next.delete(c.id); else next.add(c.id); setOmittedBios(next); clearResult();
+                  }} />{c.id} · {c.contributorName || c.title}</label>)}</fieldset>}
+                <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeMetadata} onChange={event => { setIncludeMetadata(event.target.checked); clearResult(); }} /> {publisher ? 'Additional metadata (email, affiliation and source details)' : 'Chapter and source metadata'}</label>
               </div>
             </fieldset>
           </details>
@@ -516,6 +648,13 @@ export default function CompileManuscriptModal({ chapters, projectName, projectC
           </details>
         </div>
         <div className="shrink-0 border-t border-gray-200 px-4 py-2.5 sm:px-6 sm:py-3">
+          {publisher && !checking && !compilationBlocked && (
+            <label className="mb-2 flex items-start gap-2 text-sm text-gray-800">
+              <input type="checkbox" className="mt-0.5" checked={handoffConfirmed} disabled={working}
+                onChange={event => setApprovedCheck(event.target.checked ? checkRequest : undefined)} />
+              Revisions are complete and I approve these chapters for publisher handoff.
+            </label>
+          )}
           <div id="compile-status" role="status" className={footerMessage || (unavailableSource && message) ? 'mb-2 max-h-[14dvh] overflow-y-auto break-words text-xs sm:text-sm text-gray-700' : 'sr-only'}>
             {footerMessage && <p className="text-pretty">{footerMessage}</p>}
             {unavailableSource && !locating && message && (
