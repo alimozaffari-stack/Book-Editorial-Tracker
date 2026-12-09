@@ -1,5 +1,5 @@
 import { Chapter, ChapterDiscrepancy, ChapterStageRecord } from '../types';
-import { activeStageConflicts, chapterStageRank, formatStageEffectiveDate } from './chapterStageHistory';
+import { activeStageConflicts, chapterStageRank, formatStageEffectiveDate, stageLabel } from './chapterStageHistory';
 
 export interface DerivedCurrentStage { key: string; label: string; record?: ChapterStageRecord; }
 export interface ChapterProgress { currentStage: DerivedCurrentStage; currentWordCount?: number; discrepancies: ChapterDiscrepancy[]; }
@@ -39,12 +39,7 @@ export function deriveCurrentStage(chapter: Chapter): DerivedCurrentStage {
   const active = (chapter.submissions ?? []).filter(record => record.state === 'active').sort((a, b) => chapterStageRank(b) - chapterStageRank(a) || b.effectiveOn.localeCompare(a.effectiveOn));
   const record = active[0];
   if (record) {
-    const label = record.stage === 'revision'
-      ? `Revision ${String(record.roundNumber ?? 1).padStart(2, '0')}`
-      : record.stage === 'feedback-sent'
-        ? `Feedback round ${record.roundNumber ?? 0}`
-        : record.stage.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase());
-    return { key: record.stage, label, record };
+    return { key: record.stage, label: stageLabel(record), record };
   }
   if (yes(chapter.typesetSubmission)) return { key: 'typeset-submission', label: 'Typeset submission' };
   if (yes(chapter.publisherSubmission)) return { key: 'publisher-submission', label: 'Publisher submission' };
@@ -63,6 +58,18 @@ export function findChapterDiscrepancies(chapter: Chapter): ChapterDiscrepancy[]
     result.push({ code: 'legacy-abstract-status', severity: 'cleanup', field: 'initialAbstractSubmitted', message: `${source} The imported legacy status is ${abstractPresence.legacyStatus}.` });
   }
   if (yes(chapter.initialChapterSubmission) && !abstractPresence.present) result.push({ code: 'missing-abstract-evidence', severity: 'cleanup', field: 'initialAbstractSubmitted', message: 'Initial manuscript is marked complete, but no abstract evidence is recorded.' });
+  const current = deriveCurrentStage(chapter);
+  if (current.record) {
+    const imported = [
+      { value: chapter.typesetSubmission, stage: 'typeset-submission' as const, label: 'Typeset submission' },
+      { value: chapter.publisherSubmission, stage: 'publisher-submission' as const, label: 'Publisher submission' },
+      { value: chapter.revision01Submitted, stage: 'revision' as const, label: 'Revision 01' },
+      { value: chapter.feedbackSent, stage: 'feedback-sent' as const, label: 'Feedback sent' },
+      { value: chapter.initialChapterSubmission, stage: 'initial-manuscript' as const, label: 'Initial manuscript' },
+    ].find(item => yes(item.value) && chapterStageRank({ stage: item.stage }) > chapterStageRank(current.record!));
+    if (imported) result.push({ code: 'legacy-stage-ahead', severity: 'cleanup', field: 'submissions',
+      message: `Imported milestone: ${imported.label}. Active stage history: ${current.label}. Review both records; the imported milestone may be later.` });
+  }
   for (const conflict of activeStageConflicts(chapter.submissions)) {
     const details = conflict.records.map(record => {
       const wordCount = record.wordCount ?? record.calculatedWordCount;

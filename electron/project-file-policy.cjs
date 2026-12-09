@@ -1,6 +1,10 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { validateProduction } = require('./volume-production.mjs');
+const { validatePublisherEvents } = require('./publisher-review-history.mjs');
+const { validateProjectRecordLinks } = require('./project-record-links.mjs');
+const { clearEditorialDeletionReceipts, prepareEditorialSave } = require('./editorial-save-transition.cjs');
 
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_TOKENS = 50;
@@ -32,6 +36,9 @@ function validateProjectFileContents(contents) {
   if (parsed.format !== FORMAT || parsed.version !== 1) throw new Error('Invalid project file format.');
   if (!Number.isInteger(parsed.projectRevision) || parsed.projectRevision < 0) throw new Error('Invalid project file revision.');
   if (!parsed.project || !Array.isArray(parsed.chapters) || !Array.isArray(parsed.activity)) throw new Error('Invalid project file data.');
+  if (parsed.project.production !== undefined) validateProduction(parsed.project.production);
+  if (parsed.project.publisherEvents !== undefined) validatePublisherEvents(parsed.project.publisherEvents);
+  if (parsed.project.recordLinks !== undefined) validateProjectRecordLinks(parsed.project.recordLinks);
 }
 
 function parseProjectFileContents(contents) {
@@ -44,7 +51,28 @@ function readValidatedProjectFile(filePath) {
   return { contents, parsed: parseProjectFileContents(contents) };
 }
 
-function writeProjectFileAtomically(filePath, contents) {
+function publishNewProjectFile(temporaryPath, filePath) {
+  try {
+    try {
+      fs.linkSync(temporaryPath, filePath);
+    } catch (error) {
+      // Some shared-folder providers do not support hard links. Keep exclusive creation there too.
+      if (!['EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(error.code)) throw error;
+      fs.copyFileSync(temporaryPath, filePath, fs.constants.COPYFILE_EXCL);
+      const copy = fs.openSync(filePath, 'r+');
+      try {
+        fs.fsyncSync(copy);
+      } finally {
+        fs.closeSync(copy);
+      }
+    }
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('A file already exists there. Choose a new name for the project copy.');
+    throw error;
+  }
+}
+
+function writeProjectFileAtomically(filePath, contents, { createNew = false } = {}) {
   const maxAttempts = 5;
   let temporaryPath;
   let fd;
@@ -71,7 +99,8 @@ function writeProjectFileAtomically(filePath, contents) {
     fs.fsyncSync(fd);
     fs.closeSync(fd);
     fd = undefined;
-    fs.renameSync(temporaryPath, filePath);
+    if (createNew) publishNewProjectFile(temporaryPath, filePath);
+    else fs.renameSync(temporaryPath, filePath);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
     try {
@@ -167,6 +196,7 @@ function createProjectFilePolicy(options) {
     const filePath = result.filePaths[0];
     const contents = fs.readFileSync(filePath, 'utf8');
     validateProjectFileContents(contents);
+    clearEditorialDeletionReceipts(filePath);
     return { cancelled: false, contents, fileToken: rememberFile(filePath, LOCAL_MODE) };
   }
 
@@ -185,14 +215,23 @@ function createProjectFilePolicy(options) {
   }
 
   async function saveProjectFile(fileToken, expectedHash, contents) {
-    validateProjectFileContents(contents);
+    const next = parseProjectFileContents(contents);
     if (typeof expectedHash !== 'string' || !/^[0-9a-f]{64}$/i.test(expectedHash)) return { ok: false, message: 'Invalid project file hash.' };
     const filePath = resolveToken(fileToken, LOCAL_MODE);
-    const currentContents = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
+    if (!fs.existsSync(filePath)) return { ok: false, message: 'The project file is missing. Save As to keep your changes.' };
+    const currentContents = fs.readFileSync(filePath, 'utf8');
     const currentHash = hashProjectFileContents(currentContents);
     if (currentHash !== expectedHash) return { ok: false, message: 'The project file changed on disk. Save As to keep your changes.' };
+    let commitEditorialSave;
+    try {
+      commitEditorialSave = prepareEditorialSave(parseProjectFileContents(currentContents), next, filePath, fileToken, currentHash);
+    } catch (error) {
+      return { ok: false, message: error.message };
+    }
+    const hash = hashProjectFileContents(contents);
     writeProjectFileAtomically(filePath, contents);
-    return { ok: true, hash: hashProjectFileContents(contents), message: 'Project file saved.' };
+    commitEditorialSave(hash);
+    return { ok: true, hash, message: 'Project file saved.' };
   }
 
   async function saveProjectFileAs(contents) {
@@ -205,7 +244,8 @@ function createProjectFilePolicy(options) {
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
     if (isGoogleDrivePath(result.filePath)) throw new Error('Choose a local project file outside Google Drive.');
-    writeProjectFileAtomically(result.filePath, contents);
+    writeProjectFileAtomically(result.filePath, contents, { createNew: true });
+    clearEditorialDeletionReceipts(result.filePath);
     return { cancelled: false, fileToken: rememberFile(result.filePath, LOCAL_MODE), hash: hashProjectFileContents(contents) };
   }
 
@@ -218,7 +258,8 @@ function createProjectFilePolicy(options) {
       filters: [{ name: 'Book Editorial Tracker project', extensions: ['json', 'betp'] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true };
-    writeProjectFileAtomically(result.filePath, contents);
+    writeProjectFileAtomically(result.filePath, contents, { createNew: true });
+    clearEditorialDeletionReceipts(result.filePath);
     return { cancelled: false, fileToken: rememberFile(result.filePath, SHARED_MODE), hash: hashProjectFileContents(contents) };
   }
 
@@ -250,6 +291,7 @@ function createProjectFilePolicy(options) {
       const filePath = resolveToken(token, mode);
       if (!fs.existsSync(filePath)) throw new Error('This project moved or is unavailable. Open its current location using the file picker.');
       const { contents } = readValidatedProjectFile(filePath);
+      if (mode === LOCAL_MODE) clearEditorialDeletionReceipts(filePath);
       return { cancelled: false, contents, fileToken: rememberFile(filePath, mode) };
     },
     assertLocalProjectPath(filePath) {

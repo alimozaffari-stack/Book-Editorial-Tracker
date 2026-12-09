@@ -11,6 +11,33 @@ test('Forge configuration exposes a Windows maker', async () => {
   const loaded = await import('../forge.config.js');
   const config = loaded.default || loaded;
   assert.ok(config.makers.some((maker) => maker.name === '@electron-forge/maker-squirrel'));
+  assert.ok(config.makers.find(maker => maker.name === '@electron-forge/maker-squirrel').config.additionalFiles
+    .some(file => file.src === 'LICENSES.chromium.html' && file.target === 'lib\\net45'));
+});
+
+test('installer verification requires byte-identical Chromium notices in the NuGet payload', async () => {
+  const { verifyInstallerAgainstRuntime } = await import('../scripts/verify-installer.mjs');
+  const { default: JSZip } = await import('jszip');
+  const root = mkdtempSync(join(tmpdir(), 'bet-notices-'));
+  try {
+    const app = join(root, 'app');
+    mkdirSync(join(app, 'resources'), { recursive: true });
+    const zip = new JSZip();
+    for (const name of ['Book Editorial Tracker.exe', 'resources/app.asar', 'LICENSES.chromium.html']) {
+      writeFileSync(join(app, name), name);
+      zip.file('lib/net45/' + name, name);
+    }
+    writeFileSync(join(root, 'Book Editorial Tracker-test Setup.exe'), 'fixture');
+    const verify = async () => {
+      writeFileSync(join(root, 'book_editorial_tracker-test-full.nupkg'), await zip.generateAsync({ type: 'nodebuffer' }));
+      return verifyInstallerAgainstRuntime({ packageDir: app, installerDir: root, version: 'test' });
+    };
+    assert.match((await verify()).chromiumNoticesSha256, /^[a-f0-9]{64}$/);
+    zip.file('lib/net45/LICENSES.chromium.html', 'different');
+    await assert.rejects(verify, /Hash mismatch.*LICENSES\.chromium/);
+    zip.remove('lib/net45/LICENSES.chromium.html');
+    await assert.rejects(verify, /Missing.*LICENSES\.chromium/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('packaging excludes development source but keeps runtime dependencies', async () => {

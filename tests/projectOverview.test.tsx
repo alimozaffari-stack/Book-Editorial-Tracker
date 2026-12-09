@@ -8,6 +8,10 @@ import { allTasks, filterTaskReport, taskReportCsv } from '../src/domain/remaini
 import { Dashboard } from '../src/components/Dashboard';
 import { TasksView } from '../src/components/TasksView';
 import CompileManuscriptModal from '../src/components/CompileManuscriptModal';
+import { ChapterProofReview, VolumeProduction } from '../src/components/ProofReview';
+import { ChapterList } from '../src/components/ChapterList';
+import { PublisherReview } from '../src/components/PublisherReview';
+import type { Chapter } from '../src/types';
 
 const openIds = ['CH04', 'CH08', 'CH10'];
 const eligibleIds = ['CH01', 'CH02', 'CH03', 'CH05', 'CH06', 'CH07', 'CH09', 'CH11'];
@@ -29,15 +33,105 @@ const fixture = Array.from({ length: 12 }, (_, i) => {
 });
 const ids = (chapters: {id: string}[]) => chapters.map(c => c.id);
 
-test('legacy-shaped book shows three open chapters, eight eligible and unresolved file references in each overview', () => {
+test('Proofs offers the same direct first-submission action as volume production', () => {
+  const handoff = {
+    action: 'submission' as const,
+    eligibleChapterIds: [], current: false, approved: false,
+    message: 'Record first submission before recording production clearance.',
+  };
+  const chapter = fixture[3];
+  const access = { revision: 0, handoff, onOpenHandoff: () => {}, onRecordProduction: async () => {} };
+  for (const html of [
+    renderToStaticMarkup(<ChapterProofReview {...access} chapter={chapter} blocked={false} actorLabel="Editor" />),
+    renderToStaticMarkup(<VolumeProduction {...access} chapters={fixture} onOpenChapter={() => {}} />),
+  ]) {
+    assert.match(html, /<button[^>]*>Record first submission<\/button>/);
+    assert.match(html, /Record first submission before recording production clearance\./);
+    assert.doesNotMatch(html, /<button[^>]*>Record production clearance<\/button>/);
+  }
+});
+
+test('an inconsistent clearance remains visible as a saved record and cannot enable chapter proof entry', () => {
+  const handoff = {
+    action: 'reconcile' as const,
+    eligibleChapterIds: [], current: false, approved: false,
+    message: 'Recorded production clearance has no publisher submission.',
+  };
+  const production = { chapterIds: ['CH03'], clearedBy: 'Editor', clearedAt: '2026-12-07T08:00:00Z' };
+  const access = { revision: 0, production, handoff, onOpenHandoff: () => {}, onRecordChapterProof: async () => {} };
+  const html = renderToStaticMarkup(<ChapterProofReview {...access} chapter={fixture[3]} blocked={false} actorLabel="Editor" />);
+  assert.match(html, /Recorded production clearance has no publisher submission\./);
+  assert.doesNotMatch(html, /Record typeset proof receipt/);
+});
+
+test('the saved production roster is consistent on Dashboard, Chapters, Proofs and Tasks', () => {
+  const handoff = {
+    action: 'proofs' as const, current: true, approved: false, eligibleChapterIds: ['CH00', 'CH03'],
+    message: 'Production clearance recorded for the current publisher submission.',
+  };
+  const production = { chapterIds: ['CH03'], clearedBy: 'Editor', clearedAt: '2026-12-07T08:00:00Z' };
+  const productionHandoff = { handoff, production };
+  const roster = fixture.slice(0, 4);
+  const editorAccess = { ...productionHandoff, revision: 1, onRecordChapterProof: async () => {} };
+  const screens = [
+    renderToStaticMarkup(<VolumeProduction {...editorAccess} chapters={roster} onOpenChapter={() => {}} />),
+    renderToStaticMarkup(<ChapterList chapters={roster} productionHandoff={productionHandoff} projectName="Fictional"
+      canEdit={false} canDelete={false} onEdit={() => {}} onBatchUpdate={async () => {}} onCreate={async () => ({ created: [], skipped: [] })}
+      onDelete={async () => {}} onImportChapters={() => {}} />),
+    renderToStaticMarkup(<ChapterProofReview {...editorAccess} chapter={roster[3]} blocked={false} actorLabel="Editor" />),
+    renderToStaticMarkup(<TasksView chapters={roster} productionHandoff={productionHandoff} />),
+  ];
+  assert.match(screens[0], /Saved production roster \(1\)<\/h3>.*Open proofs for CH03:/);
+  assert.doesNotMatch(screens[0], /Open proofs for CH00:/);
+  for (const html of screens) assert.match(html, /Production clearance recorded for the current publisher submission\./);
+  for (const html of screens.slice(1)) assert.match(html, /Saved production roster \(1\) · CH03/);
+  assert.match(screens[2], /<button[^>]*>Record typeset proof receipt<\/button>/);
+  const outside = renderToStaticMarkup(<ChapterProofReview {...editorAccess} chapter={roster[0]} blocked={false} actorLabel="Editor" />);
+  assert.match(outside, /Chapter is outside the saved production roster/);
+  assert.doesNotMatch(outside, /Record typeset proof receipt/);
+});
+
+test('historical submission links to the chapter whose current acceptance needs review', () => {
+  const chapter = fixture[3];
+  const html = renderToStaticMarkup(<PublisherReview revision={1} chapters={[chapter]} onOpenChapter={() => {}} events={[{
+    kind: 'first-submission', historical: true, chapterIds: [chapter.id], round: 1, effectiveOn: '',
+    note: '', recordedBy: 'Editor', recordedAt: '2026-12-07T08:00:00Z', snapshot: [{ chapterId: chapter.id, title: chapter.title, file: '', sha256: '' }],
+  }]} />);
+  assert.match(html, /Review chapters against the current submission/);
+  assert.match(html, /aria-label="Review readiness for CH03: Fictional chapter 3"/);
+});
+
+test('unsupported stored approval offers corrections and superseded proof offers revised receipt only', () => {
+  const chapter: Chapter = { ...fixture[3], proofCycles: [{ id: 'old-proof', round: 1, corrections: [],
+    reviews: [{ id: 'review', role: 'editor', reviewer: 'Editor', status: 'corrections-requested' }],
+    finalApproval: { approvedBy: 'Editor' },
+  }] };
+  const handoff = { current: true, approved: false, eligibleChapterIds: [chapter.id], action: 'proofs' as const, message: 'Production clearance recorded.' };
+  const production = { chapterIds: [chapter.id], clearedBy: 'Editor', clearedAt: '2026-12-07T08:00:00Z' };
+  const access = { handoff, chapter, revision: 0, blocked: false, actorLabel: 'Editor', onRecordChapterProof: async () => {} };
+  const unsupported = renderToStaticMarkup(<ChapterProofReview {...access} production={production} />);
+  assert.match(unsupported, /Recorded proof approval requires review/);
+  assert.match(unsupported, /<button[^>]*>Record corrections returned<\/button>/);
+  assert.doesNotMatch(unsupported, /Record final proof approval|Record revised proof receipt/);
+
+  const superseded = renderToStaticMarkup(<ChapterProofReview {...access}
+    production={{ ...production, supersededProofs: [{ chapterId: chapter.id, cycleId: 'old-proof' }] }} />);
+  assert.match(superseded, /Awaiting revised proof/);
+  assert.match(superseded, /<button[^>]*>Record revised proof receipt<\/button>/);
+  assert.match(superseded, /Proof round history/);
+  assert.doesNotMatch(superseded, /Record final proof approval|Record corrections returned/);
+});
+
+test('legacy book keeps editorial counts and has no publisher acceptance until recorded', () => {
   const before = JSON.stringify(fixture);
   const o = projectOverview(fixture);
   assert.deepEqual(ids(o.open), openIds);
   assert.deepEqual(ids(o.unclassified), openIds);
   assert.deepEqual(ids(o.introductions), ['CH00']);
-  assert.deepEqual(ids(o.eligible), eligibleIds);
-  assert.deepEqual(ids(o.references), ['CH01','CH02']);
-  assert.equal(o.missingReferences.length, 6);
+  assert.deepEqual(ids(o.eligible), []);
+  assert.deepEqual(ids(o.references), []);
+  assert.equal(o.needsAcceptance.length, 12);
+  assert.equal(o.missingReferences.length, 0);
   assert.equal(o.productionChecks.length, 12);
   const rendered = [
     renderToStaticMarkup(<Dashboard chapters={fixture} onOpenChapter={() => {}} onViewChapters={() => {}}/>),
@@ -45,8 +139,8 @@ test('legacy-shaped book shows three open chapters, eight eligible and unresolve
     renderToStaticMarkup(<CompileManuscriptModal chapters={fixture} projectName="Fictional" onClose={() => {}}/>),
   ];
   for (const html of rendered) {
-    for (const label of ['Current work and readiness', 'Eligible for publisher compilation', 'Open contributor chapters',
-      'Next action unclassified', 'Introduction work', 'File references recorded', 'File references missing']) assert.ok(html.includes(label));
+    for (const label of ['Editorial work and file preparation', 'Accepted for publisher manuscript', 'Under revision', 'Acceptance needed', 'Open contributor chapters',
+      'Next action unclassified', 'Introduction work', 'Approved file references recorded', 'Approved file references missing']) assert.ok(html.includes(label));
     assert.match(html, /CH04, CH08, CH10/);
   }
   const work = rendered[0].indexOf('Editorial work</h2>');
@@ -69,11 +163,12 @@ test('classification and report filters change action names without losing work 
   assert.deepEqual(ids(filterTaskReport(records, 'Feedback to Send').map(row => row.chapter)), ['CH10']);
 });
 
-test('settled contributor with blank readiness is eligible while preserving explicit decisions, conflicts and unfinished introduction separation', async () => {
+test('acceptance survives reopen separately from legacy decisions and unfinished introduction work', async () => {
   const { parsePortableProjectFile, serializePortableProjectFile } = await import('../src/storage/projectFileFormat');
   const legacySettledBlank = createChapter({ id: 'CH01', title: 'Legacy settled blank', contributorName: 'Writer A' });
   legacySettledBlank.editorialWorkScope = 'contributor';
   legacySettledBlank.editorialWorkStatus = 'settled';
+  legacySettledBlank.publisherManuscriptAcceptance = 'accepted';
 
   const legacySettledWithFile = createChapter({ id: 'CH02', title: 'Legacy settled with file', contributorName: 'Writer B' });
   legacySettledWithFile.editorialWorkScope = 'contributor';
@@ -117,8 +212,8 @@ test('settled contributor with blank readiness is eligible while preserving expl
   assert.equal(reopened.chapters.find(c => c.id === 'CH02')?.manuscriptReadiness, undefined);
 
   const o = projectOverview(reopened.chapters);
-  assert.deepEqual(ids(o.eligible), ['CH01', 'CH02']);
-  assert.deepEqual(ids(o.references), ['CH02']);
+  assert.deepEqual(ids(o.eligible), ['CH01']);
+  assert.deepEqual(ids(o.references), []);
   assert.deepEqual(ids(o.missingReferences), ['CH01']);
   assert.deepEqual(ids(o.open), ['CH04']);
   assert.deepEqual(ids(o.introductions), ['CH00', 'CH00B']);
@@ -126,5 +221,5 @@ test('settled contributor with blank readiness is eligible while preserving expl
   assert.equal(filterTaskReport(reopened.chapters, allTasks).some(row => row.chapter.id === 'CH01'), false);
 
   const modalHtml = renderToStaticMarkup(<CompileManuscriptModal chapters={[introUnfinished, legacySettledBlank]} projectName="Legacy Book" onClose={() => {}} />);
-  assert.match(modalHtml, /1 editorially eligible · 0 file references recorded/);
+  assert.match(modalHtml, /1 accepted for publisher manuscript · 0 file references recorded/);
 });

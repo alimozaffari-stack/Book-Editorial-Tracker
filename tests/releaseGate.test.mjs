@@ -171,17 +171,19 @@ test('post-build gate requires the exact verified setup and successful installed
   const evidence = () => ({
     acceptance: receipt(), expectations: expected, commit: expected.commit,
     setupSha256: hash('9'), exeSha256: expected.exeSha256, asarSha256: expected.asarSha256,
-    acceptanceSha256: hash('f'),
+    acceptanceSha256: hash('f'), chromiumNoticesSha256: hash('c'),
     verification: { passed: true, sourceCommit: expected.commit, installerSha256: hash('9'),
       exeSha256: expected.exeSha256, asarSha256: expected.asarSha256, differences: [],
-      runtimeFilesChecked: 10, verifiedAt: '2026-01-01T00:00:00Z' },
+      runtimeFilesChecked: 10, chromiumNoticesSha256: hash('c'), verifiedAt: '2026-01-01T00:00:00Z' },
     installation: { schema: 1, sourceCommit: expected.commit, setupSha256: hash('9'),
       installedExeSha256: expected.exeSha256, installedAsarSha256: expected.asarSha256,
-      acceptanceReceiptSha256: hash('f'), installPassed: true, launchPassed: true,
+      acceptanceReceiptSha256: hash('f'), installedChromiumNoticesSha256: hash('c'), installPassed: true, launchPassed: true,
       installedAt: '2026-01-01T00:01:00Z', launchedAt: '2026-01-01T00:02:00Z' },
   });
   assert.doesNotThrow(() => validatePublishingEvidence(evidence()));
   for (const mutate of [
+    e => { delete e.verification.chromiumNoticesSha256; }, e => { delete e.installation.installedChromiumNoticesSha256; },
+    e => { e.installation.installedChromiumNoticesSha256 = hash('d'); },
     e => { delete e.verification; }, e => { delete e.installation; },
     e => { e.verification.passed = false; }, e => { e.verification.differences.push('mismatch'); },
     e => { e.verification.sourceCommit = 'old'; }, e => { e.verification.installerSha256 = hash('a'); },
@@ -210,14 +212,15 @@ test('post-build gate hashes the actual files and rejects a changed or missing s
     const acceptanceBytes = JSON.stringify(accepted);
     const json = (name, value) => { const file = join(root, name); writeFileSync(file, JSON.stringify(value)); return file; };
     mkdirSync(join(root, 'resources'));
+    writeFileSync(join(root, 'LICENSES.chromium.html'), 'notices');
     const setupPath = join(root, 'Setup.exe'); writeFileSync(setupPath, setup);
     writeFileSync(join(root, 'Book Editorial Tracker.exe'), exe);
     writeFileSync(join(root, 'resources', 'app.asar'), asar);
     const acceptancePath = join(root, 'acceptance.json'); writeFileSync(acceptancePath, acceptanceBytes);
     const args = { setupPath, packageDir: root, acceptancePath, commit: expected.commit,
       expectationsPath: json('expectations.json', localExpected),
-      verificationPath: json('verification.json', { passed: true, sourceCommit: expected.commit, installerSha256: sha(setup), exeSha256: sha(exe), asarSha256: sha(asar), differences: [], runtimeFilesChecked: 2, verifiedAt: '2026-01-01T00:00:00Z' }),
-      installationPath: json('installation.json', { schema: 1, sourceCommit: expected.commit, setupSha256: sha(setup), installedExeSha256: sha(exe), installedAsarSha256: sha(asar), acceptanceReceiptSha256: sha(acceptanceBytes), installPassed: true, launchPassed: true, installedAt: '2026-01-01T00:01:00Z', launchedAt: '2026-01-01T00:02:00Z' }) };
+      verificationPath: json('verification.json', { passed: true, sourceCommit: expected.commit, installerSha256: sha(setup), exeSha256: sha(exe), asarSha256: sha(asar), differences: [], runtimeFilesChecked: 2, chromiumNoticesSha256: sha('notices'), verifiedAt: '2026-01-01T00:00:00Z' }),
+      installationPath: json('installation.json', { schema: 1, sourceCommit: expected.commit, setupSha256: sha(setup), installedExeSha256: sha(exe), installedAsarSha256: sha(asar), acceptanceReceiptSha256: sha(acceptanceBytes), installedChromiumNoticesSha256: sha('notices'), installPassed: true, launchPassed: true, installedAt: '2026-01-01T00:01:00Z', launchedAt: '2026-01-01T00:02:00Z' }) };
     assert.doesNotThrow(() => enforcePublishingGate(args));
     writeFileSync(setupPath, 'changed');
     assert.throws(() => enforcePublishingGate(args));

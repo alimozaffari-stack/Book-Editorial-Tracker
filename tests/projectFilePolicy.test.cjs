@@ -7,6 +7,7 @@ const test = require('node:test');
 const {
   createProjectFilePolicy,
   hashProjectFileContents,
+  validateProjectFileContents,
   writeProjectFileAtomically,
 } = require('../electron/project-file-policy.cjs');
 
@@ -29,6 +30,63 @@ function validContents(name = 'Local') {
     activity: [],
   });
 }
+
+test('volume approval uses the current submission, selected production roster and latest approved proofs', () => {
+  const { productionDecision, productionStatus } = require('../electron/volume-production.mjs');
+  const t='2026-12-09T00:00:00Z', ids=['A','B'];
+  const rows=['A','B','C'].map(id=>({id,title:id,publisherManuscriptAcceptance:'accepted'}));
+  assert.throws(()=>productionDecision({},rows,'clear',ids,'Editor',t),/Record first submission/i);
+  const publisherEvents=[{kind:'first-submission',round:1,recordedAt:t,recordedBy:'Editor',effectiveOn:'',note:'',
+    snapshot:ids.map(chapterId=>({chapterId,title:chapterId,file:'',sha256:''}))}];
+  const submitted={publisherEvents};
+  const formerlyUnlinked={...submitted,production:{clearedAt:t,clearedBy:'Past editor',chapterIds:ids,submissionRound:1,publisherEventCount:1}};
+  assert.equal(productionStatus(formerlyUnlinked,rows).action,'reconcile');
+  assert.throws(()=>productionDecision(submitted,rows,'clear',['C'],'Editor',t),/submission/i);
+  const production=productionDecision(submitted,rows,'clear',ids,'Editor',t);
+  assert.deepEqual(production.chapterIds,ids);
+  const cleared={...submitted,production};
+  assert.equal(production.submissionRecordedAt,t);
+  assert.throws(()=>productionDecision(cleared,rows,'approve',ids,'Editor',t),/approval/);
+  const reviewed=rows.map(c=>({...c,proofCycles:[{id:'p',round:1,reviews:[
+    {id:'e',role:'editor',reviewer:'Editor',status:'approved'},
+    {id:'a',role:'author',reviewer:'Contributor',status:'not-applicable'},
+  ],corrections:[],finalApproval:{approvedBy:'Editor'}}]}));
+  assert.throws(()=>productionDecision(cleared,reviewed,'approve',['A'],'Editor',t),/roster/);
+  assert.match(productionStatus(cleared,rows.slice(1)).message,/A/);
+  const approved=productionDecision(cleared,reviewed,'approve',ids,'Editor',t);
+  assert.equal(approved.approvedBy,'Editor');
+  assert.equal(productionStatus({...submitted,production:approved},reviewed).approved,true);
+  const revised=[{...reviewed[0],proofCycles:[...reviewed[0].proofCycles,{id:'p2',round:2,reviews:[],corrections:[]}]},reviewed[1]];
+  assert.equal(productionStatus({...submitted,production:approved},revised).approved,false);
+});
+
+test('a superseded proof remains historical when its chapter leaves and rejoins the production roster', () => {
+  const { assertChapterProofAvailable, productionDecision } = require('../electron/volume-production.mjs');
+  const year='2026-12-09T00:00:00Z', ids=['A','B'];
+  const rows=ids.map(id=>({id,title:id,publisherManuscriptAcceptance:'accepted',
+    proofCycles:[{id:`old-${id}`,round:1,reviews:[],corrections:[]}]}));
+  const eventInfo={round:1,recordedAt:year,recordedBy:'Editor',effectiveOn:'',note:'Publisher feedback confirmed.'};
+  const publisherEvents=[{...eventInfo,kind:'first-submission',snapshot:ids.map(chapterId=>({chapterId,title:chapterId,file:'',sha256:''}))}];
+  const project={publisherEvents,production:{clearedAt:year,clearedBy:'Prior editor',chapterIds:ids}};
+  const confirm=chapterIds=>productionDecision(project,rows,'reconcile',chapterIds,'Editor',year,{note:'Confirmed with the publisher.'});
+  const feedback=()=>publisherEvents.push({...eventInfo,kind:'feedback',chapterIds:[]});
+  project.production=confirm(ids);
+  assert.throws(()=>assertChapterProofAvailable(project,rows,'B','review'),/revised typeset proof/i);
+  feedback();
+  project.production=confirm(['A']);
+  assert.throws(()=>assertChapterProofAvailable(project,rows,'B','review'),/production proof set/i);
+  feedback();
+  project.production=confirm(ids);
+  assert.throws(()=>assertChapterProofAvailable(project,rows,'B','review'),/revised typeset proof/i);
+  assert.doesNotThrow(()=>assertChapterProofAvailable(project,rows,'B','typeset-proof-received'));
+});
+
+test('desktop rejects a resubmission without any earlier submission and accepts legacy files', () => {
+  const doc = JSON.parse(validContents());
+  assert.doesNotThrow(()=>validateProjectFileContents(JSON.stringify(doc)));
+  doc.project.publisherEvents = [{kind:'resubmission',round:36,effectiveOn:'',note:'',recordedBy:'Editor',recordedAt:'2026-01-01T00:00:00Z',snapshot:[]}];
+  assert.throws(()=>validateProjectFileContents(JSON.stringify(doc)), /round|submission/i);
+});
 
 test('project-file policy returns opaque tokens only when choosing a file', async () => {
   const root = tempRoot();

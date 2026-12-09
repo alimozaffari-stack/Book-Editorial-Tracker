@@ -2,6 +2,7 @@ import { Chapter, ChapterStageRecord } from '../types';
 import { isSafeProjectReference } from './projectReference';
 
 import { chapterMaterialsError } from './chapterMaterials';
+import { validateProofCycles } from './proofProduction';
 
 const stages = new Set(['abstract', 'initial-manuscript', 'feedback-sent', 'revision', 'final-manuscript', 'publisher-submission', 'typeset-submission']);
 
@@ -16,7 +17,7 @@ export function isSafeChapterId(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length < 100 && !/[\\/]/.test(value);
 }
 
-export function isSafeChapterMetadata(chapter: Pick<Chapter, 'id' | 'title' | 'folderUrl' | 'feedbackLink' | 'materials' | 'contributorDeclarations' | 'historyResolutions' | 'editorialActionNote' | 'editorialNextAction' | 'imageListRequirement' | 'indexingTermsRequirement' | 'editorialWorkStatus' | 'editorialWorkScope' | 'manuscriptReadiness' | 'manuscriptReadyFile' | 'manuscriptReadyFileSha256'>): boolean {
+export function isSafeChapterMetadata(chapter: Pick<Chapter, 'id' | 'title' | 'folderUrl' | 'feedbackLink' | 'materials' | 'contributorDeclarations' | 'historyResolutions' | 'editorialActionNote' | 'editorialNextAction' | 'imageListRequirement' | 'indexingTermsRequirement' | 'editorialWorkStatus' | 'editorialWorkScope' | 'manuscriptReadiness' | 'publisherManuscriptAcceptance' | 'manuscriptReadyFile' | 'manuscriptReadyFileSha256'>): boolean {
   return isSafeChapterId(chapter.id) && typeof chapter.title === 'string' && chapter.title.trim().length > 0 && chapter.title.length < 500
     && isSafeProjectReference(chapter.folderUrl ?? '') && isSafeProjectReference(chapter.feedbackLink ?? '')
     && !chapterMaterialsError(chapter) && isSafeHistoryResolutions(chapter.historyResolutions)
@@ -29,13 +30,18 @@ export function isSafeChapterMetadata(chapter: Pick<Chapter, 'id' | 'title' | 'f
         || (!!chapter.editorialNextAction && (chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started')))))
     && [chapter.imageListRequirement, chapter.indexingTermsRequirement].every(value => value === undefined || value === 'required' || value === 'not-applicable')
     && (chapter.manuscriptReadiness === undefined || ['ready', 'not-ready'].includes(chapter.manuscriptReadiness))
-    && (chapter.manuscriptReadyFile
-      ? (chapter.manuscriptReadiness === 'ready'
-          || (!chapter.manuscriptReadiness && chapter.editorialWorkScope === 'contributor' && chapter.editorialWorkStatus === 'settled'))
-        && isSafeHistorySource(chapter.manuscriptReadyFile)
-        && /\.docx$/i.test(chapter.manuscriptReadyFile.trim())
-        && /^[a-f0-9]{64}$/i.test(chapter.manuscriptReadyFileSha256 ?? '')
-      : !chapter.manuscriptReadyFileSha256);
+    && (chapter.publisherManuscriptAcceptance === undefined || chapter.publisherManuscriptAcceptance === 'accepted')
+    && isSafePublisherFile(chapter);
+}
+
+export function isSafeProofProduction(chapter: Pick<Chapter, 'proofCycles'>): boolean { return validateProofCycles(chapter.proofCycles); }
+
+export function isSafePublisherFile(chapter: Pick<Chapter, 'manuscriptReadyFile' | 'manuscriptReadyFileSha256'>): boolean {
+  const file = chapter.manuscriptReadyFile;
+  const hash = chapter.manuscriptReadyFileSha256;
+  return file !== undefined && file !== ''
+    ? isSafeHistorySource(file) && /\.docx$/i.test(file.trim()) && typeof hash === 'string' && /^[a-f0-9]{64}$/i.test(hash.trim())
+    : hash === undefined || hash === '';
 }
 
 export function isSafeStageRecord(record: ChapterStageRecord): boolean {

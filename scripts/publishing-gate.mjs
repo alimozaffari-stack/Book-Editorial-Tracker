@@ -9,10 +9,11 @@ const same = (a, b) => typeof a === 'string' && typeof b === 'string'
   && /^[a-f0-9]{64}$/i.test(a) && /^[a-f0-9]{64}$/i.test(b) && a.toLowerCase() === b.toLowerCase();
 const time = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) ? Date.parse(value) : NaN;
 
-export function validatePublishingEvidence({ acceptance, expectations, verification, installation, commit, setupSha256, exeSha256, asarSha256, acceptanceSha256 }) {
+export function validatePublishingEvidence({ acceptance, expectations, verification, installation, commit, setupSha256, exeSha256, asarSha256, acceptanceSha256, chromiumNoticesSha256 }) {
   validateReceipt(acceptance, { ...expectations, commit, exeSha256, asarSha256 });
   if (!verification || verification.passed !== true || verification.sourceCommit !== commit
     || !same(verification.installerSha256, setupSha256) || !same(verification.exeSha256, exeSha256)
+    || !same(verification.chromiumNoticesSha256, chromiumNoticesSha256)
     || !same(verification.asarSha256, asarSha256) || !Array.isArray(verification.differences)
     || verification.differences.length !== 0 || !Number.isInteger(verification.runtimeFilesChecked)
     || verification.runtimeFilesChecked < 1 || !Number.isFinite(time(verification.verifiedAt))) {
@@ -25,6 +26,7 @@ export function validatePublishingEvidence({ acceptance, expectations, verificat
     || installation.installPassed !== true || installation.launchPassed !== true
     || !same(installation.setupSha256, setupSha256)
     || !same(installation.installedExeSha256, exeSha256) || !same(installation.installedAsarSha256, asarSha256)
+    || !same(installation.installedChromiumNoticesSha256, chromiumNoticesSha256)
     || !same(installation.acceptanceReceiptSha256, acceptanceSha256)
     || !Number.isFinite(installedAt) || !Number.isFinite(launchedAt)
     || verifiedAt > installedAt || installedAt > launchedAt || launchedAt > Date.now()) {
@@ -41,6 +43,7 @@ export function enforcePublishingGate({ setupPath, packageDir, acceptancePath, e
     acceptanceSha256: hash(acceptanceBytes), setupSha256: hash(fs.readFileSync(setupPath)),
     exeSha256: hash(fs.readFileSync(`${packageDir}/Book Editorial Tracker.exe`)),
     asarSha256: hash(fs.readFileSync(`${packageDir}/resources/app.asar`)),
+    chromiumNoticesSha256: hash(fs.readFileSync(`${packageDir}/LICENSES.chromium.html`)),
   });
 }
 

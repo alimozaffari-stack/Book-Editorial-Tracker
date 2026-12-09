@@ -11,23 +11,27 @@ function compareChaptersBySequence(left, right) {
     || chapterCollator.compare(String(left?.title ?? ''), String(right?.title ?? ''));
 }
 
-function isPublisherEligible(chapter) {
+function canAcceptPublisherManuscript(chapter) {
   if (!chapter || typeof chapter !== 'object') return false;
   if (chapter.editorialWorkStatus === 'open' || chapter.editorialWorkStatus === 'not-started') return false;
-  if (chapter.editorialWorkScope === 'introduction' && chapter.editorialWorkStatus !== 'settled') return false;
-  if (chapter.manuscriptReadiness === 'not-ready') return false;
-  if (chapter.manuscriptReadiness === 'ready') return true;
-  return chapter.editorialWorkScope === 'contributor' && chapter.editorialWorkStatus === 'settled';
+  return chapter.editorialWorkScope !== 'introduction' || chapter.editorialWorkStatus === 'settled';
+}
+
+function isPublisherEligible(chapter) {
+  return chapter?.publisherManuscriptAcceptance === 'accepted' && canAcceptPublisherManuscript(chapter);
 }
 
 function publisherRoster(chapters) {
   return (Array.isArray(chapters) ? chapters : []).filter(isPublisherEligible).sort(compareChaptersBySequence);
 }
 
+const { assertPublisherSignoffs } = require('./publisher-review-export.mjs');
+const { confirmedSubmissionChapterIds } = require('./publisher-review-history.mjs');
+
 function publisherEligibilityConflicts(chapters) {
   return (Array.isArray(chapters) ? chapters : [])
     .filter(chapter =>
-      (chapter?.manuscriptReadiness === 'ready' && !isPublisherEligible(chapter))
+      (chapter?.manuscriptReadiness === 'ready' && !canAcceptPublisherManuscript(chapter))
       || (chapter?.manuscriptReadiness === 'not-ready' && chapter?.editorialWorkStatus === 'settled'))
     .sort(compareChaptersBySequence);
 }
@@ -117,9 +121,11 @@ async function validatePublisherCompileRequest({
     throw new Error(`Publisher export blocked: saved project contains duplicate chapter IDs (${savedDuplicateIds.join(', ')}).`);
   }
 
-  const authorisedRoster = publisherRoster(savedProject.chapters);
+  const confirmedRoster = confirmedSubmissionChapterIds(savedProject.project?.publisherEvents);
+  const authorisedRoster = publisherRoster(savedProject.chapters).filter(chapter => !confirmedRoster || confirmedRoster.includes(chapter.id));
+  assertPublisherSignoffs(authorisedRoster, savedProject.project?.publisherEvents);
   if (authorisedRoster.length === 0) {
-    throw new Error('Publisher export blocked: the saved project has no chapters eligible for publisher compilation.');
+    throw new Error('Publisher export blocked: the saved project has no chapters explicitly accepted for the publisher manuscript.');
   }
 
   const requestChapters = Array.isArray(request?.chapters) ? request.chapters : [];
@@ -265,7 +271,20 @@ async function validatePublisherCompileRequest({
   };
 }
 
+// Apply presentation order only to chapters already selected or independently authorised.
+function inCompileOrder(chapters, order) {
+  if (order === undefined) return chapters;
+  const byId = new Map(chapters.map(c => [c.id, c]));
+  if (!Array.isArray(order) || byId.size !== chapters.length || order.length !== chapters.length ||
+      new Set(order).size !== chapters.length || order.some(id => !byId.has(id))) {
+    throw new Error('Chapter order must contain each included chapter exactly once.');
+  }
+  return order.map(id => byId.get(id));
+}
+
 module.exports = {
+  inCompileOrder,
+  assertPublisherSignoffs,
   compareChaptersBySequence,
   findDuplicateIds,
   isPublisherEligible,

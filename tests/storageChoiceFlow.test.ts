@@ -14,11 +14,15 @@ test('storage chooser offers local and shared files without cloud account setup'
       error: null,
       onChooseLocalProjectFolder: async () => ({ cancelled: true }),
       onCreateLocalProject: async () => {},
+      onCreateProjectTemplates: async () => {},
       onOpenLocalProject: async () => {},
       onOpenSharedProject: async () => {},
     }),
   );
   assert.match(html, /Choose project folder/);
+  assert.match(html, /Start a new book/);
+  assert.match(html, /Open a Tracker project/);
+  assert.match(html, /Import an existing book/);
   assert.doesNotMatch(html, />Create project</);
   assert.match(html, /Open local project/);
   assert.match(html, /Open shared project file/);
@@ -33,6 +37,7 @@ test('storage chooser uses one labeled editor name for all project actions', () 
       error: null,
       onChooseLocalProjectFolder: async () => ({ cancelled: true }),
       onCreateLocalProject: async () => {},
+      onCreateProjectTemplates: async () => {},
       onOpenLocalProject: async () => {},
       onOpenSharedProject: async () => {},
     }),

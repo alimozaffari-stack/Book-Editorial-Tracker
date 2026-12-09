@@ -17,6 +17,7 @@ function loadMainHarness(t) {
   const webContentsListeners = new Map();
   const appListeners = new Map();
   const openExternalCalls = [];
+  const openPathCalls = [];
   let dialogOpenResult = { canceled: true, filePaths: [] };
   let dialogSaveResult = { canceled: true };
   let saveDialogCalls = 0;
@@ -80,7 +81,8 @@ function loadMainHarness(t) {
         return Promise.resolve();
       },
       showItemInFolder() {},
-      openPath() {
+      openPath(file) {
+        openPathCalls.push(file);
         return Promise.resolve('');
       },
     },
@@ -135,6 +137,7 @@ function loadMainHarness(t) {
     ipcHandlers,
     webContentsListeners,
     openExternalCalls,
+    openPathCalls,
     setOpenDialogResult(result) {
       dialogOpenResult = result;
     },
@@ -154,6 +157,62 @@ function loadMainHarness(t) {
     },
   };
 }
+
+test('proposal and contract records open only saved HTTPS links or documents inside the active project', async (t) => {
+  const harness = loadMainHarness(t);
+  const projectDir = path.join(harness.userDataDir, 'synthetic-book');
+  const otherDir = path.join(harness.userDataDir, 'outside-book');
+  fs.mkdirSync(projectDir);
+  fs.mkdirSync(otherDir);
+  const filename = path.join(projectDir, 'signed contract.pdf');
+  const outsideFile = path.join(otherDir, 'outside.pdf');
+  const projectFile = path.join(projectDir, 'book.betp');
+  fs.writeFileSync(filename, 'Synthetic contract');
+  fs.writeFileSync(outsideFile, 'Synthetic outside file');
+  const recordLinks = [
+    { id: 'proposal', kind: 'proposal', label: 'Proposal', reference: 'https://publisher.example.org/restricted/proposal' },
+    { id: 'contract', kind: 'contract', label: 'Signed contract', reference: 'signed contract.pdf' },
+    { id: 'external', kind: 'amendment', label: 'Escaped file', reference: 'escape/outside.pdf' },
+  ];
+  fs.writeFileSync(projectFile, JSON.stringify({ format: 'book-editorial-tracker-project', version: 1, projectRevision: 1,
+    project: { generationId: 'record-test', recordLinks }, chapters: [], activity: [] }));
+  const activeEvent = { sender: {} };
+  harness.setOpenDialogResult({ canceled: false, filePaths: [projectFile] });
+  const opened = await harness.ipcHandlers.get('choose-project-file')(activeEvent);
+  const context = { fileToken: opened.fileToken, generationId: 'record-test' };
+  const pick = harness.ipcHandlers.get('pick-project-record-file');
+  const open = harness.ipcHandlers.get('open-project-record');
+  const contract = { ...context, recordId: 'contract', reference: 'signed contract.pdf' };
+
+  harness.setOpenDialogResult({ canceled: true, filePaths: [] });
+  assert.deepEqual(await pick(activeEvent, context), {});
+  harness.setOpenDialogResult({ canceled: false, filePaths: [filename] });
+  assert.deepEqual(await pick(activeEvent, context), { reference: 'signed contract.pdf' });
+  harness.setOpenDialogResult({ canceled: false, filePaths: [outsideFile] });
+  const attached = await pick(activeEvent, context);
+  const second = await pick(activeEvent, context);
+  assert.equal(attached.reference, '01 Editorial/Contract and proposal/' + path.basename(outsideFile));
+  assert.notEqual(second.reference, attached.reference);
+  assert.deepEqual(fs.readFileSync(path.join(projectDir, attached.reference)), fs.readFileSync(outsideFile));
+  assert.equal((await open({ sender: {} }, contract)).ok, false);
+  assert.equal((await open(activeEvent, { ...contract, generationId: 'old-generation' })).ok, false);
+  assert.equal((await open(activeEvent, { ...contract, reference: path.basename(outsideFile) })).ok, false);
+  await t.test('a project-relative path cannot follow a link outside the project', async (nested) => {
+    try { fs.symlinkSync(otherDir, path.join(projectDir, 'escape'), 'junction'); }
+    catch (error) {
+      if (error.code !== 'EPERM') throw error;
+      return nested.skip('The host sandbox cannot create a directory link.');
+    }
+    assert.equal((await open(activeEvent, { ...context, recordId: 'external', reference: 'escape/outside.pdf' })).ok, false);
+  });
+  assert.deepEqual(await open(activeEvent, contract), { ok: true });
+  assert.deepEqual(await open(activeEvent, { ...context, recordId: 'proposal', reference: recordLinks[0].reference }), { ok: true });
+  harness.ipcHandlers.get('close-project-record-context')(activeEvent, context.fileToken);
+  assert.equal((await open(activeEvent, contract)).ok, false);
+  assert.deepEqual(harness.openPathCalls, [fs.realpathSync(filename)]);
+  assert.deepEqual(harness.openExternalCalls, [recordLinks[0].reference]);
+  assert.equal(fs.readFileSync(filename, 'utf8'), 'Synthetic contract');
+});
 
 test('isSafeText / save-firebase-profile accepts realistic mixed-case/digit fields and rejects control chars', async (t) => {
   const harness = loadMainHarness(t);
@@ -270,6 +329,23 @@ test('scan-project-folder only updates and persists selectedProjectRoot after sc
   await assert.rejects(() => inspectHandler({}, '../outside.docx'), /Invalid project-relative Word document/);
 });
 
+test('publisher export independently checks reopened chapters against saved sign-off history', () => {
+  const { assertPublisherSignoffs } = require('../electron/publisher-compile-policy.cjs');
+  const sha = 'a'.repeat(64);
+  const a = { id:'A', title:'First', manuscriptReadyFile:'a.docx', manuscriptReadyFileSha256:sha };
+  const b = { id:'B', title:'Second' };
+  const rows = [{chapterId:'A',title:'First',file:'a.docx',sha256:sha}, {chapterId:'B',title:'Second',file:'',sha256:''}];
+  const base = {round:1, recordedBy:'Tester',recordedAt:'2026-12-09T00:00:00Z',effectiveOn:'',note:'Round test'};
+  const events = [{...base,kind:'first-submission',snapshot:rows}, {...base,kind:'feedback',chapterIds:['A']}, {...base,kind:'correction',chapterId:'A'}];
+  assert.throws(()=>assertPublisherSignoffs([b],events), /fresh sign-off/);
+  assert.throws(()=>assertPublisherSignoffs([a,b],events), /fresh sign-off/);
+  events.push({...base,kind:'sign-off',chapterId:'A',snapshot:[rows[0]]});
+  assert.doesNotThrow(()=>assertPublisherSignoffs([a,b],events));
+  assert.throws(()=>assertPublisherSignoffs([{...a,title:'Changed title'},b],events), /fresh sign-off/);
+  assert.throws(()=>assertPublisherSignoffs([{...a,manuscriptReadyFileSha256:'b'.repeat(64)},b],events), /fresh sign-off/);
+  assert.throws(()=>assertPublisherSignoffs([a,b],[...events,{...base,kind:'correction',chapterId:'A'}]),/fresh sign-off/);
+});
+
 test('compile-manuscript desktop save boundary enforces full authorised publisher roster, revision, hash and disk integrity before writing', async (t) => {
   const crypto = require('node:crypto');
   const JSZip = require('jszip');
@@ -317,19 +393,20 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
     {
       id: 'CH01', title: 'Chapter One', contributorName: 'Author One',
       editorialWorkScope: 'contributor', editorialWorkStatus: 'settled',
-      manuscriptReadiness: 'ready',
+      manuscriptReadiness: 'ready', publisherManuscriptAcceptance: 'accepted',
       manuscriptReadyFile: docx1Rel, manuscriptReadyFileSha256: sha256(docx1Bytes),
     },
     {
-      // Legacy settled contributor with blank manuscriptReadiness MUST be in authorised roster!
       id: 'CH02', title: 'Chapter Two', contributorName: 'Author Two',
       editorialWorkScope: 'contributor', editorialWorkStatus: 'settled',
+      publisherManuscriptAcceptance: 'accepted',
       manuscriptReadyFile: docx2Rel, manuscriptReadyFileSha256: sha256(docx2Bytes),
     },
     {
-      id: 'CH03', title: 'Open Chapter', contributorName: 'Author Three',
-      editorialWorkScope: 'contributor', editorialWorkStatus: 'open',
-      manuscriptReadiness: 'not-ready',
+      id: 'CH03', title: 'Legacy Ready Chapter', contributorName: 'Author Three',
+      editorialWorkScope: 'contributor', editorialWorkStatus: 'settled',
+      manuscriptReadiness: 'ready',
+      manuscriptReadyFile: docx1Rel, manuscriptReadyFileSha256: sha256(docx1Bytes),
     },
   ];
 
@@ -360,20 +437,50 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
     source: { stage: 'publisher-ready-file', sourceFileName: 'CH02_approved.docx', sourceRelativePath: docx2Rel, sourceSha256: sha256(docx2Bytes) },
   };
 
+  await assert.rejects(
+    () => compileHandler(event, {
+      mode: 'publisher', format: 'zip', projectName: 'Boundary Book', projectContext,
+      chapters: [ch01Req, ch02Req],
+    }),
+    /Confirm that revisions are complete/i,
+  );
+  assert.equal(harness.getSaveDialogCalls(), 0);
+  assert.equal(fs.existsSync(outZip), false);
+
+  // The final confirmation cannot establish acceptance for an older project.
+  const legacyChapters = baseChapters.map(({ publisherManuscriptAcceptance: _removed, ...chapter }) => chapter);
+  const legacyContents = makeProjectJson(11, legacyChapters);
+  const legacyPath = path.join(workDir, 'legacy.betp.json');
+  fs.writeFileSync(legacyPath, legacyContents, 'utf8');
+  harness.setOpenDialogResult({ canceled: false, filePaths: [legacyPath] });
+  const legacyOpened = await chooseProject(event);
+  await assert.rejects(
+    () => compileHandler(event, {
+      mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book',
+      projectContext: { fileToken: legacyOpened.fileToken, storageMode: 'local', expectedProjectRevision: 11, expectedProjectHash: sha256(legacyContents) },
+      chapters: [ch01Req, ch02Req],
+    }),
+    /no chapters explicitly accepted/i,
+  );
+  assert.equal(harness.getSaveDialogCalls(), 0);
+  assert.equal(fs.existsSync(outZip), false);
+  harness.setOpenDialogResult({ canceled: false, filePaths: [projectPath] });
+  await chooseProject(event);
+
   // 1. Omission rejected (renderer sends only CH01, dropping CH02)
   harness.resetSaveDialogCalls();
   await assert.rejects(
-    () => compileHandler(event, { mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext, chapters: [ch01Req] }),
+    () => compileHandler(event, { mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext, chapters: [ch01Req] }),
     /CH02/i,
   );
   assert.equal(harness.getSaveDialogCalls(), 0);
   assert.equal(fs.existsSync(outZip), false);
 
-  // 2. Extra chapter rejected (CH03 is open / not in authorised roster)
+  // 2. Extra chapter rejected (CH03 has legacy readiness and an exact file)
   await assert.rejects(
     () => compileHandler(event, {
-      mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext,
-      chapters: [ch01Req, ch02Req, { id: 'CH03', title: 'Open Chapter', source: ch01Req.source }],
+      mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext,
+      chapters: [ch01Req, ch02Req, { id: 'CH03', title: 'Legacy Ready Chapter', source: ch01Req.source }],
     }),
     /CH03/i,
   );
@@ -382,7 +489,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   // 3. Duplicate IDs rejected (including case-insensitive collision)
   await assert.rejects(
     () => compileHandler(event, {
-      mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext,
+      mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext,
       chapters: [ch01Req, { ...ch01Req, id: 'ch01' }, ch02Req],
     }),
     /duplicate.*CH01|CH01.*duplicate/i,
@@ -392,7 +499,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   // 4. Stale revision rejected
   await assert.rejects(
     () => compileHandler(event, {
-      mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
+      mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
       projectContext: { ...projectContext, expectedProjectRevision: 11 },
       chapters: [ch01Req, ch02Req],
     }),
@@ -411,7 +518,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   fs.writeFileSync(path.join(workDir, docx2Rel), Buffer.from('PK\x03\x04CH02-TAMPERED'));
   await assert.rejects(
     () => compileHandler(event, {
-      mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext,
+      mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext,
       chapters: [ch01Req, ch02Req],
     }),
     /CH02/i,
@@ -422,14 +529,17 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   // Restore exact approved bytes for CH02 -> positive full export succeeds!
   fs.writeFileSync(path.join(workDir, docx2Rel), docx2Bytes);
   const result = await compileHandler(event, {
-    mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, projectContext,
-    chapters: [ch01Req, ch02Req],
+    mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true, includeContents: true, projectContext,
+    chapters: [{ ...ch01Req, contributorName: 'Unverified override' }, ch02Req],
   });
   assert.equal(result.cancelled, false);
   assert.equal(result.includedChapters, 2);
   assert.equal(fs.existsSync(outZip), true);
 
   const zip = await JSZip.loadAsync(fs.readFileSync(outZip));
+  const contents = await zip.file('table-of-contents.md').async('string');
+  assert.match(contents, /CH01: .*Author One[\s\S]*CH02: .*Author Two/);
+  assert.doesNotMatch(contents, /CH03|Unverified override/);
   const entryNames = Object.keys(zip.files).filter(name => name.endsWith('.docx'));
   assert.deepEqual(entryNames, ['CH01/CH01_approved.docx', 'CH02/CH02_approved.docx']);
   assert.equal(sha256(await zip.file('CH01/CH01_approved.docx').async('nodebuffer')), sha256(docx1Bytes));
@@ -440,10 +550,24 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
     [2, 'CH02', sha256(docx2Bytes)],
   ]);
 
+  const orderedRequest = {
+    mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book',
+    includeContents: true, includeMetadata: true, projectContext, chapters: [ch01Req, ch02Req],
+  };
+  harness.resetSaveDialogCalls();
+  for (const chapterOrder of [['CH01'], ['CH02', 'CH02'], ['CH03', 'CH02']]) {
+    await assert.rejects(() => compileHandler(event, { ...orderedRequest, chapterOrder }), /each included chapter exactly once/);
+  }
+  assert.equal(harness.getSaveDialogCalls(), 0);
+  await compileHandler(event, { ...orderedRequest, chapterOrder: ['CH02','CH01'] });
+  const reversed = await JSZip.loadAsync(fs.readFileSync(outZip));
+  assert.match(await reversed.file('table-of-contents.md').async('string'), /CH02: .*Author Two[\s\S]*CH01: .*Author One/);
+  assert.deepEqual(JSON.parse(await reversed.file('manuscript-metadata.json').async('string')).chapters.map(c=>c.id), ['CH02','CH01']);
+
   // 6. Token swap / inactive project token rejected
   await assert.rejects(
     () => compileHandler(event, {
-      mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
+      mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
       projectContext: { ...projectContext, fileToken: '00000000-0000-0000-0000-000000000000' },
       chapters: [ch01Req, ch02Req],
     }),
@@ -464,7 +588,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   harness.setSaveDialogResult({ canceled: false, filePath: pendingOut });
   await assert.rejects(
     () => compileHandler(event, {
-      mode: 'publisher', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
+      mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
       projectContext: { fileToken: pendingOpened.fileToken, storageMode: 'local', expectedProjectRevision: 13, expectedProjectHash: sha256(Buffer.from(pendingContents, 'utf8')) },
       chapters: [ch01Req],
     }),
@@ -507,4 +631,80 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   assert.equal(partialOk.cancelled, false);
   assert.equal(partialOk.includedChapters, 1);
   assert.equal(fs.existsSync(partialZip), true);
+
+  // CH02 is absent from the document index. A draft can resolve its fingerprinted
+  // stage source relative to the open project in both preflight and export.
+  const relativeDraft = {
+    mode: 'stages', format: 'zip', projectName: 'Boundary Book',
+    projectContext: {
+      fileToken: pendingOpened.fileToken, storageMode: 'local', expectedProjectRevision: 13,
+      expectedProjectHash: sha256(Buffer.from(pendingContents)),
+    },
+    chapters: [{
+      id: 'CH02', title: 'Chapter Two',
+      source: { stage: 'abstract', sourceFileName: 'CH02_approved.docx', sourceRelativePath: docx2Rel, sourceSha256: sha256(docx2Bytes) },
+    }],
+  };
+  const preflight = await harness.ipcHandlers.get('check-compiler-sources')(event, relativeDraft);
+  assert.equal(preflight.unavailableSource, undefined);
+  const relativeZip = path.join(workDir, 'out', 'relative-draft.zip');
+  harness.setSaveDialogResult({ canceled: false, filePath: relativeZip });
+  assert.equal((await compileHandler(event, relativeDraft)).includedChapters, 1);
+  assert.equal(fs.existsSync(relativeZip), true);
+
+  // A file chosen just for this draft can be indexed and exported without a stage
+  // record or any project edit. It needs an exact fingerprint and draft mode.
+  const chosenPath = path.join(workDir, 'chosen-for-draft.docx');
+  const chosenBytes = Buffer.from('PK\x03\x04Chosen only for the working draft');
+  fs.writeFileSync(chosenPath, chosenBytes);
+  harness.setOpenDialogResult({ canceled: false, filePaths: [chosenPath] });
+  const selected = await harness.ipcHandlers.get('select-docx')(event);
+  const chosenDraft = {
+    ...relativeDraft,
+    includeMetadata: true,
+    chapters: [{ id: 'CH03', title: 'Legacy Ready Chapter',
+      source: { stage: 'working-draft-file', sourceFileName: selected.fileName, sourceSha256: selected.sha256 } }],
+  };
+  const chooserPreflight = harness.ipcHandlers.get('check-compiler-sources');
+  assert.equal((await chooserPreflight(event, chosenDraft)).unavailableSource, undefined);
+  const chosenZip = path.join(workDir, 'out', 'chosen-draft.zip');
+  harness.setSaveDialogResult({ canceled: false, filePath: chosenZip });
+  await assert.rejects(() => compileHandler(event, { ...chosenDraft, mode: undefined }), /working draft mode/i);
+  assert.equal(fs.existsSync(chosenZip), false);
+  assert.equal((await compileHandler(event, chosenDraft)).includedChapters, 1);
+  const chosenArchive = await JSZip.loadAsync(fs.readFileSync(chosenZip));
+  assert.equal(sha256(await chosenArchive.file('CH03/chosen-for-draft.docx').async('nodebuffer')), sha256(chosenBytes));
+  assert.equal(fs.readFileSync(pendingPath, 'utf8'), pendingContents);
+
+  const confirmedProject = JSON.parse(makeProjectJson(14, baseChapters));
+  confirmedProject.project.publisherEvents = [{kind:'first-submission',historical:true,chapterIds:['CH02'],
+    round:1,recordedAt:'2026-01-02T00:00:00.000Z',recordedBy:'Editor',effectiveOn:'',note:'Verified received roster.',
+    snapshot:[{chapterId:'CH02',title:baseChapters[2].title,file:docx2Rel,sha256:sha256(docx2Bytes)}]}];
+  const confirmedFile = path.join(workDir, 'confirmed-historical-roster.betp.json');
+  const confirmedContents = JSON.stringify(confirmedProject);
+  fs.writeFileSync(confirmedFile, confirmedContents);
+  harness.setOpenDialogResult({canceled:false,filePaths:[confirmedFile]});
+  const confirmedOpened = await chooseProject(event);
+  const confirmedOutput = path.join(workDir, 'out', 'confirmed-historical-roster.zip');
+  harness.resetSaveDialogCalls();
+  harness.setSaveDialogResult({canceled:false,filePath:confirmedOutput});
+  const confirmedRequest = {...orderedRequest,projectContext:{fileToken:confirmedOpened.fileToken,storageMode:'local',
+    expectedProjectRevision:14,expectedProjectHash:sha256(confirmedContents)}};
+  await assert.rejects(()=>compileHandler(event,confirmedRequest), /CH01.*extra chapter not in authorised publisher roster/i);
+  assert.equal(harness.getSaveDialogCalls(),0);
+  assert.equal((await compileHandler(event,{...confirmedRequest,chapters:[ch02Req]})).includedChapters,1);
+  const confirmedZip = await JSZip.loadAsync(fs.readFileSync(confirmedOutput));
+  assert.deepEqual(Object.keys(confirmedZip.files).filter(name=>name.endsWith('.docx')),['CH02/CH02_approved.docx']);
+  assert.equal(fs.readFileSync(confirmedFile,'utf8'),confirmedContents);
+
+  confirmedProject.chapters[2].publisherManuscriptAcceptance = undefined;
+  const unacceptedFile = path.join(workDir, 'unaccepted-historical-roster.betp.json');
+  const unacceptedContents = JSON.stringify(confirmedProject);
+  fs.writeFileSync(unacceptedFile,unacceptedContents);
+  harness.setOpenDialogResult({canceled:false,filePaths:[unacceptedFile]});
+  const unacceptedOpened = await chooseProject(event);
+  harness.resetSaveDialogCalls();
+  await assert.rejects(()=>compileHandler(event,{...confirmedRequest,chapters:[ch02Req],projectContext:{...confirmedRequest.projectContext,
+    fileToken:unacceptedOpened.fileToken,expectedProjectHash:sha256(unacceptedContents)}}),/accepted chapters differ/i);
+  assert.equal(harness.getSaveDialogCalls(),0);
 });

@@ -1,5 +1,7 @@
 import { useState, FormEvent } from 'react';
-import { ProjectState, TeamRole } from '../types';
+import { ProjectRecordLink, ProjectState, TeamRole } from '../types';
+import { ProjectRequirements } from './ProjectRequirements';
+import { ProjectRecordLinks } from './ProjectRecordLinks';
 
 type ProjectChoice = 'import-csv-json' | 'restore-json-backup' | 'scan-existing-folder';
 
@@ -10,6 +12,12 @@ interface Props {
   jsonBackupExportedAt: string;
   storageMode: 'local-file' | 'shared-folder';
   sharedFolderMessage: string;
+  projectRevision: number;
+  canEditRecords: boolean;
+  onSaveRequirements?: (requirements: NonNullable<ProjectState['publisherRequirements']>, revision:number) => Promise<void>;
+  onSaveRecordLinks: (links: readonly ProjectRecordLink[], expectedRevision: number) => Promise<void>;
+  onPickRecordFile?: () => Promise<string | undefined>;
+  onOpenRecord?: (link: ProjectRecordLink) => Promise<void>;
   onCreateProject: (name: string) => Promise<ProjectState>;
   onStartNewProject: (name: string) => Promise<ProjectState>;
   onChoose: (choice: ProjectChoice) => void;
@@ -22,6 +30,12 @@ export function ProjectHelpView({
   jsonBackupExportedAt,
   storageMode,
   sharedFolderMessage,
+  projectRevision,
+  canEditRecords,
+  onSaveRequirements,
+  onSaveRecordLinks,
+  onPickRecordFile,
+  onOpenRecord,
   onCreateProject,
   onStartNewProject,
   onChoose,
@@ -78,6 +92,9 @@ export function ProjectHelpView({
         {sharedFolderMessage && <p className="mt-1 text-xs">{sharedFolderMessage}</p>}
       </section>
     )}
+    {project && onSaveRequirements && <ProjectRequirements key={`requirements-${project.generationId}`} requirements={project.publisherRequirements ?? []} revision={projectRevision} editable={canEditRecords} save={onSaveRequirements} />}
+    {project && <ProjectRecordLinks key={project.generationId} links={project.recordLinks ?? []} revision={projectRevision}
+      editable={canEditRecords} onSave={onSaveRecordLinks} onPick={onPickRecordFile} onOpen={onOpenRecord} />}
     <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200 pb-3">
         <h2 className="text-lg font-semibold text-gray-900">Help</h2>
@@ -104,7 +121,7 @@ export function ProjectHelpView({
         <div>
           <h3 className="font-semibold text-gray-900">Compiling a full or partial manuscript</h3>
           <p className="mt-1 leading-relaxed text-pretty">
-            Open <strong>Compile Manuscript</strong> from Chapters, Dashboard or Tasks &amp; reports. Choose <strong>Publisher manuscript</strong> for a verified handoff or <strong>Partial stage export</strong> for a draft. Under <strong>Word template (optional)</strong>, choose a <code>.docx</code> or <code>.dotx</code> template.
+            Open <strong>Compile Manuscript</strong> from Chapters, Dashboard or Tasks &amp; reports. Choose <strong>Working draft</strong> to select chapters at any stage. For <strong>Publisher manuscript</strong>, first open each chapter you want to hand off, choose <strong>Accept for publisher manuscript</strong> and save. You can choose an optional Word template for either export.
           </p>
         </div>
         <div>
@@ -131,6 +148,7 @@ export function ProjectHelpView({
         <p className="mt-1 text-xs text-gray-600">Project ID (for readiness CSVs &amp; diagnostics): <code className="font-mono text-gray-800 break-all">{project.generationId}</code></p>
         <details className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           <summary className="cursor-pointer text-base font-semibold">Danger Zone: start new project</summary>
+          {Boolean(project?.publisherEvents?.length || project?.production) && <p className="my-2 text-sm text-amber-800">Before resetting, keep a separate copy of the project file and its linked documents. Importing a chapter JSON backup will not restore the full publisher review and production records.</p>}
           <p className="mt-1">Current project: <span className="font-semibold">{project.name}</span></p>
           <p className="mt-1">Current chapter count: {chapterCount}</p>
           <p className="mt-1">Current stage-record count: {stageRecordCount}</p>

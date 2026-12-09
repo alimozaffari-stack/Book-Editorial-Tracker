@@ -88,5 +88,11 @@ export function clearLegacyStageProjection(chapter: Chapter, stage: ChapterStage
 }
 
 export function applyStageHistoryProjections(chapter: Chapter, records: ChapterStageRecord[]): Chapter {
-  return { ...chapter, submissions: records, ...projectLegacyStageFields(deriveCurrentStage(records)) };
+  const next = { ...chapter, submissions: records, ...projectLegacyStageFields(deriveCurrentStage(records)) };
+  if (chapter.publisherManuscriptAcceptance && records.some(record => record.stage === 'revision' && record.state === 'active'
+    && !(chapter.submissions ?? []).some(previous => previous.id === record.id && previous.stage === 'revision'
+      && previous.roundNumber === record.roundNumber && previous.state === 'active'))) {
+    delete next.publisherManuscriptAcceptance;
+  }
+  return next;
 }

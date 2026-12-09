@@ -4,6 +4,7 @@ import { isSafeProjectReference } from './projectReference';
 import { isSafeChapterId, isSafeChapterMetadata, isSafeStageRecord, isSafeHistoryResolutions } from './chapterValidation';
 import { chapterMaterialsError } from './chapterMaterials';
 import { validateProjectState } from './projectState';
+import { chapterForImport } from './chapterImportPlan';
 
 type BackupDocument = { format?: unknown; version?: unknown; collections?: { chapters?: unknown; users?: unknown; auditEvents?: unknown }; project?: unknown };
 
@@ -17,6 +18,8 @@ export function backupCollectionCounts(input: unknown): { chapters: number; user
   };
 }
 
+import { validChecks } from './publisherRequirements';
+
 const chapterStringFields: Array<keyof Chapter> = [
   'contributorId', 'contributorEmail', 'folderUrl', 'leadEditor', 'initialAbstractSubmitted', 'updatedAbstractSubmitted',
   'updatedAbstractDate', 'abstractRevision', 'initialChapterSubmission', 'initialChapterDate', 'chapterRevision', 'submittedWordCount',
@@ -26,7 +29,7 @@ const chapterStringFields: Array<keyof Chapter> = [
   'abstractText', 'institutionalAffiliation', 'contactPerson', 'followUpContacted', 'dateFollowUpContacted', 'decisionToProceed', 'reasonIfNo',
   'imageListSubmitted', 'imagesMeetQc', 'indexingTermsSubmitted', 'updatedAt', 'updatedBy',
   'editorialWorkScope', 'editorialWorkStatus', 'editorialNextAction', 'editorialActionNote', 'imageListRequirement', 'indexingTermsRequirement',
-  'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256',
+  'manuscriptReadiness', 'publisherManuscriptAcceptance', 'manuscriptReadyFile', 'manuscriptReadyFileSha256',
 ];
 const stages = new Set<ChapterStage>(['abstract', 'initial-manuscript', 'feedback-sent', 'revision', 'final-manuscript', 'publisher-submission', 'typeset-submission']);
 const wordSources = new Set<WordCountSource>(['docx-properties', 'calculated', 'manual']);
@@ -81,6 +84,10 @@ export function chaptersFromBackup(input: unknown): Chapter[] {
     if (typeof raw.dataRevision === 'number') normalized.dataRevision = raw.dataRevision;
     if (Array.isArray(raw.submissions)) normalized.submissions = raw.submissions.map(normalizeStageRecord);
     if (!(normalized.submissions ?? []).every(isSafeStageRecord)) throw new Error('The backup contains invalid stage history.');
+    if (raw.requirementChecks !== undefined) {
+      if (!validChecks(raw.requirementChecks)) throw new Error('Invalid publisher checklist.');
+      normalized.requirementChecks = raw.requirementChecks;
+    }
     const materialsError = chapterMaterialsError(raw);
     if (materialsError) throw new Error(`Invalid chapter materials in backup: ${materialsError}`);
     if (!isSafeHistoryResolutions(raw.historyResolutions)) throw new Error('The backup contains invalid reviewed history resolutions.');
@@ -88,6 +95,6 @@ export function chaptersFromBackup(input: unknown): Chapter[] {
     if (raw.materials !== undefined) normalized.materials = raw.materials;
     if (raw.contributorDeclarations !== undefined) normalized.contributorDeclarations = raw.contributorDeclarations;
     if (!isSafeChapterMetadata(normalized)) throw new Error('The backup contains invalid chapter metadata.');
-    return { ...normalized, id: raw.id.trim(), title: raw.title.trim(), contributorName: raw.contributorName.trim() };
+    return chapterForImport({ ...normalized, id: raw.id.trim(), title: raw.title.trim(), contributorName: raw.contributorName.trim() });
   });
 }

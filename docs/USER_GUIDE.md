@@ -104,6 +104,12 @@ Some actions appear only when the current project is editable. A read-only share
 
 This page has project information, setup actions, safety guidance, and the controlled reset flow.
 
+Use the proposal and contract records here to keep the proposal, agreement, amendments and publisher correspondence within reach. Save a link to a restricted online document if access is controlled by the publisher or your institution. Anyone with access to the tracker project can see the saved label and link. The document provider controls who can read the document.
+
+New local projects include `01 Editorial/Templates` for reusable Word templates and forms. To apply a .docx or .dotx when compiling, use the Word template picker in **Compile Manuscript**. For an existing Tracker book with an `01 Editorial` directory, **Start a new book → Choose project folder…** detects the existing project and offers **Create Templates folder** after showing the destination.
+
+From the opening screen, **Import an existing book** takes you to the reviewed intake workflow. Open an existing local or shared Tracker project as the destination, or create a destination in an empty folder. Review the records in **Backups & intake** before applying them.
+
 ### Project identity
 
 For an existing project, this section shows:
@@ -120,14 +126,14 @@ For a blank project, enter a short project name and choose one of these paths:
 
 - **Start blank** creates an empty tracker with the supplied project name.
 - **Import CSV/JSON** opens **Backups & intake** and focuses the chapter-import path.
-- **Restore JSON backup** opens **Backups & intake** and focuses the JSON import path.
+- **Import chapters from backup** opens **Backups & intake** and focuses the JSON import path.
 - **Scan an existing folder** opens **Backups & intake** and focuses the source-folder scan path.
 
-`Choose JSON backup` is a safe chapter-record import: it previews and creates new chapters only. It does not overwrite existing chapters or restore project identity, team membership, or activity history.
+**Import chapters from JSON backup** previews and creates new chapter records in the current destination. Its project identity, team membership and Activity are preserved. For full recovery, open a copy of the portable project file with its linked documents.
 
 ### Start a new project
 
-This is intentionally a guarded action.
+Before resetting the current project, close it and make a separate portable copy with its linked documents. Reopen the current project to begin the reset. [Back up and recover a whole project](#back-up-and-recover-a-whole-project).
 
 1. First create a JSON backup in **Backups & intake** during the current session.
 2. Return to **Project & Help**.
@@ -144,7 +150,7 @@ The dashboard is the project overview. It derives its figures from the chapter r
 
 **Editorial work** lists the current actions for contributor chapters and shows the introduction separately. Select an action to open the relevant chapter section, then use the contextual Back action to return.
 
-**Publisher readiness** shows editorial eligibility and the status of recorded approved Word files. **Compile Manuscript** checks those files before exporting. **Production stages** summarizes recorded stage history. Expand **View project statistics** for chapter and word totals. Conflicting recorded milestones remain available for review.
+Dashboard shows which chapters you have accepted for the publisher manuscript. Older readiness choices, settled tasks and imported milestones remain available as editorial records. To accept a chapter, open it, choose **Accept for publisher manuscript** and save. **Reopen for revision** takes it out of the publisher manuscript until you accept it again. **Production stages** summarizes recorded stage history. Expand **View project statistics** for chapter and word totals. Conflicting recorded milestones remain available for review.
 
 ## Chapters
 
@@ -183,19 +189,32 @@ Review the selected rows carefully: a bulk action changes every selected record.
 
 ### Delete chapters
 
-After deleting selected chapters, choose **Undo deletion** to restore the whole group. You can undo several deletions, most recent first, while the project is open. Closing the project clears this history. Use a JSON backup for recovery across sessions.
+After deleting selected chapters, choose **Undo deletion** to restore the whole group. You can undo several deletions, most recent first, while the project is open. Closing the project clears the undo history. After closing, you can recover missing chapters with a JSON export made before deletion, or open a portable project copy made before deletion to recover that earlier book state.
+
+### Publisher review
+
+On the Dashboard, select **Publisher review** beside **Publisher readiness** to jump directly to the review record. Use **Record first submission** to record a submission after sending it outside Tracker. A compile only creates an output file. Tracking a submission does not send a manuscript, contact a publisher, or upload review correspondence. Use the review note to identify the package or correspondence if useful.
+
+When feedback arrives, record the publisher’s summary and select only chapters that need corrections. Those chapters need a fresh sign-off. All other chapter acceptances carry over. Open a reopened chapter’s **Publisher review** panel, record what was corrected, review the revised version, and sign off. Record resubmission after sending the revised volume and response. Preserve the full review history with a portable project copy. [Back up and recover a whole project](#back-up-and-recover-a-whole-project).
+
+### From publisher review to typeset proofs
+
+On the Dashboard, **Publisher review** records submissions and feedback. **Volume production** records the publisher’s decision to proceed to typesetting. You can leave an unknown effective date blank. Neither compiling a file nor recording a resubmission grants production clearance.
+
+When the publisher clears the volume, select the chapters covered by that decision. Check the chapter count, IDs and titles before recording it. An earlier project can contain proof or clearance records with incomplete submission history. Use **Record first submission → Record a historical submission** only when you can confirm which chapters were sent. A historical entry leaves today’s chapter acceptance unchanged. After the submission is recorded and the versions match, **Reconcile production clearance** lets you select the correct roster and record a reason. The earlier roster remains in the history. Do not enter a fictitious submission to unlock the next screen.
+
+Open a chapter’s **Proofs** panel to record receipt of a typeset version and the editor and contributor reviews. If corrections are requested, record their return and the receipt of the revised proof. Review the new round before approving it. The Dashboard offers final volume approval once every chapter on the current roster has a valid approval for its latest proof.
 
 ### Compile manuscript
 
-**Compile manuscript** creates an export from the latest active source document in the selected stages for each chapter.
+Open **Compile Manuscript** from Chapters or the Dashboard.
 
-1. Open **Chapters**.
-2. Select **Compile manuscript**.
-3. Choose **Word document** for an editable DOCX. Select **Choose Word template** to use a local .docx or .dotx file for the output styles and page layout.
-4. For **Partial stage export**, open **Change selected stages and content** to choose which manuscript stages can supply a document.
-5. In the same section, choose whether to include chapter abstracts and chapter/source metadata.
-6. Review the count and reasons for any omitted chapters, then use the save action. Its label shows the chapter count and export format.
-7. Use **Show saved file** to open the output folder.
+- Choose **Publisher manuscript** to assemble the chapters you explicitly accepted. Review their approved Word files and confirm handoff before saving. Opening an older project can show zero accepted chapters even where files are already linked.
+- Choose **Working draft** to select any mix of chapters. For example, select an introduction and a chapter under revision for the next editorial meeting. For each chapter, select a recorded stage document, its approved Word file, or **Choose Word file for this draft**. Use **Exclude chapter** for chapters you want to leave out. Choosing a document for one draft leaves the saved chapter history and publisher acceptance unchanged.
+
+Choose the export format. For an editable Word document you can optionally choose a local .docx or .dotx template for styles and page layout. The content options let you include chapter abstracts and source metadata. After saving, use **Show saved file** to open the output folder.
+
+In a **Publisher manuscript**, each chapter's recorded contributor name appears with its title in Word and Markdown. Select **Table of contents with chapter titles and authors** to include the chapters in manuscript order. A ZIP keeps the original Word files intact and includes the selected contents list as a separate file. To correct a byline, edit the contributor name in the chapter record before compiling.
 
 The compiler checks the selected source files before enabling Save. If several are missing, it lists their chapters and filenames. It checks again when saving in case a file has moved.
 
@@ -312,15 +331,19 @@ Select **Export activity CSV** to save the currently relevant activity report, t
 
 ## Backups and intake
 
-This tab has three distinct jobs: backup/export, chapter-list import, and review-first project-folder intake.
+Use this tab to export tracker data, import chapter records or review a source-folder scan.
 
-### Back up
+### Export JSON and CSV
 
-- **Save JSON backup** saves tracker data as a JSON backup. Use this before major changes or before starting a new project.
-- **Export CSV** saves the chapter table as a CSV report/export.
+- **Save JSON backup** exports tracker data for safekeeping and later chapter import. The guarded reset requires a fresh export in the current session.
+- **Export chapter list (CSV)** saves the chapter table as a CSV report.
 - **Open folder** appears after a save and opens the location of the exported file.
 
-Backups contain tracker data, not copies of Word documents or source folders.
+### Back up and recover a whole project
+
+1. Save your work and choose **Close project**. For a shared project, make the copy while nobody is editing it.
+2. Copy the `.betp.json` project file and its linked files to a separate local folder. Keep their relative folder layout and include **Tracker chapter materials** if present. Leave any shared `.lock` file with the original.
+3. To recover or inspect the backup, choose **Open local project** on the opening screen and select the copied `.betp.json`. Keep the original project and source files in place. The copy retains the project identity, chapter and stage records, Activity, publisher review and production records.
 
 ### Import chapters from CSV or JSON
 
@@ -328,12 +351,12 @@ These controls appear only in editable mode.
 
 1. Use **Download chapter-list template** if preparing a new CSV from scratch.
 2. Fill the template with the intended chapter records.
-3. Select **Choose CSV**, or select **Choose JSON backup** for a JSON-based chapter import.
+3. Select **Choose CSV**, or select **Import chapters from JSON backup**.
 4. Review the **Review import** dialog.
 5. Check which IDs are new, unchanged, invalid, or unavailable for creation.
 6. Select **Add N new chapters** only after reviewing the preview.
 
-This flow creates new chapter records only. Existing chapter IDs are not overwritten or updated. It does not restore project identity, team membership, or activity history.
+This flow adds new chapters and supported stage records from the JSON export while preserving existing chapter IDs, project identity, team membership and Activity in the destination. Publisher acceptance, publisher and typeset submissions, publisher requirement checks, production clearance and proof records stay with the source book.
 
 ### Import an existing project folder
 
@@ -442,7 +465,7 @@ The application prevents a later conflicting save from overwriting a changed sha
 - Local and shared-folder projects are one-editor-at-a-time workflows.
 - Shared-folder mode is advisory and sequential; it does not provide live collaboration or automatic conflict merging.
 - Source scanning and document inspection are designed to be review-first and source-read-only.
-- A backup preserves tracker data, not source-document availability on another computer.
+- Keep copies of linked source documents with the portable project file so those links can resolve on another computer.
 
 ## Screenshot placeholders for a public GitHub guide
 

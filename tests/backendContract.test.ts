@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Chapter, ChapterStageRecord, ProjectState } from '../src/types';
+import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState } from '../src/types';
 import { createBackend } from '../src/storage/backendFactory';
 import { ActivityViewEvent } from '../src/domain/activityView';
 import { ProjectImportResult, ProjectImportPlan } from '../src/domain/projectImportPlan';
 import { LocalFileTrackerBackend } from '../src/storage/LocalFileTrackerBackend';
 import { SharedFolderTrackerBackend } from '../src/storage/SharedFolderTrackerBackend';
 import { PortableProjectFile, assertPortableProjectRevision, parsePortableProjectFile, preparePortableProjectOpen, serializePortableProjectFile } from '../src/storage/projectFileFormat';
+import { buildProjectBackup } from '../src/utils/backupExport';
+import { applyPublisherCommand, validatePublisherEvents } from '../src/domain/publisherWorkflow';
+import { productionStatus } from '../electron/volume-production.mjs';
 
 function inventoryChapter(id: string, title = `Title ${id}`, contributorName = `Contributor ${id}`): Chapter {
   return {
@@ -38,6 +41,389 @@ function inventoryChapter(id: string, title = `Title ${id}`, contributorName = `
     imagesMeetQc: 'No',
     indexingTermsSubmitted: 'No',
   };
+}
+
+test('Publisher workflow rejects shifted rosters and impossible dates, permits independent corrections and unknown dates', () => {
+  const stamp = '2026-06-01T00:00:00.000Z';
+  const chapters: Chapter[] = ['A','B'].map(id => ({...inventoryChapter(id), publisherManuscriptAcceptance:'accepted',
+    manuscriptReadyFile: id+'.docx', manuscriptReadyFileSha256:'a'.repeat(64)}));
+  const submit = {kind:'first-submission' as const,effectiveOn:'2026-01-02',note:''};
+  const feed = {kind:'feedback' as const,effectiveOn:'2026-01-10',note:'Review',chapterIds:[] as string[]};
+  const resend = {kind:'resubmission' as const,effectiveOn:'',note:''};
+  const apply = (s:{events:import('../src/types').PublisherEvent[];chapters:Chapter[]}, c:import('../src/types').PublisherCommand) =>
+    applyPublisherCommand(s.events,s.chapters,c,'Editor',stamp);
+  let state = apply({events:[],chapters},submit);
+  assert.throws(()=>apply(state,{...feed,effectiveOn:'2026-01-01'}),/predates/);
+  assert.throws(()=>apply(state,{...feed,effectiveOn:'2026-02-31'}),/valid event date/);
+  state = apply(state,feed);
+  assert.throws(()=>apply({...state,chapters:chapters.slice(0,1)},resend),/no longer exists/);
+  assert.throws(()=>apply({...state,chapters:[...chapters,{...chapters[0],id:'C'}]},resend),/accepted chapters differ/);
+  assert.throws(()=>apply({...state,chapters:[{...chapters[0],manuscriptReadyFileSha256:'b'.repeat(64)},chapters[1]]},resend),/chapter changed/);
+  assert.throws(()=>apply({...state,chapters:[{...chapters[0],publisherManuscriptAcceptance:undefined},chapters[1]]},resend),/lost acceptance/);
+  state = apply(state,{...feed,chapterIds:['A','B']});
+  const fix = {kind:'correction' as const,note:'Amended',effectiveOn:'2026-02-15',chapterId:'A'};
+  state = apply(state,fix);
+  state = apply(state,{...fix,chapterId:'B',effectiveOn:'2026-02-05'});
+  assert.throws(()=>apply(state,{...fix,kind:'sign-off',effectiveOn:'2026-02-14'}),/predates/);
+  state = apply(state,{...fix,kind:'sign-off',effectiveOn:''});
+  state = apply(state,{...fix,kind:'sign-off',chapterId:'B',effectiveOn:'2026-02-06'});
+  assert.throws(()=>apply(state,{...resend,effectiveOn:'2026-02-07'}),/predates/);
+  const signedHistory = structuredClone(state.events);
+  const untouched = structuredClone(state.chapters[1]);
+  state = apply(state,{...feed,note:'Follow-up on A only',effectiveOn:'2026-03-01',chapterIds:['A']});
+  assert.deepEqual(state.events.slice(0,-1),signedHistory);
+  assert.deepEqual(state.chapters[1],untouched);
+  assert.equal(state.chapters[0].publisherManuscriptAcceptance,undefined);
+  assert.throws(()=>apply(state,{...fix,kind:'sign-off',effectiveOn:''}),/correction before/);
+  assert.throws(()=>apply(state,resend),/fresh sign-off/);
+  state = apply(state,{...fix,effectiveOn:''});
+  state = apply(state,{...fix,kind:'sign-off',effectiveOn:''});
+  state = apply(state,resend);
+  assert.deepEqual(validatePublisherEvents(state.events),state.events);
+});
+
+test('explicit historical roster preserves current acceptance and excludes other accepted chapters during resubmission', () => {
+  const stamp = '2026-06-01T00:00:00.000Z';
+  const chapters: Chapter[] = [{...inventoryChapter('CH00'),publisherManuscriptAcceptance:'accepted'}, inventoryChapter('CH03')];
+  const details = {effectiveOn:'',note:''};
+  assert.throws(()=>applyPublisherCommand([],chapters,{...details,kind:'first-submission',chapterIds:['CH03']},'Editor',stamp), /accepted chapters/);
+  const first = applyPublisherCommand([],chapters,{...details,kind:'first-submission',historical:true,chapterIds:['CH03']},'Editor',stamp);
+  assert.deepEqual(first.chapters,chapters);
+  assert.deepEqual(first.events[0].snapshot?.map(chapter=>chapter.chapterId),['CH03']);
+  const feedback = applyPublisherCommand(first.events,first.chapters,{...details,kind:'feedback',note:'Confirm the chapter correction.',chapterIds:['CH03']},'Editor',stamp);
+  const corrected = applyPublisherCommand(feedback.events,feedback.chapters,{...details,kind:'correction',note:'Correction made.',chapterId:'CH03'},'Editor',stamp);
+  const signed = applyPublisherCommand(corrected.events,corrected.chapters,{...details,kind:'sign-off',chapterId:'CH03'},'Editor',stamp);
+  const sent = applyPublisherCommand(signed.events,signed.chapters,{...details,kind:'resubmission'},'Editor',stamp);
+  assert.deepEqual(sent.events.at(-1)?.snapshot?.map(chapter=>chapter.chapterId),['CH03']);
+  assert.equal(sent.chapters[0].publisherManuscriptAcceptance,'accepted');
+});
+
+for (const mode of ['local', 'shared'] as const) {
+  test(`${mode} chapter-only import from Book A requires a new acceptance decision in Book B`, async () => {
+    const timestamp = '2026-01-01T00:00:00.000Z';
+    const project = {name:'Book B',generationId:'book-b',startedAt:timestamp,startedBy:'Book B editor',updatedAt:timestamp};
+    const accepted: Chapter = {...inventoryChapter('CH03'),publisherManuscriptAcceptance:'accepted',
+      manuscriptReadyFile:'shared-chapter.docx',manuscriptReadyFileSha256:'a'.repeat(64),publisherSubmission:'Yes',
+      typesetSubmission:'Yes',proofCycles:[{id:'book-a-proof',round:1,reviews:[],corrections:[]}]};
+    const fixture = {format:'book-editorial-tracker-project' as const,version:1 as const,projectRevision:0,
+      savedAt:timestamp,savedBy:'Book B editor',project,chapters:[],activity:[]};
+    const portableBookA = serializePortableProjectFile({...fixture,project:{...project,name:'Book A',generationId:'book-a'},chapters:[accepted]});
+    let contents = serializePortableProjectFile(fixture);
+    const save = async (next:string) => { contents=next; return {ok:true,hash:'next',message:'saved'}; };
+    const base = {contents,initialHash:'before',fileToken:'book-b',editorLabel:'Book B editor'};
+    const backend = mode === 'local' ? new LocalFileTrackerBackend({...base,fileApi:{saveProjectFile:(_t,_h,next)=>save(next)}})
+      : new SharedFolderTrackerBackend({...base,canEdit:true,instanceId:'book-b',fileApi:{verifySharedOwnership:async()=>({ok:true}),
+        saveSharedProjectFileAs:async()=>({cancelled:true}),saveSharedProjectFile:(_t,_i,_h,_r,next)=>save(next)}});
+    const source = parsePortableProjectFile(portableBookA).chapters[0];
+    assert.deepEqual(await backend.createChapters([source],'Book B editor','backup-import'),{created:['CH03'],skipped:[]});
+    const chapter = parsePortableProjectFile(contents).chapters[0];
+    assert.equal(chapter.publisherManuscriptAcceptance,undefined);
+    assert.equal(chapter.proofCycles,undefined);
+    assert.equal(chapter.publisherSubmission,undefined);
+    assert.equal(chapter.typesetSubmission,undefined);
+    assert.equal(chapter.manuscriptReadyFileSha256,accepted.manuscriptReadyFileSha256);
+    const submission = {kind:'first-submission' as const,effectiveOn:'',note:''};
+    await assert.rejects(backend.recordPublisherEvent(submission,1,'Book B editor'),/needs an accepted chapter/i);
+    await backend.saveChapter({...chapter,publisherManuscriptAcceptance:'accepted'},chapter.dataRevision!,'Book B editor');
+    await backend.recordPublisherEvent(submission,2,'Book B editor');
+    assert.deepEqual(parsePortableProjectFile(contents).project.publisherEvents?.[0].snapshot?.map(row=>row.chapterId),['CH03']);
+    const reopenedBookA = (await preparePortableProjectOpen(portableBookA)).file;
+    assert.equal(reopenedBookA.chapters[0].publisherManuscriptAcceptance,'accepted');
+    assert.deepEqual(reopenedBookA.chapters[0].proofCycles,accepted.proofCycles);
+  });
+
+  test(`${mode} publisher rounds persist atomically and only reopened chapters need fresh sign-off`, async () => {
+    const timestamp = '2026-01-01T00:00:00.000Z';
+    const a: Chapter = { ...inventoryChapter('CH01'), publisherManuscriptAcceptance: 'accepted',
+      manuscriptReadyFile: 'one.docx', manuscriptReadyFileSha256: 'a'.repeat(64) };
+    const b: Chapter = { ...inventoryChapter('CH02'), publisherManuscriptAcceptance: 'accepted' };
+    let contents = serializePortableProjectFile({ format: 'book-editorial-tracker-project', version: 1, projectRevision: 0,
+      savedAt: timestamp, savedBy: 'Editor', project: {name:'Test',generationId:'test',startedAt:timestamp,updatedAt:timestamp,startedBy:'Editor'},
+      chapters: [a,b,inventoryChapter('CH03')], activity: [] });
+    const read = () => parsePortableProjectFile(contents);
+    const original = read();
+    const save = async (next: string) => { contents = next; return {ok:true, hash: String(read().projectRevision), message:'saved'}; };
+    const reopen = (canEdit = true) => {
+      const base = {contents,initialHash:String(read().projectRevision),fileToken:'copy',editorLabel:'Editor'};
+      return mode === 'local' ? new LocalFileTrackerBackend({...base,fileApi:{saveProjectFile:(_t,_h,next)=>save(next)}})
+        : new SharedFolderTrackerBackend({...base,canEdit,instanceId:'copy',fileApi:{verifySharedOwnership:async()=>({ok:true}),
+          saveSharedProjectFileAs:async()=>({cancelled:true}),saveSharedProjectFile:(_t,_i,_h,_r,next)=>save(next)}});
+    };
+    let backend = reopen();
+    const details = {note:'',effectiveOn:''};
+    const first = {...details,kind:'first-submission' as const};
+    const feedback = {...details,kind:'feedback' as const,note:'Check citation',chapterIds:['CH01']};
+    const correct = {...details,kind:'correction' as const,note:'Citation amended',chapterId:'CH01'};
+    const sign = {...details,kind:'sign-off' as const,chapterId:'CH01'};
+    const resend = {...details,kind:'resubmission' as const};
+    await assert.rejects(backend.recordProductionDecision('clear',['CH01'],0,'Editor'),/Record first submission/i);
+    await assert.rejects(backend.recordTypesetProof('CH01',{},0,'Editor'),/Record first submission/i);
+    await assert.rejects(backend.recordPublisherEvent(feedback,0,'Editor'), /before feedback/);
+    if (mode === 'shared') await assert.rejects(reopen(false).recordPublisherEvent(first,0,'Editor'),/read-only/i);
+    await backend.recordPublisherEvent(first,0,'Editor');
+    const firstRecord = read().project.publisherEvents![0];
+    assert.deepEqual(firstRecord.snapshot?.map(s=>s.chapterId),['CH01','CH02']);
+    assert.deepEqual(read().chapters,original.chapters);
+    await assert.rejects(backend.recordPublisherEvent(feedback,0,'Editor'),/project changed/i);
+    assert.equal(read().projectRevision,1);
+    await backend.recordPublisherEvent(feedback,1,'Editor');
+    await assert.rejects(backend.recordProductionDecision('clear',['CH02'],2,'Editor'),/revised publisher submission/i);
+    assert.equal(read().chapters[0].publisherManuscriptAcceptance,undefined);
+    assert.deepEqual(read().chapters.slice(1),original.chapters.slice(1));
+    await assert.rejects(backend.saveChapter({...read().chapters[0],publisherManuscriptAcceptance:'accepted'},1,'Editor'),/fresh sign-off/);
+    await assert.rejects(backend.recordPublisherEvent(sign,2,'Editor'),/correction before/);
+    await assert.rejects(backend.recordPublisherEvent(resend,2,'Editor'),/fresh sign-off/);
+    await backend.recordPublisherEvent(correct,2,'Editor');
+    const corrected = {...read().chapters[0],manuscriptReadyFile:'corrected.docx',manuscriptReadyFileSha256:'b'.repeat(64)};
+    await backend.saveChapter(corrected,corrected.dataRevision!,'Editor');
+    await backend.recordPublisherEvent(sign,4,'Editor');
+    backend = reopen();
+    await backend.recordPublisherEvent(resend,5,'Editor');
+    const history = read().project.publisherEvents!;
+    assert.deepEqual(history[0],firstRecord);
+    assert.equal(history.at(-1)!.snapshot![0].file,'corrected.docx');
+    assert.deepEqual(history.at(-1)!.snapshot![1],firstRecord.snapshot![1]);
+    assert.deepEqual(read().chapters.slice(1),original.chapters.slice(1));
+    await backend.recordPublisherEvent({...feedback, chapterIds:['CH02']},6,'Editor');
+    assert.equal(read().chapters[0].publisherManuscriptAcceptance,'accepted');
+    assert.equal(read().chapters[1].publisherManuscriptAcceptance,undefined);
+    const malformed = read(); malformed.chapters[1].publisherManuscriptAcceptance='accepted';
+    assert.throws(()=>serializePortableProjectFile(malformed),/fresh sign-off/);
+    const tampered = read(); tampered.project.publisherEvents![4].snapshot![1].title = 'wrong';
+    assert.throws(()=>serializePortableProjectFile(tampered),/retain the reviewed/);
+  });
+
+  test(`${mode} clearance is explicit and historical conflicts reconcile without changing previous records`, async () => {
+    const stamp = '2026-01-01T00:00:00.000Z';
+    const legacy = {clearedAt:stamp,clearedBy:'Previous editor',chapterIds:['CH00','CH03']};
+    const project = { name:'Test',generationId:'test',startedAt:stamp,updatedAt:stamp,startedBy:'Editor',production:legacy };
+    const historicalProof = {id:'historical-proof',round:1,corrections:[],reviews:[
+      {id:'old-review',role:'editor' as const,reviewer:'Previous editor',status:'corrections-requested' as const},
+    ]};
+    const third: Chapter = {...inventoryChapter('CH03'),publisherManuscriptAcceptance:'accepted',
+      manuscriptReadyFile:'three.docx',manuscriptReadyFileSha256:'a'.repeat(64),proofCycles:[historicalProof]};
+    let contents = serializePortableProjectFile({format:'book-editorial-tracker-project',version:1,projectRevision:0,
+      savedAt:stamp,savedBy:'Editor',project,chapters:[inventoryChapter('CH00'),third],activity:[]});
+    const read = () => parsePortableProjectFile(contents);
+    let saves = 0;
+    const save = async (hash: string, next: string) => {
+      if (hash !== String(read().projectRevision)) return {ok:false, message:'The project file changed on disk. Save As to keep your changes.'};
+      saves++;
+      contents = next;
+      return {ok:true, hash:String(read().projectRevision), message:'saved'};
+    };
+    const reopen = () => {
+      const base = {contents,initialHash:String(read().projectRevision),fileToken:'copy',editorLabel:'Editor'};
+      return mode === 'local' ? new LocalFileTrackerBackend({...base,fileApi:{saveProjectFile:(_t,hash,next)=>save(hash,next)}})
+        : new SharedFolderTrackerBackend({...base,canEdit:true,instanceId:'copy',fileApi:{verifySharedOwnership:async()=>({ok:true}),
+          saveSharedProjectFileAs:async()=>({cancelled:true}),saveSharedProjectFile:(_t,_i,hash,_r,next)=>save(hash,next)}});
+    };
+    let backend = reopen();
+    const original = contents;
+    await assert.rejects(backend.recordTypesetProof('CH03',{},0,'Editor'),/Record first submission/i);
+    assert.equal(contents,original);
+    assert.equal(saves,0);
+    await backend.recordPublisherEvent({kind:'first-submission',effectiveOn:'',note:'Historical submission confirmed',chapterIds:['CH03']},0,'Editor');
+    assert.deepEqual(read().project.production,legacy);
+    assert.equal(read().project.publisherEvents![0].effectiveOn,'');
+    assert.deepEqual(read().project.publisherEvents![0].snapshot?.map(row=>row.chapterId),['CH03']);
+    await assert.rejects(backend.recordProductionDecision('reconcile',['CH00'],1,'Editor',{note:'Check roster'}),/submission/i);
+    await assert.rejects(backend.recordProductionDecision('reconcile',['CH03'],1,'Editor'),/reason/i);
+    const stale = reopen();
+    await backend.recordProductionDecision('reconcile',['CH03'],1,'Editor',{note:'Compared with publisher email.'});
+    await assert.rejects(stale.recordProductionDecision('reconcile',['CH03'],1,'Other editor',{note:'Older view.'}),/changed|revision/i);
+    const clearance = read().project.production!;
+    assert.deepEqual(clearance.chapterIds,['CH03']);
+    assert.deepEqual(clearance.history,[legacy]);
+    assert.equal(read().activity.some(entry=>entry.action==='production-reconcile'),true);
+    backend = reopen();
+    await assert.rejects(backend.recordTypesetProof('CH00',{},0,'Editor'),/production proof set/i);
+    await assert.rejects(backend.recordProofReview('CH03',historicalProof.id,{role:'editor',reviewer:'Editor',status:'approved'},0,'Editor'),/revised typeset proof/i);
+    assert.equal((await backend.recordTypesetProof('CH03',{},0,'Editor')).kind,'ok');
+    const chapter = read().chapters.find(item=>item.id==='CH03')!;
+    const proof = chapter.proofCycles!.at(-1)!;
+    await backend.recordPublisherEvent({kind:'feedback',effectiveOn:'',note:'Check layouts.',chapterIds:[]},3,'Editor');
+    assert.deepEqual(read().project.production,clearance);
+    assert.equal(read().project.publisherEvents!.at(-1)!.note,'Check layouts.');
+    await assert.rejects(backend.recordProofReview('CH03',proof.id,{role:'editor',reviewer:'Editor',status:'approved'},chapter.dataRevision!,'Editor'),/feedback/i);
+    backend = reopen();
+    await assert.rejects(backend.recordProductionDecision('approve',['CH03'],4,'Editor'),/feedback/i);
+    await backend.recordProductionDecision('reconcile',['CH03'],4,'Editor',{note:'Publisher confirmed no revised manuscript needed.'});
+    assert.deepEqual(read().chapters.find(item=>item.id==='CH03')!.proofCycles,[historicalProof,proof]);
+    assert.deepEqual(read().project.production!.history?.[0],legacy);
+    const recovery = await preparePortableProjectOpen(backend.recoveryContents());
+    assert.deepEqual(recovery.file.project.production,read().project.production);
+    assert.deepEqual(recovery.file.chapters,read().chapters);
+    const ordinaryEdit = {...read().chapters[0],title:'Edited without injecting proof',proofCycles:[historicalProof]};
+    assert.equal((await backend.saveChapter(ordinaryEdit,ordinaryEdit.dataRevision!,'Editor')).kind,'ok');
+    assert.equal(read().chapters[0].proofCycles,undefined);
+    const unchanged = read().chapters.find(item=>item.id==='CH03')!;
+    await backend.saveChapter({...unchanged,title:'A different manuscript title'},unchanged.dataRevision!,'Editor');
+    const drifted = read().chapters.find(item=>item.id==='CH03')!;
+    await assert.rejects(backend.recordTypesetProof('CH03',{},drifted.dataRevision!,'Editor'),/clearance is suspended.*CH03/i);
+    await backend.saveChapter({...drifted,title:unchanged.title},drifted.dataRevision!,'Editor');
+    backend = reopen();
+    assert.deepEqual(read().project.production!.changedChapterIds,['CH03']);
+    const restored = read().chapters.find(item=>item.id==='CH03')!;
+    await assert.rejects(backend.recordTypesetProof('CH03',{},restored.dataRevision!,'Editor'),/changed after clearance.*CH03/i);
+    await backend.recordProductionDecision('reconcile',['CH03'],8,'Editor',{note:'Verified the restored submitted version with the publisher.'});
+    await assert.rejects(backend.approveFinalProof('CH03',proof.id,{approvedBy:'Editor'},restored.dataRevision!,'Editor'),/revised typeset proof/i);
+    assert.deepEqual(read().chapters.find(item=>item.id==='CH03')!.proofCycles,[historicalProof,proof]);
+    const readThird = () => read().chapters.find(item=>item.id==='CH03')!;
+    const revision = () => readThird().dataRevision!;
+    const latest = () => readThird().proofCycles!.at(-1)!;
+    await backend.recordTypesetProof('CH03',{},revision(),'Editor');
+    const firstNewCycle = latest().id;
+    await backend.recordProofReview('CH03',firstNewCycle,{role:'editor',reviewer:'Editor',status:'corrections-requested'},revision(),'Editor');
+    await assert.rejects(backend.approveFinalProof('CH03',firstNewCycle,{approvedBy:'Editor'},revision(),'Editor'),/proof review|corrections/i);
+    await backend.recordProofCorrections('CH03',firstNewCycle,{},revision(),'Editor');
+    await backend.recordTypesetProof('CH03',{},revision(),'Editor');
+    const latestCycle = latest().id;
+    assert.notEqual(latestCycle,firstNewCycle);
+    assert.deepEqual(latest().reviews,[]);
+    await assert.rejects(backend.approveFinalProof('CH03',firstNewCycle,{approvedBy:'Editor'},revision(),'Editor'),/latest/i);
+    await assert.rejects(backend.recordProductionDecision('approve',['CH03'],read().projectRevision,'Editor'),/approval for CH03/i);
+    await backend.recordProofReview('CH03',latestCycle,{role:'editor',reviewer:'Editor',status:'approved'},revision(),'Editor');
+    await backend.recordProofReview('CH03',latestCycle,{role:'author',reviewer:'Contributor',status:'not-applicable'},revision(),'Editor');
+    await backend.approveFinalProof('CH03',latestCycle,{approvedBy:'Editor'},revision(),'Editor');
+    await backend.recordProductionDecision('approve',['CH03'],read().projectRevision,'Editor');
+    const finalVolume = read().project.production;
+    backend = reopen();
+    assert.equal(productionStatus(read().project,read().chapters).approved,true);
+    await backend.recordPublisherEvent({kind:'feedback',effectiveOn:'',note:'New publisher query after final approval.',chapterIds:[]},read().projectRevision,'Editor');
+    assert.deepEqual(read().project.production,finalVolume);
+    assert.equal(productionStatus(read().project,read().chapters).approved,false);
+  });
+  test(`${mode} preserves project records through saves, reopen and backup without changing chapter metadata`, async () => {
+    const timestamp = '2026-01-01T00:00:00.000Z';
+    const project = { name: 'Book', generationId: 'record-test', startedAt: timestamp, startedBy: 'Editor', updatedAt: timestamp };
+    let contents = serializePortableProjectFile({ format: 'book-editorial-tracker-project', version: 1, projectRevision: 0,
+      savedAt: timestamp, savedBy: 'Editor', project, chapters: [inventoryChapter('CH01')], activity: [] });
+    const originalChapter = parsePortableProjectFile(contents).chapters[0];
+    let hash = 'initial';
+    let saves = 0;
+    const save = (next: string, expectedHash: string) => {
+      assert.equal(expectedHash, hash);
+      contents = next;
+      hash = `test-hash-${++saves}`;
+      return { ok: true, hash, message: 'saved' };
+    };
+    const reopen = (canEdit = true) => {
+      const base = { fileToken: 'record-test-token', contents, initialHash: hash, editorLabel: 'Editor' };
+      return mode === 'local'
+        ? new LocalFileTrackerBackend({ ...base, fileApi: { saveProjectFile: async (_token, expectedHash, next) => save(next, expectedHash) } })
+        : new SharedFolderTrackerBackend({ ...base, canEdit, instanceId: 'record-test-instance', fileApi: {
+          saveSharedProjectFile: async (_token, _instance, expectedHash, _revision, next) => save(next, expectedHash),
+          verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFileAs: async () => ({ cancelled: true }),
+        } });
+    };
+    const links: ProjectRecordLink[] = [
+      { id: 'proposal', kind: 'proposal', label: 'Original proposal', reference: 'https://publisher.example.org/restricted/proposal' },
+      { id: 'contract', kind: 'contract', label: 'Signed contract', reference: 'Book administration/Contract.pdf' },
+    ];
+    const backend = reopen();
+    for (const reference of ['file:///Contract.pdf', '../Contract.pdf', 'https://editor:secret@publisher.example.org', 'https:///publisher.example.org', 'Book administration/Contract.exe']) {
+      await assert.rejects(backend.saveProjectRecordLinks([{ ...links[0], reference }], 0, 'Editor'), /valid HTTPS link/);
+    }
+    assert.equal(saves, 0);
+    await backend.saveProjectRecordLinks(links, 0, 'Editor');
+    await assert.rejects(backend.saveProjectRecordLinks([], 0, 'Editor'), /project changed/);
+    const saved = parsePortableProjectFile(contents);
+    assert.deepEqual(saved.project.recordLinks, links);
+    assert.equal(saved.project.generationId, project.generationId);
+    assert.equal(saved.project.startedAt, timestamp);
+    assert.deepEqual(saved.chapters, [originalChapter]);
+    assert.equal(saved.activity[0].action, 'project-record-links-updated');
+    assert.equal(saved.projectRevision, 1);
+    const backup = buildProjectBackup({ project: saved.project, chapters: [], users: [], auditEvents: [], exportedBy: 'Editor', exportedAt: timestamp });
+    assert.deepEqual(backup.project?.recordLinks, links);
+    if (mode === 'shared') await assert.rejects(reopen(false).saveProjectRecordLinks([], 1, 'Editor'), /read-only/i);
+    await reopen().saveProjectRecordLinks([...links, { id: 'amendment', kind: 'amendment', label: 'Amendment', reference: 'Book administration/Amendment.docx' }], 1, 'Editor');
+    assert.equal(parsePortableProjectFile(contents).project.recordLinks?.length, 3);
+    assert.equal(saves, 2);
+  });
+
+  test(`${mode} publisher acceptance persists and is cleared by revisions, reopening or replacing the approved file`, async () => {
+    const timestamp = '2026-01-01T00:00:00.000Z';
+    const chapter: Chapter = { ...inventoryChapter('CH01'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled',
+      manuscriptReadiness: 'ready', manuscriptReadyFile: 'original.docx', manuscriptReadyFileSha256: 'a'.repeat(64) };
+    const initial: PortableProjectFile = {
+      format: 'book-editorial-tracker-project', version: 1, projectRevision: 0, savedAt: timestamp, savedBy: 'Editor',
+      project: { name: 'Acceptance test', generationId: 'acceptance-test', startedAt: timestamp, startedBy: 'Editor', updatedAt: timestamp },
+      chapters: [chapter], activity: [],
+    };
+    let contents = serializePortableProjectFile(initial);
+    let saves = 0;
+    const save = (next: string) => {
+      contents = next;
+      saves += 1;
+      return { ok: true, hash: `test-hash-${saves}`, message: 'saved' };
+    };
+    const base = { fileToken: 'acceptance-test-token', contents, initialHash: 'initial-hash', editorLabel: 'Editor' };
+    const backend = mode === 'local'
+      ? new LocalFileTrackerBackend({ ...base, fileApi: {
+        saveProjectFile: async (_fileToken, _hash, next) => save(next),
+        verifyScannedFile: async () => true,
+      } })
+      : new SharedFolderTrackerBackend({ ...base, canEdit: true, instanceId: 'acceptance-test-instance', fileApi: {
+        saveSharedProjectFile: async (_fileToken, _instanceId, _hash, _revision, next) => save(next),
+        verifySharedOwnership: async () => ({ ok: true }),
+        saveSharedProjectFileAs: async () => ({ cancelled: true }),
+        verifyScannedFile: async () => true,
+      } });
+    const current = () => parsePortableProjectFile(contents).chapters[0];
+    const update = async (changes: Partial<Chapter>) => {
+      const before = current();
+      const result = await backend.saveChapter({ ...before, ...changes }, before.dataRevision ?? 0, 'Editor');
+      assert.equal(result.kind, 'ok');
+    };
+    const accept = async () => {
+      await update({ publisherManuscriptAcceptance: 'accepted' });
+      assert.equal(current().publisherManuscriptAcceptance, 'accepted');
+    };
+    const revision = (round: number): ChapterStageRecord => ({
+      id: `revision-${round}`, stage: 'revision', roundNumber: round, effectiveOn: '2026-01-02',
+      recordedAt: timestamp, recordedBy: 'Editor', state: 'active',
+      sourceRelativePath: `revision-${round}.docx`, sourceSha256: String(round).repeat(64),
+    });
+
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    await accept();
+    const append = await backend.appendStageRecord('CH01', revision(1), current().dataRevision!, 'Editor');
+    assert.equal(append.kind, 'ok');
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    assert.deepEqual(current().submissions?.map(item => item.id), ['revision-1']);
+    assert.equal(current().manuscriptReadyFile, 'original.docx');
+
+    await accept();
+    const second = revision(2);
+    const imported = await backend.applyProjectImport({
+      expectedRevisions: { CH01: current().dataRevision! },
+      entries: [{
+        chapterId: 'CH01', file: { relativePath: second.sourceRelativePath!, extension: '.docx', sizeBytes: 200, filesystemModifiedAt: timestamp },
+        disposition: 'Ready', message: 'Reviewed', selected: true, inspected: true, reviewed: true, record: second,
+      }],
+    }, 'Editor');
+    assert.equal(imported.stageRecordsAdded, 1);
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    assert.deepEqual(current().submissions?.map(item => item.id), ['revision-1', 'revision-2']);
+
+    await accept();
+    await update({ manuscriptReadyFile: 'replacement.docx', manuscriptReadyFileSha256: 'b'.repeat(64) });
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    assert.equal(current().manuscriptReadyFile, 'replacement.docx');
+
+    await accept();
+    await update({ editorialWorkStatus: 'open', editorialNextAction: 'revision' });
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    await update({ editorialWorkStatus: 'settled', editorialNextAction: undefined });
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    await accept();
+    await backend.batchUpdateChapterFields(['CH01'], 'chapterRevision', 'Rev03', 'Editor');
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    await assert.rejects(backend.batchUpdateChapterFields(['CH01'], 'publisherManuscriptAcceptance', 'accepted', 'Editor'), /recorded on each chapter/);
+    assert.equal(current().publisherManuscriptAcceptance, undefined);
+  });
 }
 
 test('LocalFileTrackerBackend creates, saves, reopens, edits, and saves synthetic local project data', async () => {

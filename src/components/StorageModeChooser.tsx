@@ -11,6 +11,8 @@ export type LocalProjectSetupPlan =
     moves: { from: string; to: string }[];
     existingProject?: string;
     existingProjectToken?: string;
+    templatesPreview?: { token: string; path: string };
+    templatesMessage?: string;
   };
 
 interface StorageModeChooserProps {
@@ -18,9 +20,10 @@ interface StorageModeChooserProps {
   message: string;
   error: string | null;
   onChooseLocalProjectFolder: () => Promise<LocalProjectSetupPlan>;
-  onCreateLocalProject: (editorLabel: string, projectName: string, planToken: string) => Promise<void>;
-  onOpenLocalProject: (editorLabel: string, recentToken?: string) => Promise<void>;
-  onOpenSharedProject: (editorLabel: string, recentToken?: string) => Promise<void>;
+  onCreateLocalProject: (editorLabel: string, projectName: string, planToken: string, forImport: boolean) => Promise<void>;
+  onCreateProjectTemplates: (token: string) => Promise<void>;
+  onOpenLocalProject: (editorLabel: string, recentToken?: string, forImport?: boolean) => Promise<void>;
+  onOpenSharedProject: (editorLabel: string, recentToken?: string, forImport?: boolean) => Promise<void>;
 }
 
 export function StorageModeChooser({
@@ -29,6 +32,7 @@ export function StorageModeChooser({
   error,
   onChooseLocalProjectFolder,
   onCreateLocalProject,
+  onCreateProjectTemplates,
   onOpenLocalProject,
   onOpenSharedProject,
 }: StorageModeChooserProps) {
@@ -38,6 +42,7 @@ export function StorageModeChooser({
   const [plan, setPlan] = useState<Extract<LocalProjectSetupPlan, { cancelled: false }> | null>(null);
   const [setupBusy, setSetupBusy] = useState(false);
   const [setupError, setSetupError] = useState('');
+  const [forImport, setForImport] = useState(false);
   const busyWithSetup = busy || setupBusy;
   const nameInput = useRef<HTMLInputElement>(null);
   const folderButton = useRef<HTMLButtonElement>(null);
@@ -54,7 +59,7 @@ export function StorageModeChooser({
   }, []);
   const label = editorLabel.trim();
   const name = projectName.trim();
-  const openProject = (open: (editorLabel: string, recentToken?: string) => Promise<void>, token?: string) => {
+  const openProject = (open: StorageModeChooserProps['onOpenLocalProject'], token?: string, importToProject = false) => {
     if (busyWithSetup) return;
     if (!label) {
       setNameError(true);
@@ -64,7 +69,7 @@ export function StorageModeChooser({
     setNameError(false);
     setPlan(null);
     setSetupError('');
-    void open(label, token);
+    void open(label, token, importToProject);
   };
 
   useEffect(() => {
@@ -86,13 +91,13 @@ export function StorageModeChooser({
   };
 
   const createProject = async () => {
-    if (busyWithSetup || !label || !name || !plan?.planToken || plan.existingProject) return;
+    if (busyWithSetup || !label || !name || !plan?.planToken || plan.existingProject || (forImport && plan.moves.length > 0)) return;
     const { planToken } = plan;
     setPlan(null);
     setSetupError('');
     setSetupBusy(true);
     try {
-      await onCreateLocalProject(label, name, planToken);
+      await onCreateLocalProject(label, name, planToken, forImport);
     } catch (cause) {
       setSetupError(cause instanceof Error ? cause.message : 'Project setup failed. Choose the folder again to review it.');
     } finally {
@@ -100,20 +105,35 @@ export function StorageModeChooser({
     }
   };
 
+  const createTemplates = async () => {
+    if (busyWithSetup || !plan?.templatesPreview) return;
+    setSetupError('');
+    setSetupBusy(true);
+    try {
+      await onCreateProjectTemplates(plan.templatesPreview.token);
+      setPlan({ ...plan, templatesPreview: undefined, templatesMessage: '01 Editorial/Templates already exists.' });
+    } catch (cause) {
+      setPlan({ ...plan, templatesPreview: undefined });
+      setSetupError(cause instanceof Error ? cause.message : 'Choose the project folder again to review Templates.');
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
   return (
     <main className="min-h-full bg-slate-50 px-5 pb-12 pt-10 sm:pt-16">
-      <div className="mx-auto max-w-xl">
-        <div className="mb-4 flex items-center gap-2.5 text-sm font-semibold text-gray-800">
+      <div className="mx-auto max-w-2xl">
+        <div className="mb-4 flex items-center gap-2.5 text-sm font-normal text-gray-600">
           <BookOpen className="h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />
           Book Editorial Tracker
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-semibold text-gray-900">Open or create a book project</h1>
+        <h1 className="text-3xl font-medium tracking-tight text-gray-900">Book projects</h1>
 
         <div className="mt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Your name for the edit history</label>
-            <span className="text-xs font-medium text-indigo-700">Step 1 · Required first</span>
+            <span className="text-xs font-normal text-gray-600">Step 1 · Required first</span>
           </div>
           <input ref={nameInput} id="project-editor-name" value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Enter your name (e.g. Ali)" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
           <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Enter your name before opening or creating a project. Tracker records it alongside your edits.</p>
@@ -122,11 +142,11 @@ export function StorageModeChooser({
 
         <div className="mt-6 border-t border-gray-200 pt-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-gray-900">Choose a project</h2>
+            <h2 className="text-base font-medium text-gray-900">Open a Tracker project</h2>
             {!label && <span className="text-xs text-gray-600">Enter your name above first</span>}
           </div>
         {recent.length > 0 && <section aria-labelledby="recent-heading" className="mt-3">
-          <h3 id="recent-heading" className="text-xs font-semibold uppercase tracking-wider text-gray-600">Recent projects</h3>
+          <h3 id="recent-heading" className="text-sm font-normal text-gray-600">Recent projects</h3>
           <ul className="mt-2 divide-y divide-gray-200 border-y border-gray-200">
             {recent.map(item => <li key={item.token}>
               <button type="button" disabled={busyWithSetup}
@@ -146,10 +166,29 @@ export function StorageModeChooser({
         </div>
 
         <form className="mt-6 border-t border-gray-200 pt-5" onSubmit={event => event.preventDefault()}>
-          <label htmlFor="new-book-project" className="block text-sm font-medium text-gray-900">New project name</label>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {([{ label: 'Start a new book', importMode: false }, { label: 'Import an existing book', importMode: true }]).map(({ label, importMode }) => (
+              <button key={label} type="button" aria-pressed={forImport === importMode} disabled={busyWithSetup} onClick={() => {
+                if (forImport === importMode) return;
+                setForImport(importMode);
+                setPlan(null);
+                setSetupError('');
+              }} className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal text-gray-800 hover:bg-gray-50 aria-pressed:border-indigo-700 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-900 disabled:text-gray-500">{label}</button>
+            ))}
+          </div>
+          {!forImport && <p className="mb-3 text-sm text-gray-700">Choose a folder to preview a new book layout or check whether an existing Tracker project can add its Templates folder.</p>}
+          {forImport && <div className="mb-4 text-sm text-gray-700">
+            <p>Choose a destination for the import. Then choose a source folder in Backups &amp; intake and review the proposed import.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject, undefined, true)} className="rounded-lg border border-gray-300 px-3 py-2 font-medium hover:bg-gray-50 disabled:text-gray-500">Import into a local Tracker project</button>
+              <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject, undefined, true)} className="rounded-lg border border-gray-300 px-3 py-2 font-medium hover:bg-gray-50 disabled:text-gray-500">Import into a shared Tracker project</button>
+            </div>
+            <p className="mt-3">To import into a new Tracker project, choose a separate empty destination folder.</p>
+          </div>}
+          <label htmlFor="new-book-project" className="block text-sm font-medium text-gray-900">{forImport ? 'New destination project name' : 'New project name'}</label>
           <div className="mt-1 flex flex-wrap gap-2">
             <input id="new-book-project" value={projectName} onChange={event => setProjectName(event.target.value)} disabled={busyWithSetup} className="min-w-40 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-            <button ref={folderButton} type="button" disabled={busyWithSetup} onClick={() => void chooseNewProjectFolder()} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">Choose project folder…</button>
+            <button ref={folderButton} type="button" disabled={busyWithSetup} onClick={() => void chooseNewProjectFolder()} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">{forImport ? 'Choose empty destination folder…' : 'Choose project folder…'}</button>
           </div>
           {plan && <section ref={setupPreview} tabIndex={-1} aria-labelledby="setup-preview-heading" className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-800">
             <h2 id="setup-preview-heading" className="font-semibold text-gray-900">Review project folder</h2>
@@ -157,8 +196,14 @@ export function StorageModeChooser({
             {plan.existingProject ? <>
               <p className="mt-3">This folder already contains a Tracker project.</p>
               <p className="break-all">{plan.existingProject}</p>
-              <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject, plan.existingProjectToken)} className="mt-3 rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium hover:bg-gray-100 disabled:text-gray-500">Open existing project</button>
-            </> : <>
+              <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject, plan.existingProjectToken, forImport)} className="mt-3 rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium hover:bg-gray-100 disabled:text-gray-500">{forImport ? 'Open as import destination' : 'Open existing project'}</button>
+              {!forImport && plan.templatesPreview && <div className="mt-3 border-t border-gray-200 pt-3">
+                <p className="font-medium">Optional Templates folder</p>
+                <p className="break-all">{plan.templatesPreview.path}</p>
+                <button type="button" disabled={busyWithSetup} onClick={() => void createTemplates()} className="mt-2 rounded-lg border border-gray-300 bg-white px-3 py-2 font-medium hover:bg-gray-100 disabled:text-gray-500">Create Templates folder</button>
+              </div>}
+              {!forImport && plan.templatesMessage && <p className="mt-2">{plan.templatesMessage}</p>}
+            </> : forImport && plan.moves.length > 0 ? <p className="mt-3">This destination contains files or folders. Choose a separate empty folder to create a new import destination.</p> : <>
               <p className="mt-3 break-all">Project file to create: <strong>book-editorial-tracker-project.betp.json</strong></p>
               <h3 className="mt-3 font-medium">Folders to create</h3>
               <ul className="mt-1 space-y-1 break-all">
@@ -180,7 +225,7 @@ export function StorageModeChooser({
                       : 'Enter a new project name above to enable Create project.'}
                 </p>
               )}
-              <button type="button" disabled={busyWithSetup || !label || !name || !plan.planToken} onClick={() => void createProject()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800">Create project</button>
+              <button type="button" disabled={busyWithSetup || !label || !name || !plan.planToken} onClick={() => void createProject()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800">{forImport ? 'Create destination and open import' : 'Create project'}</button>
             </>}
             <button type="button" disabled={busyWithSetup} onClick={() => { setPlan(null); folderButton.current?.focus(); }} className="ml-2 rounded-lg px-3 py-2 font-medium hover:bg-gray-200 disabled:text-gray-500">Cancel</button>
           </section>}

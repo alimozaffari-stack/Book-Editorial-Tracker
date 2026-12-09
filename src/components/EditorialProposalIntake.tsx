@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {Chapter,ProjectState} from '../types';
 import {planProposal,type ProposalRow} from '../domain/editorialProposal';
 
-const labels = {manuscriptReadiness:'Publisher compilation readiness', editorialNextAction:'Next editorial action',editorialActionNote:'Introduction work note'};
+const labels = {manuscriptReadiness:'File preparation (legacy readiness field)', editorialNextAction:'Next editorial action',editorialActionNote:'Introduction work note'};
 export function EditorialProposalIntake({project,chapters,onSave}:{project:ProjectState;chapters:Chapter[];onSave:(chapter:Chapter)=>Promise<unknown>}) {
   const [preview,setPreview] = useState<{project:string;rows:ProposalRow[]}|null>(null);
   const [message,setMessage] = useState('');

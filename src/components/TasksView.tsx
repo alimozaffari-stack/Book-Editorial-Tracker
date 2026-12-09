@@ -3,8 +3,10 @@ import { ArrowRight, ChevronDown } from 'lucide-react';
 import { Chapter } from '../types';
 import { projectOverview } from '../domain/projectOverview';
 import { ProjectOverview } from './ProjectOverview';
+import { ProductionHandoff, type ProductionHandoffAccess } from './ProductionHandoff';
 import { EditorialWorkReview } from './EditorialWorkReview';
 import { deriveChapterProgress } from '../domain/chapterProgress';
+import { publisherAcceptanceLabels } from '../domain/publisherAcceptance';
 import {
   additionalTaskCategories,
   allTasks,
@@ -24,12 +26,14 @@ export const reportGroups: { label: string; categories: readonly TaskReportCateg
   { label: 'Work overview', categories: [allTasks, openContributors, unclassifiedContributors, 'Unclassified Editorial Actions', 'Introduction', 'Work Status to Check'] },
   { label: 'Editorial actions', categories: ['Abstracts', 'Chapter Submissions', 'Feedback to Send', 'Revisions', 'Editor Updates', 'Chapter Content Review'] },
   { label: 'Production checks', categories: ['Image Lists', 'Indexing Terms', 'Production Requirements to Check'] },
+  { label: 'Publisher readiness', categories: publisherAcceptanceLabels },
   { label: 'Records present', categories: evidenceMetrics.map(metric => metric.recorded) },
   { label: 'Records missing', categories: evidenceMetrics.map(metric => metric.missing) },
 ];
 
 export interface TasksViewProps {
   chapters: Chapter[];
+  productionHandoff?: ProductionHandoffAccess;
   initialCategory?: TaskReportCategory;
   category?: TaskReportCategory;
   onCategoryChange?: (category: TaskReportCategory) => void;
@@ -40,6 +44,7 @@ export interface TasksViewProps {
 }
 
 export function taskDestinationSection(category: TaskReportCategory): ChapterDetailSection | undefined {
+  if (publisherAcceptanceLabels.some(label => label === category)) return 'readiness';
   if (
     category === 'Feedback to Send' ||
     category === 'Feedback sent' ||
@@ -88,6 +93,7 @@ function taskButtonLabel(task: { category: TaskReportCategory; action: string })
 
 export function TasksView({
   chapters,
+  productionHandoff,
   initialCategory = allTasks,
   category: controlledCategory,
   onCategoryChange,
@@ -335,19 +341,19 @@ export function TasksView({
         <div className="border-b border-slate-200 pb-4">
           <h2 id="reports-checks-heading" tabIndex={-1} className="scroll-mt-4 text-lg font-semibold text-slate-900">Reports and checks</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Editorial readiness, file references, compiler verification, and record checks are tracked separately from open editorial work.
+            Review publisher acceptance, approved file references and recorded milestones.
           </p>
         </div>
 
         {/* Readiness, file references, and compiler verification kept distinct (flat dl, no nested cards) */}
         <dl className="grid grid-cols-1 gap-4 border-b border-slate-200 pb-5 sm:grid-cols-3 sm:divide-x sm:divide-slate-200">
           <div className="sm:pr-4">
-            <dt className="text-sm font-medium text-slate-600">Editorial readiness</dt>
+            <dt className="text-sm font-medium text-slate-600">Publisher readiness</dt>
             <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">
-              {overview.eligible.length} editorially eligible
+              {overview.eligible.length} accepted for publisher manuscript
             </dd>
             <dd className="mt-0.5 text-xs text-slate-600">
-              {overview.open.length} contributor {overview.open.length === 1 ? 'chapter' : 'chapters'} still open
+              Under revision · {overview.underRevision.length} · Acceptance needed · {overview.needsAcceptance.length}
             </dd>
           </div>
           <div className="sm:px-4">
@@ -381,6 +387,8 @@ export function TasksView({
           </div>
         </dl>
 
+        {productionHandoff?.handoff && <ProductionHandoff {...productionHandoff} />}
+
         {/* Filterable Report + CSV Export */}
         <div id="task-report" aria-labelledby="task-report-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -391,6 +399,7 @@ export function TasksView({
               <p className="mt-0.5 text-sm text-slate-600">
                 Choose any action or record-check report and filter by chapter, title, or contributor. CSV export matches the rows shown.
               </p>
+              {category === allTasks && <p className="mt-1 text-sm text-slate-600">Includes open editorial actions and confirmed requests for image lists or indexing terms. Review the introduction, file links and unconfirmed requirements separately.</p>}
             </div>
             <button
               type="button"

@@ -1,7 +1,7 @@
 type CompileManuscriptFormat = 'md' | 'docx' | 'zip';
 
 interface CompileManuscriptSource {
-  stage: import('./types').ChapterStage | 'publisher-ready-file';
+  stage: import('./types').ChapterStage | 'publisher-ready-file' | 'working-draft-file';
   roundNumber?: number;
   effectiveOn?: string;
   sourceFileName?: string;
@@ -16,6 +16,8 @@ interface CompileManuscriptChapter {
   contributorEmail?: string;
   institutionalAffiliation?: string;
   abstractText?: string;
+  includeBio?: boolean;
+  bioText?: string;
   source: CompileManuscriptSource;
 }
 
@@ -28,10 +30,15 @@ interface CompileManuscriptProjectContext {
 
 interface CompileManuscriptRequest {
   mode?: 'publisher' | 'stages';
+  publisherHandoffConfirmed?: boolean;
   format: CompileManuscriptFormat;
   projectName: string;
   includeAbstracts: boolean;
   includeMetadata: boolean;
+  includeContents?: boolean;
+  chapterOrder?: string[];
+  wordLayout?: 'standard' | 'grouped' | 'chapter';
+  biographyHeading?: string;
   template?: { fileName: string; bytes: Uint8Array };
   legacyFolderToken?: string;
   projectContext?: CompileManuscriptProjectContext;
@@ -58,6 +65,10 @@ interface ChapterMaterialFileRequest {
   mode: 'local' | 'shared';
   instanceId: string;
 }
+interface ProjectRecordContext {
+  fileToken: string;
+  generationId: string;
+}
 interface Window {
   editorialTracker?: {
     getAppearance: () => Promise<'warm' | 'classic'>;
@@ -68,6 +79,9 @@ interface Window {
     openFolderForFile: (filePath: string) => Promise<void>;
     uploadChapterMaterial: (request: ChapterMaterialFileRequest) => Promise<{ reference?: string }>;
     revealChapterMaterial: (request: ChapterMaterialFileRequest & { reference: string }) => Promise<void>;
+    pickProjectRecordFile: (request: ProjectRecordContext) => Promise<{ reference?: string }>;
+    openProjectRecord: (request: ProjectRecordContext & { recordId: string; reference: string }) => Promise<{ ok: boolean; message?: string }>;
+    closeProjectRecordContext: (fileToken: string) => Promise<void>;
     selectDocx: () => Promise<SelectedDocx | null>;
     scanProjectFolder: () => Promise<ProjectFolderScan | null>;
     resumeProjectFolder: () => Promise<ProjectFolderScan | null>;
@@ -78,6 +92,7 @@ interface Window {
     openRecentProject: (token: string, mode: RecentProject['mode']) => Promise<{ cancelled: boolean; contents: string; fileToken: string }>;
     checkCompilerSources: (request: CompileManuscriptRequest) => Promise<CompileManuscriptResult>;
     planLocalProjectSetup: () => Promise<import('./components/StorageModeChooser').LocalProjectSetupPlan>;
+    createProjectTemplatesFromPlan: (token: string) => Promise<void>;
     createLocalProjectFromPlan: (planToken: string, contents: string) => Promise<{ fileToken: string; hash: string }>;
     ensureLocalChapterFolders: (fileToken: string, chapters: { id: string; title: string }[]) => Promise<void>;
     chooseProjectFile: () => Promise<{ cancelled: boolean; contents?: string; fileToken?: string }>;

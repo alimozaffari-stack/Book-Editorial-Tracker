@@ -1,8 +1,10 @@
 import { chapterTasks } from '../domain/remainingTasks';
 import { projectOverview } from '../domain/projectOverview';
+import { publisherAcceptanceLabel } from '../domain/publisherAcceptance';
+import { publisherReviewState, publisherSignOffCurrent } from '../domain/publisherWorkflow';
 import { ProjectOverview } from './ProjectOverview';
 import React, { useEffect, useRef, useState } from "react";
-import { Chapter } from "../types";
+import { Chapter, type PublisherEvent } from "../types";
 import {
   Edit,
   ExternalLink,
@@ -18,6 +20,7 @@ import { ChapterIntake } from "./ChapterIntake";
 import { deriveChapterProgress } from "../domain/chapterProgress";
 import StageSourceActions, { hasStageSourceReference } from "./StageSourceActions";
 import CompileManuscriptModal from "./CompileManuscriptModal";
+import { ProductionHandoff, type ProductionHandoffAccess } from './ProductionHandoff';
 
 const secondaryColumns = [
   ["bio", "Bio"],
@@ -40,7 +43,9 @@ function readHiddenColumns(): Set<SecondaryColumn> {
 
 interface ChapterListProps {
   chapters: Chapter[];
-  onEdit: (chapter: Chapter, trigger?: HTMLElement | null) => void;
+  publisherEvents?: readonly PublisherEvent[];
+  productionHandoff?: ProductionHandoffAccess;
+  onEdit: (chapter: Chapter, trigger?: HTMLElement | null, section?: 'publisher-review') => void;
   onBatchUpdate: (
     ids: string[],
     field: keyof Chapter,
@@ -62,6 +67,8 @@ interface ChapterListProps {
 
 export function ChapterList({
   chapters,
+  publisherEvents = [],
+  productionHandoff,
   onEdit,
   onBatchUpdate,
   onCreate,
@@ -220,6 +227,9 @@ export function ChapterList({
   };
 
   const overview = projectOverview(chapters);
+  const publisherReview = publisherReviewState(publisherEvents);
+  const signOffs = new Map(publisherEvents.flatMap(event => event.kind === 'sign-off' && event.round === publisherReview.round
+    ? [[event.chapterId, event.snapshot?.[0]] as const] : []));
 
   const openCompiler = (trigger?: HTMLElement | null) => {
     if (onOpenCompiler) onOpenCompiler(trigger ?? compileButton.current);
@@ -227,6 +237,10 @@ export function ChapterList({
   };
 
   const chapterRows = visibleChapters.map(chapter => {
+    const publisherCorrectionStatus = publisherReview.reopened.includes(chapter.id)
+      && !(publisherReview.signed.includes(chapter.id) && publisherSignOffCurrent(chapter, signOffs.get(chapter.id)))
+      ? publisherReview.corrected.includes(chapter.id) ? 'Publisher correction sign-off needed' : 'Publisher correction needed'
+      : undefined;
     const progress = deriveChapterProgress(chapter);
     const issueCount = progress.discrepancies.length;
     const selected = selectedIds.has(chapter.id);
@@ -248,9 +262,13 @@ export function ChapterList({
           </button>
           <span className="mt-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-800">{progress.currentStage.label}</span>
           {progress.currentStage.key !== "no-confirmed-history" && <span className="ml-1 text-xs text-gray-600">{progress.currentStage.record ? "Stage record" : "Imported milestone"}</span>}
-          {overview.eligible.includes(chapter) && <p className="mt-1 text-xs font-medium text-indigo-800">
-            Editorially eligible · <span className="inline-block">{overview.references.includes(chapter) ? "File linked" : "File needed"}</span>
-          </p>}
+          <p className="mt-1 text-xs font-medium text-indigo-800">
+            {publisherCorrectionStatus
+              ? <button type="button" onClick={event => onEdit(chapter, event.currentTarget, 'publisher-review')}
+                  className="rounded text-left underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus">{publisherCorrectionStatus}</button>
+              : publisherAcceptanceLabel(chapter)}
+            {overview.eligible.includes(chapter) && <> · <span className="inline-block">{overview.references.includes(chapter) ? "Approved file reference recorded" : "Approved Word file needed"}</span></>}
+          </p>
           {overview.open.includes(chapter) && <p className="mt-1 text-xs text-gray-700">
             {chapterTasks(chapter)[0]?.action ?? "Review editorial work"}
           </p>}
@@ -341,7 +359,8 @@ export function ChapterList({
 
   return (
     <div ref={chapterPage} data-tools-open={toolsOpen} className="chapter-page mx-auto max-w-7xl p-4 lg:p-6">
-      {!onOpenCompiler && showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} projectContext={projectContext} onClose={() => {
+      {!onOpenCompiler && showCompiler && <CompileManuscriptModal chapters={chapters} projectName={projectName} projectContext={projectContext}
+        productionHandoff={productionHandoff} onClose={() => {
         setShowCompiler(false);
         compileButton.current?.focus();
       }} />}
@@ -356,6 +375,8 @@ export function ChapterList({
           {canEdit && <ChapterIntake existingChapters={chapters} onCreate={onCreate} />}
         </div>
       </header>
+
+      {productionHandoff?.handoff && <div className="mb-3"><ProductionHandoff {...productionHandoff} /></div>}
 
       {chapters.length > 0 && (
         <div id="chapter-search-tools" className="mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 lg:mb-3">
@@ -411,16 +432,16 @@ export function ChapterList({
               </fieldset>
             </details>
           )}
-          <details className="group relative" name="chapter-table-options">
-            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
-              Readiness summary
+          </div>
+          <details className="group basis-full" name="chapter-table-options">
+            <summary className="flex min-h-10 w-fit cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
+              Work and file preparation
               <ChevronDown aria-hidden="true" className="h-4 w-4 text-gray-600 group-open:rotate-180" />
             </summary>
-            <div className="absolute right-0 z-20 mt-2 max-h-[45dvh] w-[min(34rem,calc(100vw-3rem))] overflow-auto rounded-xl border border-gray-200 bg-white p-3 shadow-lg md:w-[min(34rem,calc(100vw-19rem))]">
+            <div className="mt-2">
               <ProjectOverview compact overview={overview} onOpenCompiler={openCompiler} />
             </div>
           </details>
-          </div>
         </div>
       )}
 

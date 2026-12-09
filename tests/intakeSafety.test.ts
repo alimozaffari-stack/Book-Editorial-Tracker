@@ -12,6 +12,14 @@ test('rejects unsupported history columns, malformed status and dates', () => {
     'chapter_id,title,contributor_name,initial_chapter_submission,initial_chapter_date\nCH01,One,A,Yes,2026-02-30',
   ]) assert.equal(buildChapterImportPlan(csv, []).entries[0].disposition, 'invalid');
 });
+test('chapter-only CSV refuses publisher acceptance, submission and proof columns', () => {
+  for (const [column,value] of [['publisher_manuscript_acceptance','accepted'],['publisher_submission','Yes'],['proof_cycles','[]']]) {
+    const csv = `chapter_id,title,contributor_name,${column}\nCH03,Shared chapter,Author,${value}`;
+    assert.deepEqual(selectedNewChapters(buildChapterImportPlan(csv,[])),[]);
+    assert.match(parseChapterCsv(csv).errors[0], /Unsupported or duplicate columns/);
+  }
+});
+
 test('flags a reused chapter ID belonging to another contributor', () => {
   const existing = [createChapter({ id: 'CH10', title: 'Current', contributorName: 'Current Author' })];
   const plan = buildChapterImportPlan('chapter_id,title,contributor_name\nCH10,Old,Former Author', existing);
