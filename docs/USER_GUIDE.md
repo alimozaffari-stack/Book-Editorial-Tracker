@@ -126,14 +126,14 @@ For a blank project, enter a short project name and choose one of these paths:
 
 - **Start blank** creates an empty tracker with the supplied project name.
 - **Import CSV/JSON** opens **Backups & intake** and focuses the chapter-import path.
-- **Restore JSON backup** opens **Backups & intake** and focuses the JSON import path.
+- **Import chapters from backup** opens **Backups & intake** and focuses the JSON import path.
 - **Scan an existing folder** opens **Backups & intake** and focuses the source-folder scan path.
 
-`Choose JSON backup` is a safe chapter-record import: it previews and creates new chapters only. It does not overwrite existing chapters or restore project identity, team membership, or activity history.
+**Import chapters from JSON backup** previews and creates new chapter records in the current destination. Its project identity, team membership and Activity are preserved. For full recovery, open a copy of the portable project file with its linked documents.
 
 ### Start a new project
 
-This is intentionally a guarded action.
+Before resetting the current project, close it and make a separate portable copy with its linked documents. Reopen the current project to begin the reset. [Back up and recover a whole project](#back-up-and-recover-a-whole-project).
 
 1. First create a JSON backup in **Backups & intake** during the current session.
 2. Return to **Project & Help**.
@@ -189,13 +189,13 @@ Review the selected rows carefully: a bulk action changes every selected record.
 
 ### Delete chapters
 
-After deleting selected chapters, choose **Undo deletion** to restore the whole group. You can undo several deletions, most recent first, while the project is open. Closing the project clears this history. Use a JSON backup for recovery across sessions.
+After deleting selected chapters, choose **Undo deletion** to restore the whole group. You can undo several deletions, most recent first, while the project is open. Closing the project clears the undo history. After closing, you can recover missing chapters with a JSON export made before deletion, or open a portable project copy made before deletion to recover that earlier book state.
 
 ### Publisher review
 
 On the Dashboard, select **Publisher review** beside **Publisher readiness** to jump directly to the review record. Use **Record first submission** to record a submission after sending it outside Tracker. A compile only creates an output file. Tracking a submission does not send a manuscript, contact a publisher, or upload review correspondence. Use the review note to identify the package or correspondence if useful.
 
-When feedback arrives, record the publisher’s summary and select only chapters that need corrections. Those chapters need a fresh sign-off. All other chapter acceptances carry over. Open a reopened chapter’s **Publisher review** panel, record what was corrected, review the revised version, and sign off. Record resubmission after sending the revised volume and response. To back up the full workflow, close the project and copy its project file and linked documents together. Open the copied project file to recover its review history. **Choose JSON backup** imports chapter records only.
+When feedback arrives, record the publisher’s summary and select only chapters that need corrections. Those chapters need a fresh sign-off. All other chapter acceptances carry over. Open a reopened chapter’s **Publisher review** panel, record what was corrected, review the revised version, and sign off. Record resubmission after sending the revised volume and response. Preserve the full review history with a portable project copy. [Back up and recover a whole project](#back-up-and-recover-a-whole-project).
 
 ### From publisher review to typeset proofs
 
@@ -331,15 +331,19 @@ Select **Export activity CSV** to save the currently relevant activity report, t
 
 ## Backups and intake
 
-This tab has three distinct jobs: backup/export, chapter-list import, and review-first project-folder intake.
+Use this tab to export tracker data, import chapter records or review a source-folder scan.
 
-### Back up
+### Export JSON and CSV
 
-- **Save JSON backup** saves tracker data as a JSON backup. Use this before major changes or before starting a new project.
-- **Export CSV** saves the chapter table as a CSV report/export.
+- **Save JSON backup** exports tracker data for safekeeping and later chapter import. The guarded reset requires a fresh export in the current session.
+- **Export chapter list (CSV)** saves the chapter table as a CSV report.
 - **Open folder** appears after a save and opens the location of the exported file.
 
-Backups contain tracker data, not copies of Word documents or source folders.
+### Back up and recover a whole project
+
+1. Save your work and choose **Close project**. For a shared project, make the copy while nobody is editing it.
+2. Copy the `.betp.json` project file and its linked files to a separate local folder. Keep their relative folder layout and include **Tracker chapter materials** if present. Leave any shared `.lock` file with the original.
+3. To recover or inspect the backup, choose **Open local project** on the opening screen and select the copied `.betp.json`. Keep the original project and source files in place. The copy retains the project identity, chapter and stage records, Activity, publisher review and production records.
 
 ### Import chapters from CSV or JSON
 
@@ -347,12 +351,12 @@ These controls appear only in editable mode.
 
 1. Use **Download chapter-list template** if preparing a new CSV from scratch.
 2. Fill the template with the intended chapter records.
-3. Select **Choose CSV**, or select **Choose JSON backup** for a JSON-based chapter import.
+3. Select **Choose CSV**, or select **Import chapters from JSON backup**.
 4. Review the **Review import** dialog.
 5. Check which IDs are new, unchanged, invalid, or unavailable for creation.
 6. Select **Add N new chapters** only after reviewing the preview.
 
-This flow creates new chapter records only. Existing chapter IDs are not overwritten or updated. It does not restore project identity, team membership, or activity history.
+This flow adds new chapters and supported stage records from the JSON export while preserving existing chapter IDs, project identity, team membership and Activity in the destination. Publisher acceptance, publisher and typeset submissions, publisher requirement checks, production clearance and proof records stay with the source book.
 
 ### Import an existing project folder
 
@@ -461,7 +465,7 @@ The application prevents a later conflicting save from overwriting a changed sha
 - Local and shared-folder projects are one-editor-at-a-time workflows.
 - Shared-folder mode is advisory and sequential; it does not provide live collaboration or automatic conflict merging.
 - Source scanning and document inspection are designed to be review-first and source-read-only.
-- A backup preserves tracker data, not source-document availability on another computer.
+- Keep copies of linked source documents with the portable project file so those links can resolve on another computer.
 
 ## Screenshot placeholders for a public GitHub guide
 

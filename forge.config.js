@@ -82,6 +82,7 @@ export default {
             name: '@electron-forge/maker-squirrel',
             config: {
               setupIcon: './assets/editorial-review-tracker.ico',
+              additionalFiles: [{ src: 'LICENSES.chromium.html', target: 'lib\\net45' }],
             },
           },
         ]

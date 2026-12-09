@@ -26,12 +26,14 @@ export async function verifyInstallerAgainstRuntime({ packageDir, installerDir, 
 
   const archive = await JSZip.loadAsync(fs.readFileSync(nupkgPath));
   const files = walkFiles(packageDir);
+  const notices = fs.readFileSync(path.join(packageDir, 'LICENSES.chromium.html'));
+  if (!notices.length) throw new Error('Packaged Chromium notices are empty.');
   const differences = [];
   const omittedBySquirrel = [];
   for (const file of files) {
     const entry = archive.file(`lib/net45/${file}`);
     if (!entry) {
-      if (['LICENSES.chromium.html', 'version'].includes(file)) omittedBySquirrel.push(file);
+      if (file === 'version') omittedBySquirrel.push(file);
       else differences.push(`Missing in nupkg: ${file}`);
       continue;
     }
@@ -51,6 +53,7 @@ export async function verifyInstallerAgainstRuntime({ packageDir, installerDir, 
     nupkgPath,
     nupkgSha256: sha256(fs.readFileSync(nupkgPath)),
     runtimeFilesChecked: files.length,
+    chromiumNoticesSha256: sha256(notices),
     omittedBySquirrel,
     differences,
     passed: differences.length === 0,

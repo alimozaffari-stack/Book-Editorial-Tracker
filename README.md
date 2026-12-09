@@ -4,9 +4,9 @@ Book Editorial Tracker is a Windows desktop application for editors managing a b
 
 ## Download
 
-Download and run the Windows x64 **Setup.exe** installer from [GitHub Releases](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/latest) (see also the [Getting Started site](https://book-editorial-tracker.alimoz.chatgpt.site/)). Because the installer is unsigned, Windows may display a SmartScreen warning; verify the download came from the official release and check its SHA-256 checksum. Open Book Editorial Tracker and enter your name for the edit history. If you already have a book, open its existing project file or select it from recent projects. Upgrading requires no CSV import.
+Download and run the Windows x64 **Setup.exe** from the [latest published release](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/latest). Because the installer is unsigned, Windows may display a SmartScreen warning. Verify the download came from the official release and check its SHA-256 checksum. Open Book Editorial Tracker and enter your name for the edit history. If you already have a book, open its existing project file or select it from recent projects. Upgrading requires no CSV import. See the [Getting Started site](https://book-editorial-tracker.alimoz.chatgpt.site/) for more help.
 
-Earlier versions, including [v0.5.8](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/tag/v0.5.8), remain available on their original release pages. Keep a JSON backup of your project before upgrading.
+Before upgrading, close your book and keep a separate copy of its `.betp.json` project file and linked documents. Earlier installers are available in the [release archive](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases).
 
 ## Appearance
 
@@ -57,11 +57,15 @@ For an editorial meeting or a revision round, choose **Working draft** in Compil
 
 Successful edits persist to the project file. Shared mode verifies the editor lock before writes. Rejected stale saves leave the disk file intact and retain attempted changes for Save As conflict copy. A conflict copy opens in local mode; reconcile it explicitly with the shared project later.
 
-Export JSON backups regularly. Backups contain tracker data, not manuscript documents. Starting a new project requires a JSON backup in the current session and confirmation in Project & Help. It creates a new project generation and clears the reviewed chapter inventory. CSV exports support reporting and chapter import; they do not restore every project field.
+For whole-project recovery, close the project and copy its `.betp.json` file and linked documents to a separate location. Keep the same relative folder layout, including **Tracker chapter materials** if present. Open the copied `.betp.json` as a project to recover its identity, chapters, stage history, Activity, publisher review and production records. Keep the original files as your backup.
+
+Use **Import chapters from JSON backup** to preview and add new chapter IDs and supported stage records to a destination project. The destination keeps its own identity and Activity. The guarded reset in **Project & Help** requires a fresh JSON export in the current session and confirmation. It starts a new generation in the current file and clears the chapter inventory.
 
 ## Release validation
 
-Follow [RELEASING.md](docs/RELEASING.md). Run the full source test suite, type check, public build and explicit archive check. Exercise create/edit/save/reopen, backup/restore and shared locking with synthetic data in the packaged application. Distribute only the resulting checked package, its hashes and acceptance record.
+Run the full source test suite, type check, public build and explicit archive check. In the packaged application, use synthetic data to exercise project creation, edits and reopening, JSON chapter import, portable project recovery and shared locking. Distribute only the checked package, its hashes and acceptance record. See the [release checklist](docs/RELEASING.md).
+
+Chromium's third-party notices are installed as `LICENSES.chromium.html` beside the application executable. You can read them offline in a browser.
 
 The executable may be unsigned; signing and Windows trust behaviour must be reported from actual checks. Do not include project files, locks, user-data, token caches, logs or development attachments in a release.
 

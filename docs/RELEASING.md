@@ -31,7 +31,8 @@ Use synthetic data in an isolated application profile:
 
 1. Launch the packaged executable and verify no startup exception.
 2. Create a project, add/edit a chapter, save, close, reopen and verify the saved values.
-3. Export JSON and CSV; restore JSON and verify project/chapter/stage data.
+3. Export JSON and CSV. Use **Import chapters from JSON backup** in a separate synthetic destination. Verify that the new chapter and a supported non-publisher stage record are imported, and that the destination's project identity and existing Activity are preserved.
+   Separately, close the source project and copy its `.betp.json` file and linked files to a new location with the same relative layout. Open the portable project copy and verify project identity, chapter and stage records, and Activity. Verify the original project and source files remain byte-identical.
 4. Append and void a stage record; verify revision and activity history after reopening.
 5. Open the shared project in two instances; verify the second cannot edit, ownership loss blocks later saves, and reopening after lock release enables editing.
 6. Simulate an external change and verify the original remains intact and Save As conflict copy preserves attempted changes.
@@ -40,6 +41,8 @@ Use synthetic data in an isolated application profile:
 Passing source tests does not replace packaged runtime acceptance. Record any untested clean-machine, installer, signing or synchronized-folder behaviour explicitly. Release status remains HOLD until required acceptance is complete. Owner approval is required before external publication.
 
 ## Post-build publishing gate
+
+The Windows installer must include Electron's original `LICENSES.chromium.html` beside the installed executable. Compare the SHA-256 of that file in the pinned Electron distribution, the packaged runtime, the full NuGet payload and the clean Sandbox installation. Record the packaged hash as `chromiumNoticesSha256` in the installer verification and the installed hash as `installedChromiumNoticesSha256` in the installation receipt. Missing or changed notices block publication.
 
 After making the installer, run `scripts/verify-installer.mjs` against the accepted package and the newly made installer to obtain its verification JSON. In a disposable Windows environment, install that exact Setup.exe and launch the installed application. Record the SHA-256 of the installed executable and `resources/app.asar`, and retain the runtime acceptance receipt used for the accepted package. Do not claim an install or launch passed without actually testing it.
 
