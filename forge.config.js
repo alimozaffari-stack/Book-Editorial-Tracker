@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { extractFile } from '@electron/asar';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
@@ -43,11 +44,16 @@ const asarConfig = useLegacyAsarConfig ? true : { unpack: '**/node_modules/**' }
 const packageDirectory = path.join(forgeOutDir ?? path.resolve('out'), 'Book Editorial Tracker-win32-x64');
 
 function checkPublicRenderer(html, location) {
-  const expected = `public:${require('./package.json').version}`;
+  const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const expected = `public:${require('./package.json').version}:${revision}`;
   const actual = html.match(/<meta name="bet-renderer" content="([^"]+)">/)?.[1];
   if (actual !== expected) {
     throw new Error(`${location}: expected renderer build ${expected}, found ${actual ?? 'no build marker'}. Run npm run build:public and package again.`);
   }
+}
+
+function requireInstallerArch(arch) {
+  if (arch !== 'x64') throw new Error('The Windows installer release workflow requires --arch=x64.');
 }
 
 function checkSquirrelArchiver() {
@@ -76,8 +82,9 @@ function shouldIgnorePath(resourcePath) {
 export default {
   ...(forgeOutDir ? { outDir: forgeOutDir } : {}),
   hooks: {
-    prePackage: async (_config, platform) => {
+    prePackage: async (_config, platform, arch) => {
       if (platform !== 'win32' || process.env.VITE_APP_VARIANT !== 'public') return;
+      if (includeSquirrelMaker) requireInstallerArch(arch);
       checkSquirrelArchiver();
       const renderer = path.resolve('dist/index.html');
       if (!fs.existsSync(renderer)) throw new Error(`${renderer} is missing. Run npm run build:public before packaging.`);
@@ -113,9 +120,12 @@ export default {
       ? [
           {
             name: '@electron-forge/maker-squirrel',
-            config: {
-              setupIcon: './assets/editorial-review-tracker.ico',
-              additionalFiles: [{ src: 'LICENSES.chromium.html', target: 'lib\\net45' }],
+            config: arch => {
+              requireInstallerArch(arch);
+              return {
+                setupIcon: './assets/editorial-review-tracker.ico',
+                additionalFiles: [{ src: 'LICENSES.chromium.html', target: 'lib\\net45' }],
+              };
             },
           },
         ]

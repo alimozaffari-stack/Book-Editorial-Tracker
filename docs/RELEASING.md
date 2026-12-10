@@ -29,7 +29,7 @@ $env:BET_PUBLIC_ASAR_PATH = Join-Path $env:BET_FORGE_OUT_DIR 'Book Editorial Tra
 node --test tests/publicPackageArchive.test.mjs
 ```
 
-Forge checks the public renderer's build version against `package.json` before packaging. If the marker is missing or wrong, rerun `npm run build:public`. If Squirrel's `7z.exe` or `7z.dll` is missing, run `npm rebuild electron-winstaller` to let the installed dependency select its bundled archiver, then retry.
+Forge checks the public renderer's version and source commit before packaging. A build from a dirty checkout or a different commit needs to be rebuilt with `npm run build:public` from the clean release checkout. If Squirrel's `7z.exe` or `7z.dll` is missing, run `npm rebuild electron-winstaller` to let the installed dependency select its bundled archiver, then retry.
 
 Check the sibling app.asar.unpacked dependency tree as well. Verify JSZip loads at runtime; inspect the complete package for development attachments, project data, locks, logs, credentials and token files. Record the source commit, dirty diff/source hashes, commands, exit statuses, executable and archive hashes. Test archive integrity after compression.
 

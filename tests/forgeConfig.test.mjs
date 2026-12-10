@@ -10,8 +10,10 @@ const require = createRequire(import.meta.url);
 test('Forge configuration exposes a Windows maker', async () => {
   const loaded = await import('../forge.config.js');
   const config = loaded.default || loaded;
-  assert.ok(config.makers.some((maker) => maker.name === '@electron-forge/maker-squirrel'));
-  assert.ok(config.makers.find(maker => maker.name === '@electron-forge/maker-squirrel').config.additionalFiles
+  const squirrel = config.makers.find(maker => maker.name === '@electron-forge/maker-squirrel');
+  assert.ok(squirrel);
+  assert.throws(() => squirrel.config('arm64'), /requires --arch=x64/);
+  assert.ok(squirrel.config('x64').additionalFiles
     .some(file => file.src === 'LICENSES.chromium.html' && file.target === 'lib\\net45'));
 });
 
