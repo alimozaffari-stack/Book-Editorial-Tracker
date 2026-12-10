@@ -17,6 +17,7 @@ import {
   Columns3,
 } from "lucide-react";
 import { ChapterIntake } from "./ChapterIntake";
+import type { ChapterDetailSection } from "./ChapterDetail";
 import { deriveChapterProgress } from "../domain/chapterProgress";
 import StageSourceActions, { hasStageSourceReference } from "./StageSourceActions";
 import CompileManuscriptModal from "./CompileManuscriptModal";
@@ -45,7 +46,7 @@ interface ChapterListProps {
   chapters: Chapter[];
   publisherEvents?: readonly PublisherEvent[];
   productionHandoff?: ProductionHandoffAccess;
-  onEdit: (chapter: Chapter, trigger?: HTMLElement | null, section?: 'publisher-review') => void;
+  onEdit: (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => void;
   onBatchUpdate: (
     ids: string[],
     field: keyof Chapter,
@@ -243,6 +244,7 @@ export function ChapterList({
       : undefined;
     const progress = deriveChapterProgress(chapter);
     const issueCount = progress.discrepancies.length;
+    const hasStageMismatch = progress.discrepancies.some(issue => issue.code === "legacy-stage-ahead");
     const selected = selectedIds.has(chapter.id);
     const selectedSurface = selected ? "bg-indigo-50" : "bg-white group-hover:bg-gray-50";
     const identity = (
@@ -276,11 +278,21 @@ export function ChapterList({
           {issueCount > 0 && <details className="mt-2 text-xs">
             <summary className="cursor-pointer rounded bg-amber-50 px-2 py-1 font-medium text-amber-900">
               <AlertTriangle aria-hidden="true" className="mr-1 inline h-3 w-3 align-text-top" />
-              {issueCount} {issueCount === 1 ? "item" : "items"} to review
+              {hasStageMismatch
+                ? `Stage history mismatch${issueCount > 1 ? ` · ${issueCount - 1} more to review` : ""}`
+                : `${issueCount} ${issueCount === 1 ? "item" : "items"} to review`}
             </summary>
             <ul className="mt-1.5 space-y-1 text-gray-700">
               {progress.discrepancies.map(issue => <li key={issue.code + (issue.recordIds ?? []).join(",")}>{issue.message}</li>)}
             </ul>
+            {hasStageMismatch && <div className="mt-1.5 space-y-1">
+              <p className="text-gray-700">This warning is separate from publisher acceptance.</p>
+              <button type="button" onClick={event => onEdit(chapter, event.currentTarget, "history")}
+                aria-label={`Open Stage history for ${chapter.id}`}
+                className="rounded text-left font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus">
+                Open Stage history
+              </button>
+            </div>}
           </details>}
         </div>
       </div>

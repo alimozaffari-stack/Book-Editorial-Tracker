@@ -152,6 +152,8 @@ The dashboard is the project overview. It derives its figures from the chapter r
 
 Dashboard shows which chapters you have accepted for the publisher manuscript. Older readiness choices, settled tasks and imported milestones remain available as editorial records. To accept a chapter, open it, choose **Accept for publisher manuscript** and save. **Reopen for revision** takes it out of the publisher manuscript until you accept it again. **Production stages** summarizes recorded stage history. Expand **View project statistics** for chapter and word totals. Conflicting recorded milestones remain available for review.
 
+Project word totals use the latest active saved word count from manuscript or sent-feedback history. A feedback entry without a word count leaves the latest counted manuscript unchanged.
+
 ## Chapters
 
 The **Chapters** page is the main working table.
@@ -257,6 +259,8 @@ Stage history is the audit trail for submitted source documents. Each record sho
 - active or voided status.
 
 The current stage shown elsewhere in the app is derived from active records. Do not treat a historical stage row as a simple checkbox.
+
+You can record dated feedback without attaching a Word document. Saving a feedback date and optional email link in **Feedback & revisions** also updates the corresponding Stage history entry. You can make the same update from Stage history; saving the same feedback round updates its existing entry instead of creating a duplicate.
 
 ### Add a stage file
 

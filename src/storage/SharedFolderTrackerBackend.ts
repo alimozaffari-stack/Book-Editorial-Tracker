@@ -1,9 +1,10 @@
 import { assertChapterProofAvailable, preserveProductionConflict, productionDecision } from '../../electron/volume-production.mjs';
 import { ActivityViewEvent } from '../domain/activityView';
-import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectLegacyStageFields } from '../domain/chapterStageHistory';
+import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectFeedbackAfterVoid, projectLegacyStageFields } from '../domain/chapterStageHistory';
 import { sameEditableChapterField } from '../domain/chapterMaterials';
-import { isSafeChapterMetadata, isSafeStageRecord } from '../domain/chapterValidation';
+import { isSafeChapterMetadata, isSafeFeedbackEmailLink, isSafeStageRecord } from '../domain/chapterValidation';
 import { applyPublisherAcceptanceChanges } from '../domain/publisherAcceptance';
+import { currentFeedbackRecord, mergeFeedbackHistoryRecord, syncFeedbackFromForm } from '../utils/submissionUtils';
 import { chapterForImport } from '../domain/chapterImportPlan';
 import { applyPublisherCommand, publisherReviewState } from '../domain/publisherWorkflow';
 import { addProofCorrection, addProofReview, addTypesetProof, approveFinalProof, ProofCorrectionInput, ProofReviewInput, TypesetProofInput } from '../domain/proofProduction';
@@ -119,11 +120,13 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       if (currentRevision !== expectedRevision) return { kind: 'conflict', current: current ?? {} as Chapter };
       const acceptedChapter = applyPublisherAcceptanceChanges(chapter, current);
       const fields = current ? changedFields(acceptedChapter, current) : Object.keys(acceptedChapter).filter(key => !['dataRevision', 'updatedAt', 'updatedBy'].includes(key));
+      const submissions = syncFeedbackFromForm(acceptedChapter, current, actor);
+      if (current && submissions !== (current.submissions ?? chapter.submissions) && submissions.length) fields.push('submissions');
       if (current && fields.length === 0) return { kind: 'unchanged', current };
       const timestamp = nowIso();
       const saved: Chapter = {
         ...acceptedChapter,
-        submissions: current?.submissions ?? chapter.submissions ?? [],
+        submissions,
         proofCycles: current?.proofCycles,
         dataRevision: currentRevision + 1,
         updatedAt: timestamp,
@@ -146,6 +149,10 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       let acceptanceCleared = false;
       nextFile.chapters = nextFile.chapters.map(chapter => {
         if (!ids.has(chapter.id)) return chapter;
+        if ((field === 'feedbackSent' || field === 'dateFeedbackSent' || field === 'feedbackLink')
+          && chapter[field] !== value && currentFeedbackRecord(chapter.submissions)) {
+          throw new Error('Update recorded feedback in Feedback & revisions or Stage history.');
+        }
         changed += 1;
         const updated = applyPublisherAcceptanceChanges({ ...chapter, [field]: value, dataRevision: (chapter.dataRevision ?? 0) + 1, updatedAt: timestamp, updatedBy: actor }, chapter);
         if (chapter.publisherManuscriptAcceptance !== updated.publisherManuscriptAcceptance) acceptanceCleared = true;
@@ -298,11 +305,28 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       const records = current.submissions ?? [];
       if (record.sourceSha256 && records.some(existing => existing.state === 'active' && existing.sourceSha256 === record.sourceSha256)) return { kind: 'duplicate', current };
       const conflictingRecords = records.filter(existing => existing.state === 'active' && chapterStageRank(existing) === chapterStageRank(record));
-      if (conflictingRecords.length) return { kind: 'stage-conflict', current, conflictingRecords };
+      const feedbackOnly = record.stage === 'feedback-sent' && record.state === 'active'
+        && !record.sourceFileName && !record.sourceRelativePath && !record.sourceSha256;
+      const updatingFeedback = feedbackOnly && conflictingRecords.length === 1
+        && conflictingRecords[0].stage === 'feedback-sent' && conflictingRecords[0].roundNumber === record.roundNumber;
+      if (conflictingRecords.length && !updatingFeedback) return { kind: 'stage-conflict', current, conflictingRecords };
+      const nextRecords = feedbackOnly ? mergeFeedbackHistoryRecord(records, record) : [...records, record];
+      const projection = applyStageHistoryProjections(current, nextRecords);
+      const latest = feedbackOnly ? currentFeedbackRecord(nextRecords) : undefined;
+      if (latest?.roundNumber === record.roundNumber && latest) {
+        projection.feedbackSent = 'Yes';
+        projection.dateFeedbackSent = latest.effectiveOn;
+        const legacyReference = isSafeFeedbackEmailLink(current.feedbackLink) ? '' : current.feedbackLink;
+        projection.feedbackLink = latest.feedbackEmailLink ?? legacyReference ?? '';
+      }
+      if (nextRecords === records && projection.feedbackSent === current.feedbackSent
+        && projection.dateFeedbackSent === current.dateFeedbackSent && projection.feedbackLink === current.feedbackLink) return { kind: 'unchanged', current };
       const timestamp = nowIso();
-      const updated = { ...applyStageHistoryProjections(current, [...records, record]), dataRevision: (current.dataRevision ?? 0) + 1, updatedAt: timestamp, updatedBy: actor };
+      const updated = { ...projection, dataRevision: (current.dataRevision ?? 0) + 1, updatedAt: timestamp, updatedBy: actor };
       nextFile.chapters[index] = updated;
-      await this.recordMutation(nextFile, actor, 'stage-record-added', `Added ${record.stage} to ${chapterId}`, { chapterId, changedFields: ['submissions'], revisionBefore: current.dataRevision ?? 0, revisionAfter: updated.dataRevision });
+      await this.recordMutation(nextFile, actor, conflictingRecords.length ? 'chapter-updated' : 'stage-record-added',
+        conflictingRecords.length ? `Updated feedback for ${chapterId}` : `Added ${record.stage} to ${chapterId}`,
+        { chapterId, changedFields: ['submissions'], revisionBefore: current.dataRevision ?? 0, revisionAfter: updated.dataRevision });
       return { kind: 'ok', new: updated };
     });
   }
@@ -326,6 +350,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       }
       const newCurrentStage = deriveCurrentStage(updatedRecords);
       if (newCurrentStage) rebuilt = { ...rebuilt, ...projectLegacyStageFields(newCurrentStage) };
+      if (target.stage === 'feedback-sent') rebuilt = projectFeedbackAfterVoid(rebuilt, updatedRecords);
       const updated = {
         ...rebuilt,
         submissions: updatedRecords,

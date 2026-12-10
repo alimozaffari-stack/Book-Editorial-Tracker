@@ -4,6 +4,7 @@ import * as chapterProgress from '../src/domain/chapterProgress';
 import { activeStageConflicts } from '../src/domain/chapterStageHistory';
 import { Chapter } from '../src/types';
 import { materialsStatus, nextActionOwner, validateRequirements } from '../src/domain/publisherRequirements';
+import { createFeedbackRecord } from '../src/utils/submissionUtils';
 
 const chapter = (overrides: Partial<Chapter> = {}): Chapter => ({
   id: 'CH01', contributorId: 'C01', contributorName: 'A', contributorEmail: '', title: 'T', folderUrl: '', leadEditor: '', initialAbstractSubmitted: 'No', updatedAbstractSubmitted: 'No', initialChapterSubmission: 'No', initialChapterDate: '', submittedWordCount: '', followUpForInitialSubmission: 'No', followUpDate: '', feedbackSent: 'No', dateFeedbackSent: '', feedbackLink: '', revision01Submitted: 'No', dateRevision01Submitted: '', followUpContacted: 'No', dateFollowUpContacted: '', decisionToProceed: 'Yes', reasonIfNo: '', imageListSubmitted: 'No', imagesMeetQc: 'No', indexingTermsSubmitted: 'No', ...overrides,
@@ -39,6 +40,18 @@ test('flags a later imported milestone without changing history or the chapter',
   assert.equal(chapterProgress.findChapterDiscrepancies(chapter({ publisherSubmission: 'Yes' })).some(issue => issue.code === 'legacy-stage-ahead'), false);
 });
 
+test('a dated feedback record without a Word file reconciles an imported feedback milestone', () => {
+  const item = chapter({ feedbackSent: 'Yes', submissions: [{
+    id: 'initial', stage: 'initial-manuscript', effectiveOn: '2026-01-01',
+    recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'Editor', state: 'active',
+  }] });
+  assert.equal(chapterProgress.findChapterDiscrepancies(item).some(issue => issue.code === 'legacy-stage-ahead'), true);
+  const feedback = createFeedbackRecord('2026-02-01', 0, 'Editor');
+  const updated = { ...item, submissions: [...item.submissions!, feedback] };
+  assert.equal(chapterProgress.deriveCurrentStage(updated).key, 'feedback-sent');
+  assert.equal(chapterProgress.findChapterDiscrepancies(updated).some(issue => issue.code === 'legacy-stage-ahead'), false);
+});
+
 test('combines imported and recorded versions of the same production stage without changing their records', () => {
   const cases = [
     ['initial-manuscript', 'initialChapterSubmission', 'Initial manuscript'],
@@ -67,6 +80,27 @@ test('prefers active history and its latest manuscript word count', () => {
   ] }));
   assert.equal(result.currentStage.label, 'Revision 02');
   assert.equal(result.currentWordCount, 1200);
+});
+
+test('uses an active feedback-sent record word count when no manuscript record is active', () => {
+  const result = chapterProgress.deriveChapterProgress(chapter({
+    submittedWordCount: '0',
+    submissions: [
+      { id: 'old-manuscript', stage: 'initial-manuscript', effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'a', state: 'voided', wordCount: 16004 },
+      { id: 'feedback', stage: 'feedback-sent', roundNumber: 1, effectiveOn: '2026-02-05', recordedAt: '2026-02-05T00:00:00Z', recordedBy: 'a', state: 'active', wordCount: 16006 },
+    ],
+  }));
+
+  assert.equal(result.currentWordCount, 16006);
+});
+
+test('a later feedback event without a word count does not erase the latest recorded manuscript count', () => {
+  const result = chapterProgress.deriveChapterProgress(chapter({ submittedWordCount: '0', submissions: [
+    { id: 'initial', stage: 'initial-manuscript', effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'a', state: 'active', wordCount: 16004 },
+    { id: 'feedback', stage: 'feedback-sent', roundNumber: 1, effectiveOn: '2026-02-05', recordedAt: '2026-02-05T00:00:00Z', recordedBy: 'a', state: 'active' },
+  ] }));
+
+  assert.equal(result.currentWordCount, 16004);
 });
 
 test('excludes blank legacy word counts and keeps a recorded zero', () => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChapterStageRecord } from '../types';
 import { deriveCurrentStage } from '../domain/chapterStageHistory';
 import StageSourceActions from './StageSourceActions';
+import { isSafeFeedbackEmailLink } from '../domain/chapterValidation';
 
 interface Props { 
   records?: ChapterStageRecord[]; 
@@ -54,7 +55,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
               <tr className="border-b text-gray-500">
                 <th>Stage</th>
                 <th>Date</th>
-                <th>File</th>
+                <th>File or link</th>
                 <th>Words</th>
                 <th>Status</th>
                 <th><span className="sr-only">Actions</span></th>
@@ -76,8 +77,11 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
                      <td>
                        {record.sourceFileName || record.sourceSha256 ? (
                          <StageSourceActions record={record} compact={true} />
-                       ) : (
-                         '—'
+                       ) : !isSafeFeedbackEmailLink(record.feedbackEmailLink) ? '—' : null}
+                       {isSafeFeedbackEmailLink(record.feedbackEmailLink) && (
+                         <a href={record.feedbackEmailLink} target="_blank" rel="noreferrer" className="block text-accent underline">
+                           Open feedback email
+                         </a>
                        )}
                      </td>
                     <td>{record.wordCount ?? record.calculatedWordCount ?? '—'}</td>

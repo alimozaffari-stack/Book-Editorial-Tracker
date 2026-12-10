@@ -10,6 +10,7 @@ export interface AbstractPresence {
 }
 
 const manuscriptStages = new Set(['initial-manuscript', 'revision', 'final-manuscript', 'publisher-submission', 'typeset-submission']);
+const wordCountStages = new Set([...manuscriptStages, 'feedback-sent']);
 const yes = (value: string | undefined) => value?.trim().toLowerCase() === 'yes';
 
 export function deriveAbstractPresence(chapter: Chapter): AbstractPresence {
@@ -122,7 +123,11 @@ export function orderedStageCounts(stages: DerivedCurrentStage[]): Map<string, n
 
 export function deriveChapterProgress(chapter: Chapter): ChapterProgress {
   const currentStage = deriveCurrentStage(chapter);
-  const records = (chapter.submissions ?? []).filter(record => record.state === 'active' && manuscriptStages.has(record.stage)).sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
+  const records = (chapter.submissions ?? []).filter(record =>
+    record.state === 'active'
+    && wordCountStages.has(record.stage)
+    && (record.wordCount ?? record.calculatedWordCount) !== undefined,
+  ).sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
   const latest = records.at(-1);
   const recordedWordCount = String(chapter.submittedWordCount ?? '').trim();
   const legacyWordCount = recordedWordCount ? Number(recordedWordCount) : NaN;

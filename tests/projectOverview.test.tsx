@@ -91,6 +91,28 @@ test('the saved production roster is consistent on Dashboard, Chapters, Proofs a
   assert.doesNotMatch(outside, /Record typeset proof receipt/);
 });
 
+test('the chapter list explains a stage history mismatch separately from publisher acceptance', () => {
+  const chapter: Chapter = {
+    ...fixture[3],
+    publisherManuscriptAcceptance: 'accepted',
+    editorialWorkStatus: 'settled',
+    revision01Submitted: 'Yes',
+    submissions: [{
+      id: 'first-draft', stage: 'initial-manuscript', state: 'active',
+      effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'Editor',
+    }],
+  };
+  const html = renderToStaticMarkup(<ChapterList chapters={[chapter]} projectName="Fictional"
+    canEdit={false} canDelete={false} onEdit={() => {}} onBatchUpdate={async () => {}}
+    onCreate={async () => ({ created: [], skipped: [] })} onDelete={async () => {}}
+    onImportChapters={() => {}} />);
+  assert.match(html, /Accepted for publisher manuscript/);
+  assert.match(html, /<summary[^>]*>.*Stage history mismatch<\/summary>/);
+  assert.match(html, /Imported milestone: Revision 01\. Active stage history: Initial manuscript\./);
+  assert.match(html, /<button[^>]*aria-label="Open Stage history for CH03"[^>]*>Open Stage history<\/button>/);
+  assert.match(html, /This warning is separate from publisher acceptance\./);
+});
+
 test('historical submission links to the chapter whose current acceptance needs review', () => {
   const chapter = fixture[3];
   const html = renderToStaticMarkup(<PublisherReview revision={1} chapters={[chapter]} onOpenChapter={() => {}} events={[{
