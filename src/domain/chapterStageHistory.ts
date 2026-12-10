@@ -67,7 +67,8 @@ export function projectLegacyStageFields(record: ChapterStageRecord | undefined)
   switch (record.stage) {
     case 'abstract': return { initialAbstractSubmitted: 'Yes' };
     case 'initial-manuscript': return { initialChapterSubmission: 'Yes', initialChapterDate: record.effectiveOn, ...wordCountFields };
-    case 'feedback-sent': return { feedbackSent: 'Yes', dateFeedbackSent: record.effectiveOn };
+    case 'feedback-sent': return { feedbackSent: 'Yes', dateFeedbackSent: record.effectiveOn,
+      ...(record.feedbackEmailLink ? { feedbackLink: record.feedbackEmailLink } : {}) };
     case 'revision': return { revision01Submitted: 'Yes', dateRevision01Submitted: record.effectiveOn, ...wordCountFields };
     case 'final-manuscript': return { manuscriptSubmission: 'Yes', manuscriptSubmissionDate: record.effectiveOn, ...wordCountFields };
     case 'publisher-submission': return { publisherSubmission: 'Yes', publisherSubmissionDate: record.effectiveOn, ...wordCountFields };
@@ -88,7 +89,11 @@ export function clearLegacyStageProjection(chapter: Chapter, stage: ChapterStage
 }
 
 export function applyStageHistoryProjections(chapter: Chapter, records: ChapterStageRecord[]): Chapter {
-  const next = { ...chapter, submissions: records, ...projectLegacyStageFields(deriveCurrentStage(records)) };
+  const addedFeedback = records.some(record => record.stage === 'feedback-sent' && record.state === 'active'
+    && !(chapter.submissions ?? []).some(previous => previous.id === record.id && previous.state === 'active'));
+  const latestFeedback = addedFeedback ? deriveCurrentStage(records.filter(record => record.stage === 'feedback-sent')) : undefined;
+  const next = { ...chapter, submissions: records, ...projectLegacyStageFields(deriveCurrentStage(records)),
+    ...projectLegacyStageFields(latestFeedback) };
   if (chapter.publisherManuscriptAcceptance && records.some(record => record.stage === 'revision' && record.state === 'active'
     && !(chapter.submissions ?? []).some(previous => previous.id === record.id && previous.stage === 'revision'
       && previous.roundNumber === record.roundNumber && previous.state === 'active'))) {

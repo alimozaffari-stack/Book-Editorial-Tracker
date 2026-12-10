@@ -5,7 +5,64 @@
  * `src/types.ts`.
  */
 
-import { ChapterStage, ChapterStageRecord, WordCountSource } from '../types';
+import { Chapter, ChapterStage, ChapterStageRecord, WordCountSource } from '../types';
+import { isCalendarDate, isSafeFeedbackEmailLink, isSafeStageRecord } from '../domain/chapterValidation';
+
+export function feedbackDateForHistory(value: string | undefined): string {
+  if (typeof value !== 'string') return '';
+  const date = value.trim();
+  const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date);
+  const iso = parts ? `${parts[3]}-${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}` : date;
+  return isCalendarDate(iso) ? iso : '';
+}
+
+export function currentFeedbackRecord(records: ChapterStageRecord[] = []): ChapterStageRecord | undefined {
+  return records.filter(record => record.stage === 'feedback-sent' && record.state === 'active')
+    .sort((a, b) => (b.roundNumber ?? 0) - (a.roundNumber ?? 0) || b.effectiveOn.localeCompare(a.effectiveOn))[0];
+}
+
+export function mergeFeedbackHistoryRecord(records: ChapterStageRecord[], incoming: ChapterStageRecord): ChapterStageRecord[] {
+  const matches = records.filter(record => record.stage === 'feedback-sent' && record.state === 'active' && record.roundNumber === incoming.roundNumber);
+  if (matches.length > 1) throw new Error('More than one record exists for this feedback round. Review Stage history first.');
+  const existing = matches[0];
+  if (!existing) return [...records, incoming];
+  if (existing.effectiveOn === incoming.effectiveOn && existing.feedbackEmailLink === incoming.feedbackEmailLink) return records;
+  const updated = { ...existing, effectiveOn: incoming.effectiveOn };
+  if (incoming.feedbackEmailLink) updated.feedbackEmailLink = incoming.feedbackEmailLink;
+  else delete updated.feedbackEmailLink;
+  return records.map(record => record === existing ? updated : record);
+}
+
+export function syncFeedbackFromForm(chapter: Chapter, current: Chapter | undefined, actor: string): ChapterStageRecord[] {
+  const records = current?.submissions ?? chapter.submissions ?? [];
+  const fields = ['feedbackSent', 'dateFeedbackSent', 'feedbackLink'] as const;
+  if (!fields.some(field => (chapter[field] ?? '') !== (current?.[field] ?? ''))) return records;
+  const latest = currentFeedbackRecord(records);
+  const date = feedbackDateForHistory(chapter.dateFeedbackSent ?? '');
+  if (chapter.feedbackSent?.trim().toLowerCase() !== 'yes' || !date) {
+    if (latest) throw new Error('Use Stage history to void a feedback record, or enter its valid sent date.');
+    return records;
+  }
+  const link = chapter.feedbackLink?.trim() ?? '';
+  return mergeFeedbackHistoryRecord(records, createFeedbackRecord(date, latest?.roundNumber ?? 0, actor,
+    isSafeFeedbackEmailLink(link) ? link : ''));
+}
+
+export function createFeedbackRecord(effectiveOn: string, roundNumber: number, recordedBy: string, emailLink = ''): ChapterStageRecord {
+  const link = emailLink.trim();
+  const record: ChapterStageRecord = {
+    id: `feedback-sent:${roundNumber}:${globalThis.crypto.randomUUID()}`,
+    stage: 'feedback-sent',
+    roundNumber,
+    effectiveOn,
+    recordedBy,
+    recordedAt: new Date().toISOString(),
+    state: 'active',
+    ...(link ? { feedbackEmailLink: link } : {}),
+  };
+  if (!isSafeStageRecord(record)) throw new Error('Enter a valid date, feedback round and optional HTTPS email link.');
+  return record;
+}
 
 /**
  * Parameters required to create a {@link ChapterStageRecord}. All fields are

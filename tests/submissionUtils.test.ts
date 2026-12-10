@@ -1,6 +1,37 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSubmissionRecord, CreateSubmissionParams } from '../src/utils/submissionUtils';
+import { createFeedbackRecord, createSubmissionRecord, CreateSubmissionParams, syncFeedbackFromForm } from '../src/utils/submissionUtils';
+import { createChapter } from '../src/utils/chapterImport';
+
+test('saving outgoing feedback creates one history record and a repeat save changes nothing', () => {
+  const chapter = {
+    ...createChapter({ id: 'CH01', title: 'Chapter', contributorName: 'Author' }),
+    publisherManuscriptAcceptance: 'accepted' as const,
+  };
+  const edited = { ...chapter, feedbackSent: 'Yes', dateFeedbackSent: '22/05/2026',
+    feedbackLink: 'https://example.com/feedback' };
+  const submissions = syncFeedbackFromForm(edited, chapter, 'Editor');
+  assert.equal(submissions.length, 1);
+  assert.equal(submissions[0].effectiveOn, '2026-05-22');
+  assert.equal(submissions[0].feedbackEmailLink, edited.feedbackLink);
+  const saved = { ...edited, submissions };
+  assert.equal(syncFeedbackFromForm(saved, saved, 'Editor'), submissions);
+  assert.equal(syncFeedbackFromForm({ ...edited, dateFeedbackSent: '' }, chapter, 'Editor').length, 0);
+});
+
+test('feedback can be recorded with a date and no document or link', () => {
+  const record = createFeedbackRecord('2026-12-10', 0, 'Editor');
+  assert.equal(record.stage, 'feedback-sent');
+  assert.equal(record.effectiveOn, '2026-12-10');
+  assert.equal(record.roundNumber, 0);
+  assert.equal(record.sourceFileName, undefined);
+  assert.equal(record.sourceSha256, undefined);
+  assert.equal(record.feedbackEmailLink, undefined);
+  assert.equal(record.wordCount, undefined);
+  assert.throws(() => createFeedbackRecord('2026-02-30', 0, 'Editor'));
+  assert.throws(() => createFeedbackRecord('2026-12-10', 0, 'Editor', 'javascript:alert(1)'));
+  assert.throws(() => createFeedbackRecord('2026-12-10', 0, 'Editor', 'https://user:password@example.com'));
+});
 
 test('createSubmissionRecord generates correct fields', () => {
   const params: CreateSubmissionParams = {

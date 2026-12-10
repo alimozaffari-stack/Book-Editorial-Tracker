@@ -4,6 +4,7 @@ import * as chapterProgress from '../src/domain/chapterProgress';
 import { activeStageConflicts } from '../src/domain/chapterStageHistory';
 import { Chapter } from '../src/types';
 import { materialsStatus, nextActionOwner, validateRequirements } from '../src/domain/publisherRequirements';
+import { createFeedbackRecord } from '../src/utils/submissionUtils';
 
 const chapter = (overrides: Partial<Chapter> = {}): Chapter => ({
   id: 'CH01', contributorId: 'C01', contributorName: 'A', contributorEmail: '', title: 'T', folderUrl: '', leadEditor: '', initialAbstractSubmitted: 'No', updatedAbstractSubmitted: 'No', initialChapterSubmission: 'No', initialChapterDate: '', submittedWordCount: '', followUpForInitialSubmission: 'No', followUpDate: '', feedbackSent: 'No', dateFeedbackSent: '', feedbackLink: '', revision01Submitted: 'No', dateRevision01Submitted: '', followUpContacted: 'No', dateFollowUpContacted: '', decisionToProceed: 'Yes', reasonIfNo: '', imageListSubmitted: 'No', imagesMeetQc: 'No', indexingTermsSubmitted: 'No', ...overrides,
@@ -37,6 +38,18 @@ test('flags a later imported milestone without changing history or the chapter',
   assert.match(progress.discrepancies.find(issue => issue.code === 'legacy-stage-ahead')?.message ?? '', /Publisher submission.*Initial manuscript/);
   assert.equal(JSON.stringify(item), before);
   assert.equal(chapterProgress.findChapterDiscrepancies(chapter({ publisherSubmission: 'Yes' })).some(issue => issue.code === 'legacy-stage-ahead'), false);
+});
+
+test('a dated feedback record without a Word file reconciles an imported feedback milestone', () => {
+  const item = chapter({ feedbackSent: 'Yes', submissions: [{
+    id: 'initial', stage: 'initial-manuscript', effectiveOn: '2026-01-01',
+    recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'Editor', state: 'active',
+  }] });
+  assert.equal(chapterProgress.findChapterDiscrepancies(item).some(issue => issue.code === 'legacy-stage-ahead'), true);
+  const feedback = createFeedbackRecord('2026-02-01', 0, 'Editor');
+  const updated = { ...item, submissions: [...item.submissions!, feedback] };
+  assert.equal(chapterProgress.deriveCurrentStage(updated).key, 'feedback-sent');
+  assert.equal(chapterProgress.findChapterDiscrepancies(updated).some(issue => issue.code === 'legacy-stage-ahead'), false);
 });
 
 test('combines imported and recorded versions of the same production stage without changing their records', () => {

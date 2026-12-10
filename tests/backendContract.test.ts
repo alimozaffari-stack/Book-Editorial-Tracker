@@ -343,7 +343,7 @@ for (const mode of ['local', 'shared'] as const) {
     assert.equal(saves, 2);
   });
 
-  test(`${mode} publisher acceptance persists and is cleared by revisions, reopening or replacing the approved file`, async () => {
+  test(`${mode} historical edits preserve acceptance; new revisions, reopening or replacing the approved file clear it`, async () => {
     const timestamp = '2026-01-01T00:00:00.000Z';
     const chapter: Chapter = { ...inventoryChapter('CH01'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled',
       manuscriptReadiness: 'ready', manuscriptReadyFile: 'original.docx', manuscriptReadyFileSha256: 'a'.repeat(64) };
@@ -389,6 +389,11 @@ for (const mode of ['local', 'shared'] as const) {
 
     assert.equal(current().publisherManuscriptAcceptance, undefined);
     await accept();
+    await update({ revision01Submitted: 'Yes', dateRevision01Submitted: '2026-01-03' });
+    assert.equal(current().publisherManuscriptAcceptance, 'accepted');
+    assert.equal(current().dateRevision01Submitted, '2026-01-03');
+    await update({ dateRevision01Submitted: '2026-01-02' });
+    assert.equal(current().publisherManuscriptAcceptance, 'accepted');
     const append = await backend.appendStageRecord('CH01', revision(1), current().dataRevision!, 'Editor');
     assert.equal(append.kind, 'ok');
     assert.equal(current().publisherManuscriptAcceptance, undefined);
@@ -420,9 +425,27 @@ for (const mode of ['local', 'shared'] as const) {
     assert.equal(current().publisherManuscriptAcceptance, undefined);
     await accept();
     await backend.batchUpdateChapterFields(['CH01'], 'chapterRevision', 'Rev03', 'Editor');
-    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    assert.equal(current().publisherManuscriptAcceptance, 'accepted');
+    assert.equal(current().chapterRevision, 'Rev03');
     await assert.rejects(backend.batchUpdateChapterFields(['CH01'], 'publisherManuscriptAcceptance', 'accepted', 'Editor'), /recorded on each chapter/);
-    assert.equal(current().publisherManuscriptAcceptance, undefined);
+    assert.equal(current().publisherManuscriptAcceptance, 'accepted');
+    const { createFeedbackRecord } = await import('../src/utils/submissionUtils');
+    const feedbackLink = 'https://example.com/mail/message';
+    const feedback = createFeedbackRecord('2026-01-01', 0, 'Editor', feedbackLink);
+    assert.equal((await backend.appendStageRecord('CH01', feedback, current().dataRevision!, 'Editor')).kind, 'ok');
+    assert.deepEqual(current().submissions?.find(item => item.id === feedback.id), feedback);
+    assert.equal(current().feedbackSent, 'Yes');
+    assert.equal(current().dateFeedbackSent, '2026-01-01');
+    assert.equal(current().feedbackLink, feedbackLink);
+    assert.equal(current().publisherManuscriptAcceptance, 'accepted');
+    await update({ feedbackSent: 'Yes', dateFeedbackSent: '3/01/2026' });
+    assert.equal(current().submissions?.find(item => item.id === feedback.id)?.effectiveOn, '2026-01-03');
+    const corrected = createFeedbackRecord('2026-01-04', 0, 'Editor', feedbackLink);
+    assert.equal((await backend.appendStageRecord('CH01', corrected, current().dataRevision!, 'Editor')).kind, 'ok');
+    assert.equal(current().dateFeedbackSent, '2026-01-04');
+    assert.equal((await backend.appendStageRecord('CH01', corrected, current().dataRevision!, 'Editor')).kind, 'unchanged');
+    assert.equal(current().submissions?.filter(item => item.stage === 'feedback-sent').length, 1);
+    assert.equal(current().publisherManuscriptAcceptance, 'accepted');
   });
 }
 

@@ -27,10 +27,6 @@ export function applyPublisherAcceptanceChanges(chapter: Chapter, previous?: Cha
   const replacedFile = previous?.publisherManuscriptAcceptance === 'accepted' && previous.manuscriptReadyFile
     && ((chapter.manuscriptReadyFile?.trim() ?? '') !== previous.manuscriptReadyFile.trim()
       || chapter.manuscriptReadyFileSha256?.trim().toLowerCase() !== previous.manuscriptReadyFileSha256?.trim().toLowerCase());
-  const changedLegacyRevision = previous?.publisherManuscriptAcceptance === 'accepted'
-    && (chapter.revision01Submitted !== previous.revision01Submitted
-      || chapter.dateRevision01Submitted !== previous.dateRevision01Submitted
-      || chapter.chapterRevision !== previous.chapterRevision);
-  if (canAcceptPublisherManuscript(chapter) && !replacedFile && !changedLegacyRevision) return chapter;
+  if (canAcceptPublisherManuscript(chapter) && !replacedFile) return chapter;
   return { ...chapter, publisherManuscriptAcceptance: undefined };
 }

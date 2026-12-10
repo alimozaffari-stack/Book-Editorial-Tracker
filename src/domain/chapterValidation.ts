@@ -54,10 +54,15 @@ export function isSafeStageRecord(record: ChapterStageRecord): boolean {
       : record.roundNumber === undefined;
   return typeof record.id === 'string' && record.id.length > 0 && record.id.length <= 300
     && stages.has(record.stage) && validRound && validFilename
+    && (record.feedbackEmailLink === undefined || (record.stage === 'feedback-sent' && isSafeFeedbackEmailLink(record.feedbackEmailLink)))
     && isSafeProjectReference(record.sourceRelativePath ?? '')
     && isCalendarDate(record.effectiveOn)
     && typeof record.recordedBy === 'string' && record.recordedBy.trim().length > 0
     && (record.state === 'active' || record.state === 'voided');
+}
+
+export function isSafeFeedbackEmailLink(value: unknown): value is string {
+  return typeof value === 'string' && /^https:\/\/[^\s]+$/i.test(value) && isSafeHistorySource(value);
 }
 
 export function isSafeHistorySource(value: unknown): value is string {

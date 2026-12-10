@@ -6,7 +6,8 @@ import type { PublisherRequirement, RequirementStatus } from '../types';
 import { StageIntakeDialog } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
 import { isSafeProjectReference } from "../domain/projectReference";
-import { isSafePublisherFile } from "../domain/chapterValidation";
+import { isSafeFeedbackEmailLink, isSafePublisherFile } from "../domain/chapterValidation";
+import { createFeedbackRecord, currentFeedbackRecord, feedbackDateForHistory } from "../utils/submissionUtils";
 import { applyPublisherAcceptanceChanges, canAcceptPublisherManuscript, isPublisherEligible, publisherAcceptanceLabel } from "../domain/publisherAcceptance";
 import { deriveChapterProgress } from "../domain/chapterProgress";
 import { formatStageEffectiveDate, stageLabel } from "../domain/chapterStageHistory";
@@ -14,9 +15,9 @@ import { publisherReviewState } from "../domain/publisherWorkflow";
 import { ChapterPublisherReview, type PublisherReviewAccess } from "./PublisherReview";
 import { ChapterProofReview, type ProofReviewAccess } from './ProofReview';
 
-export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'abstract' | 'production' | 'publisher-review' | 'proofs';
+export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'history' | 'abstract' | 'production' | 'publisher-review' | 'proofs';
 
-type ChapterPanel = ChapterDetailSection | 'details' | 'history';
+type ChapterPanel = ChapterDetailSection | 'details';
 
 const SECTION_HEADING_IDS: Record<ChapterPanel, string> = {
   details: 'basic-information-heading',
@@ -89,7 +90,7 @@ export function ChapterDetail({
   const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
   const [conflict, setConflict] = useState<{ current: Chapter } | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-  const [showSubmissionDialog, setShowSubmissionDialog] = useState(false);
+  const [showSubmissionDialog, setShowSubmissionDialog] = useState<false | 'document' | 'feedback'>(false);
   const [message, setMessage] = useState<string | null>(null);
   const [messageIsError, setMessageIsError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -102,6 +103,7 @@ export function ChapterDetail({
   const feedbackRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const intakeTriggerRef = useRef<HTMLButtonElement>(null);
+  const feedbackIntakeTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Initialise form data from the supplied chapter.
   useEffect(() => {
@@ -142,8 +144,9 @@ export function ChapterDetail({
   };
 
   const closeStageIntake = () => {
+    const trigger = showSubmissionDialog === 'feedback' ? feedbackIntakeTriggerRef : intakeTriggerRef;
     setShowSubmissionDialog(false);
-    requestAnimationFrame(() => intakeTriggerRef.current?.focus());
+    requestAnimationFrame(() => trigger.current?.focus());
   };
 
   useEffect(() => {
@@ -197,7 +200,7 @@ export function ChapterDetail({
   }, [hasFormData]);
 
   useEffect(() => {
-    if (dialogRef.current) dialogRef.current.inert = confirmingDiscard || showSubmissionDialog || Boolean(conflict);
+    if (dialogRef.current) dialogRef.current.inert = confirmingDiscard || Boolean(showSubmissionDialog) || Boolean(conflict);
   }, [confirmingDiscard, showSubmissionDialog, conflict]);
 
   useEffect(() => {
@@ -225,6 +228,9 @@ export function ChapterDetail({
   }, [chapter?.id, initialSection, hasFormData]);
 
   if (!formData) return null;
+  const latestFeedback = currentFeedbackRecord(lastSavedChapter?.submissions);
+  const savedFeedbackDate = lastSavedChapter?.feedbackSent?.trim().toLowerCase() === 'yes'
+    ? feedbackDateForHistory(lastSavedChapter.dateFeedbackSent) : '';
   const fileChanged = (formData.manuscriptReadyFile ?? '') !== (lastSavedChapter?.manuscriptReadyFile ?? '') ||
     (formData.manuscriptReadyFileSha256 ?? '') !== (lastSavedChapter?.manuscriptReadyFileSha256 ?? '');
   const fileStatus = formData.manuscriptReadyFile
@@ -277,6 +283,15 @@ export function ChapterDetail({
       openPanel('readiness');
       return;
     }
+    const feedbackChanged = formData.feedbackSent !== lastSavedChapter?.feedbackSent
+      || formData.dateFeedbackSent !== lastSavedChapter?.dateFeedbackSent
+      || formData.feedbackLink !== lastSavedChapter?.feedbackLink;
+    if (feedbackChanged && latestFeedback && (formData.feedbackSent?.trim().toLowerCase() !== 'yes' || !feedbackDateForHistory(formData.dateFeedbackSent))) {
+      setMessageIsError(true);
+      setMessage('Enter a valid sent date. To remove a recorded feedback event, use Stage history.');
+      openPanel('feedback');
+      return;
+    }
     if (
       !isSafeProjectReference(formData.folderUrl || "") ||
       !isSafeProjectReference(formData.feedbackLink || "")
@@ -296,7 +311,15 @@ export function ChapterDetail({
       setFormData(result.chapter);
       setLastSavedChapter(result.chapter);
       setMessageIsError(false);
-      setMessage(result.unchanged ? "No chapter fields changed." : "Changes saved.");
+      if (result.unchanged) {
+        setMessage('No chapter fields changed.');
+      } else if (lastSavedChapter && isPublisherEligible(lastSavedChapter) && !isPublisherEligible(result.chapter)) {
+        setMessage(replacingAcceptedFile
+          ? 'Changes saved. The approved Word file changed. Review the file and accept the chapter again.'
+          : 'Changes saved. Settle the editorial work and accept the chapter again when it is ready.');
+      } else {
+        setMessage('Changes saved.');
+      }
     } catch (error) {
       if ((error as any)?.kind === "conflict") {
         setConflict({ current: (error as any).current });
@@ -465,16 +488,36 @@ export function ChapterDetail({
               onVoid={handleVoidStage}
             />
           </div>
-          {canEdit && (
+          {canEdit && savedFeedbackDate && !latestFeedback && <div className="mb-4 flex flex-wrap items-center gap-2">
+            <button type="button" disabled={busy || hasEditableChanges}
+              onClick={async () => {
+                const link = lastSavedChapter?.feedbackLink?.trim() ?? '';
+                const result = await handleAddSubmission(createFeedbackRecord(savedFeedbackDate, 0, userEmail ?? '',
+                  isSafeFeedbackEmailLink(link) ? link : ''));
+                if (!result.ok) {
+                  setMessageIsError(true);
+                  setMessage(result.message ?? 'Feedback was not saved. Review Stage history and try again.');
+                }
+              }}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-accent disabled:opacity-50">
+              Add saved feedback to Stage history
+            </button>
+            <span className="text-sm text-gray-600">Uses the saved date and email link.</span>
+          </div>}
+          {canEdit && <div className="mb-4 flex flex-wrap gap-2">
             <button
               ref={intakeTriggerRef}
               type="button"
-              onClick={() => setShowSubmissionDialog(true)}
-              className="mb-4 px-4 py-2 bg-indigo-700 text-sm font-medium text-white rounded-lg hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              onClick={() => setShowSubmissionDialog('document')}
+              className="px-4 py-2 bg-indigo-700 text-sm font-medium text-white rounded-lg hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               Attach Word document
             </button>
-          )}
+            <button ref={feedbackIntakeTriggerRef} type="button" onClick={() => setShowSubmissionDialog('feedback')}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              Record feedback sent
+            </button>
+          </div>}
           </div>
           <form
             id="chapter-form"
@@ -774,6 +817,7 @@ export function ChapterDetail({
               <p className="mb-4 text-sm">For corrections requested after the volume was sent, open <button type="button" onClick={() => openPanel('publisher-review')} className="font-medium text-accent underline underline-offset-4">Publisher review</button>.</p>
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-sm font-semibold text-gray-900">Outgoing feedback</legend>
+                  <p className="mb-2 text-sm text-gray-600">Saving a sent date updates Stage history. To record another round, use Record feedback sent in Stage history.</p>
                 <div className="grid grid-cols-2 items-end gap-x-3 gap-y-3 sm:gap-x-4">
                   <SelectField
                     label="Feedback Sent"
@@ -1092,6 +1136,10 @@ export function ChapterDetail({
           onAdd={handleAddSubmission}
           onClose={closeStageIntake}
           recordedBy={userEmail ?? ""}
+          feedbackOnly={showSubmissionDialog === 'feedback'}
+          initialFeedbackLink={latestFeedback?.feedbackEmailLink ?? lastSavedChapter?.feedbackLink}
+          initialFeedbackDate={latestFeedback?.effectiveOn ?? feedbackDateForHistory(lastSavedChapter?.dateFeedbackSent ?? '')}
+          initialFeedbackRound={latestFeedback?.roundNumber ?? 0}
         />
       )}
       {/* Conflict overlay */}

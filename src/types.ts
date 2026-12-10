@@ -120,6 +120,7 @@ export interface ChapterStageRecord {
   id: string;
   stage: ChapterStage;
   roundNumber?: number;
+  feedbackEmailLink?: string;
   sourceFileName?: string;
   sourceRelativePath?: string;
   sourceSizeBytes?: number;

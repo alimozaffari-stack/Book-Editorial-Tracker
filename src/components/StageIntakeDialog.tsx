@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChapterStage, ChapterStageRecord } from '../types';
 import { inspectDocx, InspectionResult } from '../utils/docxInspection';
-import { createSubmissionRecord } from '../utils/submissionUtils';
-import { isCalendarDate } from '../domain/chapterValidation';
+import { createFeedbackRecord, createSubmissionRecord } from '../utils/submissionUtils';
+import { isCalendarDate, isSafeFeedbackEmailLink } from '../domain/chapterValidation';
 
 const STAGES: Array<{ value: ChapterStage; label: string }> = [
   { value: 'abstract', label: 'Abstract' },
@@ -42,14 +42,20 @@ interface Props {
   onAdd: (record: ChapterStageRecord) => Promise<{ ok: boolean; message?: string }>;
   onClose: () => void;
   recordedBy: string;
+  feedbackOnly?: boolean;
+  initialFeedbackLink?: string;
+  initialFeedbackDate?: string;
+  initialFeedbackRound?: number;
 }
 
-export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy }: Props) {
+export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy, feedbackOnly = false,
+  initialFeedbackLink = '', initialFeedbackDate = '', initialFeedbackRound = 0 }: Props) {
   const [file, setFile] = useState<SelectedDocx | null>(null);
   const [inspection, setInspection] = useState<InspectionResult | null>(null);
-  const [stage, setStage] = useState<ChapterStage>('initial-manuscript');
-  const [round, setRound] = useState('');
-  const [date, setDate] = useState('');
+  const [stage, setStage] = useState<ChapterStage>(feedbackOnly ? 'feedback-sent' : 'initial-manuscript');
+  const [round, setRound] = useState(feedbackOnly ? String(initialFeedbackRound) : '');
+  const [emailLink, setEmailLink] = useState(isSafeFeedbackEmailLink(initialFeedbackLink) ? initialFeedbackLink : '');
+  const [date, setDate] = useState(feedbackOnly ? initialFeedbackDate : '');
   const [words, setWords] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,7 +71,7 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy }: Pro
     onClose();
   };
 
-  useEffect(() => { chooseRef.current?.focus(); }, []);
+  useEffect(() => { (feedbackOnly ? dateRef.current : chooseRef.current)?.focus(); }, [feedbackOnly]);
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) clearAndClose(); };
@@ -91,8 +97,8 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy }: Pro
   };
 
   const add = async () => {
-    if (!file || !inspection) { setError('Choose a Word document first.'); return; }
-    const validation = validateStageIntake({ stage, round, effectiveOn: date, wordCount: words });
+    if (!feedbackOnly && (!file || !inspection)) { setError('Choose a Word document first.'); return; }
+    const validation = validateStageIntake({ stage, round, effectiveOn: date, wordCount: feedbackOnly ? '0' : words });
     if (validation.message) {
       setError(validation.message);
       ({ round: roundRef, effectiveOn: dateRef, wordCount: wordsRef }[validation.field!]).current?.focus();
@@ -100,7 +106,8 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy }: Pro
     }
     setBusy(true); setError('');
     try {
-      const outcome = await onAdd(createSubmissionRecord({
+      const record = feedbackOnly ? createFeedbackRecord(date, Number(round), recordedBy, emailLink)
+        : file && inspection ? createSubmissionRecord({
         stage, revisionNumber: round ? Number(round) : undefined, sourceFileName: file.fileName,
         sourceSizeBytes: file.sizeBytes, sourceSha256: file.sha256, filesystemCreatedAt: file.filesystemCreatedAt,
         filesystemModifiedAt: file.filesystemModifiedAt, documentCreatedAt: inspection.documentCreatedAt,
@@ -108,9 +115,13 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy }: Pro
         documentCreator: inspection.documentCreator, calculatedWordCount: inspection.calculatedWordCount,
         wordCount: Number(words), wordCountSource: words === String(inspection.calculatedWordCount) ? inspection.wordCountSource : 'manual',
         submittedOn: date, recordedBy,
-      }));
+      }) : undefined;
+      if (!record) return;
+      const outcome = await onAdd(record);
       if (!outcome.ok) { setError(outcome.message ?? 'Nothing was saved — reload the latest chapter and try again.'); return; }
       setFile(null); setInspection(null); onClose();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Nothing was saved. Try again.');
     } finally { setBusy(false); }
   };
 
@@ -118,30 +129,35 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy }: Pro
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stage-intake-title">
       <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <header className="shrink-0 border-b border-gray-200 px-4 py-3 sm:px-6">
-          <h2 id="stage-intake-title" className="text-lg font-semibold">Attach Word document to {chapterId}</h2>
+          <h2 id="stage-intake-title" className="text-lg font-semibold">{feedbackOnly ? 'Record feedback sent for' : 'Attach Word document to'} {chapterId}</h2>
         </header>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
-          <p className="max-w-[65ch] text-sm text-gray-600">Choose a document, then confirm its stage and date. Saving keeps the original file in place.</p>
+          {feedbackOnly ? <p className="text-sm text-gray-600">Use round 0 for feedback on the initial manuscript. Saving a round already in Stage history updates that entry.</p> :
+          <><p className="max-w-[65ch] text-sm text-gray-600">Choose a document, then confirm its stage and date. Saving keeps the original file in place.</p>
           <button ref={chooseRef} onClick={choose} disabled={busy} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-accent disabled:opacity-50">
             {busy && !file ? 'Inspecting…' : file ? 'Choose a different document' : 'Choose Word document'}
-          </button>
+          </button></>}
           {file && <p className="wrap-anywhere rounded-lg bg-gray-50 p-3 text-sm font-semibold">{file.fileName}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm font-medium">Stage
+            {!feedbackOnly && <label className="block text-sm font-medium">Stage
               <select value={stage} onChange={event => setStage(event.target.value as ChapterStage)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2">
                 {STAGES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
-            </label>
+            </label>}
             {(stage === 'revision' || stage === 'feedback-sent') && <label className="block text-sm font-medium">Round
               <input ref={roundRef} type="number" min={stage === 'feedback-sent' ? 0 : 1} step="1" value={round} onChange={event => setRound(event.target.value)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
             </label>}
-            <label className="block text-sm font-medium">Effective date
+            <label className="block text-sm font-medium">{feedbackOnly ? 'Date feedback sent' : 'Effective date'}
               <input ref={dateRef} type="date" value={date} onChange={event => setDate(event.target.value)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
             </label>
-            <label className="block text-sm font-medium">Word count
+            {!feedbackOnly && <label className="block text-sm font-medium">Word count
               <input ref={wordsRef} type="number" min="0" step="1" value={words} onChange={event => setWords(event.target.value)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
-            </label>
+            </label>}
           </div>
+          {feedbackOnly && <label className="block text-sm font-medium">Email link (optional)
+            <input type="url" value={emailLink} onChange={event => setEmailLink(event.target.value)} maxLength={2048}
+              disabled={busy} placeholder="https://…" className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
+          </label>}
           {file && inspection && <details className="rounded-lg border border-gray-200 p-3 text-sm">
             <summary className="cursor-pointer font-medium">File details</summary>
             <dl className="mt-2 grid grid-cols-[auto,minmax(0,1fr)] gap-x-3 gap-y-1 text-gray-600">
@@ -160,7 +176,7 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy }: Pro
         </div>
         <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-gray-200 bg-gray-50 px-4 py-3 sm:px-6">
           <button onClick={clearAndClose} disabled={busy} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium">Cancel</button>
-          <button onClick={add} disabled={busy || !file} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy && file ? 'Saving…' : 'Save stage record'}</button>
+          <button onClick={add} disabled={busy || (!feedbackOnly && !file)} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save stage record'}</button>
         </footer>
       </div>
     </div>
