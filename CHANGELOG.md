@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Keep dated feedback and its optional email link synchronized between Feedback & revisions and Stage history, without duplicate entries or changing publisher acceptance.
 - Use the latest known word count from active manuscript or feedback-sent history in chapter and project word totals.
