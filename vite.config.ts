@@ -84,7 +84,16 @@ export default defineConfig(() => {
   const appVersion = readPackageVersion();
 
   return {
-    plugins: [react(), tailwindcss(), viteSingleFile()],
+    plugins: [
+      react(), tailwindcss(), viteSingleFile(),
+      {
+        name: 'tracker-renderer-build-marker',
+        transformIndexHtml: () => [{
+          tag: 'meta',
+          attrs: { name: 'bet-renderer', content: `${appVariant}:${appVersion}` },
+        }],
+      },
+    ],
     define: {
       'process.env.GEMINI_API_KEY': JSON.stringify(process.env.GEMINI_API_KEY),
       'import.meta.env.VITE_APP_VARIANT': JSON.stringify(appVariant),
