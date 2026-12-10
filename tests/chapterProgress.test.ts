@@ -82,6 +82,27 @@ test('prefers active history and its latest manuscript word count', () => {
   assert.equal(result.currentWordCount, 1200);
 });
 
+test('uses an active feedback-sent record word count when no manuscript record is active', () => {
+  const result = chapterProgress.deriveChapterProgress(chapter({
+    submittedWordCount: '0',
+    submissions: [
+      { id: 'old-manuscript', stage: 'initial-manuscript', effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'a', state: 'voided', wordCount: 16004 },
+      { id: 'feedback', stage: 'feedback-sent', roundNumber: 1, effectiveOn: '2026-02-05', recordedAt: '2026-02-05T00:00:00Z', recordedBy: 'a', state: 'active', wordCount: 16006 },
+    ],
+  }));
+
+  assert.equal(result.currentWordCount, 16006);
+});
+
+test('a later feedback event without a word count does not erase the latest recorded manuscript count', () => {
+  const result = chapterProgress.deriveChapterProgress(chapter({ submittedWordCount: '0', submissions: [
+    { id: 'initial', stage: 'initial-manuscript', effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'a', state: 'active', wordCount: 16004 },
+    { id: 'feedback', stage: 'feedback-sent', roundNumber: 1, effectiveOn: '2026-02-05', recordedAt: '2026-02-05T00:00:00Z', recordedBy: 'a', state: 'active' },
+  ] }));
+
+  assert.equal(result.currentWordCount, 16004);
+});
+
 test('excludes blank legacy word counts and keeps a recorded zero', () => {
   assert.equal(chapterProgress.deriveChapterProgress(chapter()).currentWordCount, undefined);
   assert.equal(chapterProgress.deriveChapterProgress(chapter({ submittedWordCount: '  ' })).currentWordCount, undefined);

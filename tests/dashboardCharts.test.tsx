@@ -45,6 +45,19 @@ test('dashboard charts and text summary share derived stages for empty and mixed
   assert.match(html, /Stage chart legend/);
 });
 
+test('project word statistics include the active feedback-sent record when it is the only current count', () => {
+  const chapter = createChapter({ id: 'CH07', title: 'Russia', contributorName: 'Yulia', submittedWordCount: '0' });
+  chapter.submissions = [
+    { id: 'old-manuscript', stage: 'initial-manuscript', effectiveOn: '2026-01-26', recordedAt: '2026-01-26T00:00:00Z', recordedBy: 'Editor', state: 'voided', wordCount: 16004 },
+    { id: 'feedback', stage: 'feedback-sent', roundNumber: 1, effectiveOn: '2026-02-05', recordedAt: '2026-02-05T00:00:00Z', recordedBy: 'Editor', state: 'active', wordCount: 16006 },
+  ];
+
+  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+
+  assert.match(html, /Recorded words · 16,006/);
+  assert.match(html, /Average per counted chapter · 16,006/);
+});
+
 test('editorial work and actionable classifications appear before stage charts', () => {
   const chapter = createChapter({ id: 'CH01', title: 'Needs classification', contributorName: 'A' });
   const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} onViewChapters={() => {}} />);

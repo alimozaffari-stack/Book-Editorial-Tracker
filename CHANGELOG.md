@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keep dated feedback and its optional email link synchronized between Feedback & revisions and Stage history, without duplicate entries or changing publisher acceptance.
+- Use the latest known word count from active manuscript or feedback-sent history in chapter and project word totals.
+
 ## 0.6.0 - local release candidate
 
 - Track the next editorial action, project-specific publisher requirements, proposal and contract references, and project templates.
