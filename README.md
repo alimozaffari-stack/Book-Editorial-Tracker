@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. Version 0.6.0 adds explicit chapter acceptance, working drafts in your chosen chapter order, and a record of submissions, corrections and production clearance. Both appearances share the same editorial workflow.
+Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. Version 0.6.1 keeps feedback and stage history in sync and corrects project word totals. The app supports explicit chapter acceptance, working drafts in your chosen chapter order, and a record of submissions, corrections and production clearance. Both appearances share the same editorial workflow.
 
 ## Download
 
