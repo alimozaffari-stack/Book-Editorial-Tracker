@@ -1,12 +1,13 @@
 # Release verification
 
-Build a fresh Windows candidate from this isolated recovery checkout. Do not reuse a historical installer as evidence for current source. Keep the source version unchanged until a release version is explicitly chosen. Publishing, pushing and signing are separate actions.
+Start with a clean checkout from `main` and commit the agreed release version before building. Build a fresh Windows candidate in a short, unused output directory outside the checkout. Publishing, pushing and signing are separate actions.
 
 ## Source checks
 
-Run from this repository in a Windows terminal:
+Run from this repository in PowerShell. Install from the lockfile with lifecycle scripts enabled, and complete the public build before running Forge:
 
 ```
+npm ci
 npm test
 npm run lint
 npm run build:public
@@ -17,11 +18,18 @@ The default test command includes every source test file. The archive test is a 
 
 ## Package checks
 
-Run `npm run make:public:installer` to prepare the Windows installer, or `npm run package` with VITE_APP_VARIANT=public for a portable application directory. Use a fresh output directory. In PowerShell, set BET_PUBLIC_ASAR_PATH to the exact new resources/app.asar and run:
+Package the public x64 application once. Set `BET_FORGE_OUT_DIR` to a fresh, short path and keep it set through installer creation:
 
-```
+```powershell
+$env:BET_FORGE_OUT_DIR = Join-Path $env:TEMP 'bet-release-NEW'
+$env:VITE_APP_VARIANT = 'public'
+$env:BET_MAKE_PROFILE = 'squirrel'
+npm run package -- --arch=x64
+$env:BET_PUBLIC_ASAR_PATH = Join-Path $env:BET_FORGE_OUT_DIR 'Book Editorial Tracker-win32-x64/resources/app.asar'
 node --test tests/publicPackageArchive.test.mjs
 ```
+
+Forge checks the public renderer's version and source commit before packaging. A build from a dirty checkout or a different commit needs to be rebuilt with `npm run build:public` from the clean release checkout. If Squirrel's `7z.exe` or `7z.dll` is missing, run `npm rebuild electron-winstaller` to let the installed dependency select its bundled archiver, then retry.
 
 Check the sibling app.asar.unpacked dependency tree as well. Verify JSZip loads at runtime; inspect the complete package for development attachments, project data, locks, logs, credentials and token files. Record the source commit, dirty diff/source hashes, commands, exit statuses, executable and archive hashes. Test archive integrity after compression.
 
@@ -40,11 +48,21 @@ Use synthetic data in an isolated application profile:
 
 Passing source tests does not replace packaged runtime acceptance. Record any untested clean-machine, installer, signing or synchronized-folder behaviour explicitly. Release status remains HOLD until required acceptance is complete. Owner approval is required before external publication.
 
+## Make the Windows installer
+
+Set `BET_ACCEPTANCE_RECEIPT` and `BET_ACCEPTANCE_EXPECTATIONS` to the absolute paths of the acceptance and independently reviewed expectations JSON files for the package above. Keep the same `BET_FORGE_OUT_DIR`.
+
+```powershell
+npm run make:public:installer -- --skip-package --arch=x64 --targets @electron-forge/maker-squirrel
+```
+
+Forge checks the packaged renderer and Squirrel archiver before running the acceptance gate and maker. `--skip-package` keeps the executable and ASAR identical to the runtime you accepted. If you rebuild the package, repeat acceptance for the new bytes.
+
 ## Post-build publishing gate
 
 The Windows installer must include Electron's original `LICENSES.chromium.html` beside the installed executable. Compare the SHA-256 of that file in the pinned Electron distribution, the packaged runtime, the full NuGet payload and the clean Sandbox installation. Record the packaged hash as `chromiumNoticesSha256` in the installer verification and the installed hash as `installedChromiumNoticesSha256` in the installation receipt. Missing or changed notices block publication.
 
-After making the installer, run `scripts/verify-installer.mjs` against the accepted package and the newly made installer to obtain its verification JSON. In a disposable Windows environment, install that exact Setup.exe and launch the installed application. Record the SHA-256 of the installed executable and `resources/app.asar`, and retain the runtime acceptance receipt used for the accepted package. Do not claim an install or launch passed without actually testing it.
+After making the installer, run `node scripts/verify-installer.mjs <packageDir> <installerDir> <version> <verification.json>` against the accepted package and the newly made installer under `make/squirrel.windows/x64` in the output directory. In Windows Sandbox, install that exact Setup.exe and launch the installed application. Record the SHA-256 of the installed executable and `resources/app.asar`, and retain the runtime acceptance receipt used for the accepted package.
 
 Create a separate installation receipt JSON with `schema: 1`, `sourceCommit`, `setupSha256`, `installedExeSha256`, `installedAsarSha256`, `acceptanceReceiptSha256` (the SHA-256 of the exact acceptance JSON bytes), `installPassed: true`, `launchPassed: true`, and UTC `installedAt` and `launchedAt` timestamps. The install must follow installer verification and the launch must follow the install. The receipt is an operator attestation, not an automated proof of execution.
 
@@ -55,3 +73,5 @@ node scripts/publishing-gate.mjs <Setup.exe> <packageDir> <acceptance.json> <exp
 ```
 
 The gate checks the existing runtime acceptance against the current commit and package files, then checks the Setup.exe bytes, installer verification, installation receipt and installed hashes. Run it again if any of these change. This repository has no configured Forge publisher; this command is a required manual publication gate, and any future automated publisher must invoke equivalent checks on the exact artifacts it publishes. It does not itself upload or prevent distribution by other tools.
+
+Publish the verified Setup.exe from the release commit. Confirm GitHub reports the same SHA-256 before deploying the website version and download link.

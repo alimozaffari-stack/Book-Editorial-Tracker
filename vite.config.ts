@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const CONFIG_ROOT = fileURLToPath(new URL('.', import.meta.url));
 
@@ -78,13 +79,34 @@ function readPackageVersion(): string {
   }
 }
 
+function readCleanSourceRevision(): string {
+  const git = (args: string[]) => execFileSync('git', args, {
+    cwd: CONFIG_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim();
+  try {
+    return git(['status', '--porcelain', '--untracked-files=all']) ? 'dirty' : git(['rev-parse', 'HEAD']);
+  } catch {
+    return 'unknown';
+  }
+}
+
 export default defineConfig(() => {
   const appVariant = process.env.VITE_APP_VARIANT === 'public' ? 'public' : 'team';
   const teamProfile = appVariant === 'team' ? readOwnerTeamProfile() : null;
   const appVersion = readPackageVersion();
 
   return {
-    plugins: [react(), tailwindcss(), viteSingleFile()],
+    plugins: [
+      react(), tailwindcss(), viteSingleFile(),
+      {
+        name: 'tracker-renderer-build-marker',
+        apply: 'build' as const,
+        transformIndexHtml: () => [{
+          tag: 'meta',
+          attrs: { name: 'bet-renderer', content: `${appVariant}:${appVersion}:${readCleanSourceRevision()}` },
+        }],
+      },
+    ],
     define: {
       'process.env.GEMINI_API_KEY': JSON.stringify(process.env.GEMINI_API_KEY),
       'import.meta.env.VITE_APP_VARIANT': JSON.stringify(appVariant),

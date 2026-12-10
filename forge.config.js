@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { extractFile } from '@electron/asar';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 import { enforceReleaseGate } from './scripts/release-gate.mjs';
@@ -39,6 +41,30 @@ const makeProfile = process.env.BET_MAKE_PROFILE ?? 'squirrel';
 const includeSquirrelMaker = makeProfile !== 'zip-only';
 const useLegacyAsarConfig = makeProfile === 'squirrel-no-asar' || makeProfile === 'installer-legacy';
 const asarConfig = useLegacyAsarConfig ? true : { unpack: '**/node_modules/**' };
+const packageDirectory = path.join(forgeOutDir ?? path.resolve('out'), 'Book Editorial Tracker-win32-x64');
+
+function checkPublicRenderer(html, location) {
+  const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const expected = `public:${require('./package.json').version}:${revision}`;
+  const actual = html.match(/<meta name="bet-renderer" content="([^"]+)">/)?.[1];
+  if (actual !== expected) {
+    throw new Error(`${location}: expected renderer build ${expected}, found ${actual ?? 'no build marker'}. Run npm run build:public and package again.`);
+  }
+}
+
+function requireInstallerArch(arch) {
+  if (arch !== 'x64') throw new Error('The Windows installer release workflow requires --arch=x64.');
+}
+
+function checkSquirrelArchiver() {
+  if (!includeSquirrelMaker || process.platform !== 'win32') return;
+  const makerRequire = createRequire(require.resolve('@electron-forge/maker-squirrel'));
+  const vendor = path.join(path.dirname(makerRequire.resolve('electron-winstaller/package.json')), 'vendor');
+  const missing = ['7z.exe', '7z.dll'].filter(name => !fs.statSync(path.join(vendor, name), { throwIfNoEntry: false })?.isFile());
+  if (missing.length) {
+    throw new Error(`Squirrel needs ${missing.join(' and ')} in ${vendor}. Run npm rebuild electron-winstaller, then retry.`);
+  }
+}
 
 function shouldIgnorePath(resourcePath) {
   const normalizedPath = String(resourcePath).replaceAll('\\', '/');
@@ -56,8 +82,22 @@ function shouldIgnorePath(resourcePath) {
 export default {
   ...(forgeOutDir ? { outDir: forgeOutDir } : {}),
   hooks: {
+    prePackage: async (_config, platform, arch) => {
+      if (platform !== 'win32' || process.env.VITE_APP_VARIANT !== 'public') return;
+      if (includeSquirrelMaker) requireInstallerArch(arch);
+      checkSquirrelArchiver();
+      const renderer = path.resolve('dist/index.html');
+      if (!fs.existsSync(renderer)) throw new Error(`${renderer} is missing. Run npm run build:public before packaging.`);
+      checkPublicRenderer(fs.readFileSync(renderer, 'utf8'), renderer);
+    },
     preMake: async () => {
-      enforceReleaseGate(path.join(forgeOutDir ?? path.resolve('out'), 'Book Editorial Tracker-win32-x64'));
+      if (process.platform === 'win32' && process.env.VITE_APP_VARIANT === 'public') {
+        checkSquirrelArchiver();
+        const archive = path.join(packageDirectory, 'resources', 'app.asar');
+        if (!fs.existsSync(archive)) throw new Error(`${archive} is missing. Package the public build before making the installer.`);
+        checkPublicRenderer(extractFile(archive, 'dist/index.html').toString('utf8'), archive);
+      }
+      enforceReleaseGate(packageDirectory);
     },
   },
   packagerConfig: {
@@ -80,9 +120,12 @@ export default {
       ? [
           {
             name: '@electron-forge/maker-squirrel',
-            config: {
-              setupIcon: './assets/editorial-review-tracker.ico',
-              additionalFiles: [{ src: 'LICENSES.chromium.html', target: 'lib\\net45' }],
+            config: arch => {
+              requireInstallerArch(arch);
+              return {
+                setupIcon: './assets/editorial-review-tracker.ico',
+                additionalFiles: [{ src: 'LICENSES.chromium.html', target: 'lib\\net45' }],
+              };
             },
           },
         ]
