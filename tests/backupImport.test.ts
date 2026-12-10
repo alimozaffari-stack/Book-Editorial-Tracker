@@ -58,6 +58,20 @@ test('backupCollectionCounts reports users and activity as informational only', 
   assert.deepEqual(backupCollectionCounts({ collections: { chapters: [1], users: [1, 2], auditEvents: [1, 2, 3] } }), { chapters: 1, users: 2, auditEvents: 3 });
 });
 
+test('backup import preserves and validates feedback links for each round', () => {
+  const record = {
+    id: 'feedback-0', stage: 'feedback-sent', roundNumber: 0, state: 'active',
+    effectiveOn: '2026-01-01', recordedAt: '2026-01-01T00:00:00Z', recordedBy: 'Editor',
+    feedbackEmailLink: 'https://example.com/message/1',
+  };
+  const backup = (feedbackEmailLink: string) => ({
+    format: 'editorial-review-tracker-backup', version: 2,
+    collections: { chapters: [{ id: 'CH01', title: 'One', contributorName: 'Author', submissions: [{ ...record, feedbackEmailLink }] }] },
+  });
+  assert.deepEqual(chaptersFromBackup(backup(record.feedbackEmailLink))[0].submissions, [record]);
+  assert.throws(() => chaptersFromBackup(backup('file:///private.docx')), /stage history/i);
+});
+
 test('chapter-only JSON import keeps internal history and excludes authority recorded for the source volume', () => {
   const timestamp = '2026-01-01T00:00:00.000Z';
   const original = {

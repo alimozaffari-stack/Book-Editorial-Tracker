@@ -446,6 +446,15 @@ for (const mode of ['local', 'shared'] as const) {
     assert.equal((await backend.appendStageRecord('CH01', corrected, current().dataRevision!, 'Editor')).kind, 'unchanged');
     assert.equal(current().submissions?.filter(item => item.stage === 'feedback-sent').length, 1);
     assert.equal(current().publisherManuscriptAcceptance, 'accepted');
+    const secondFeedback = createFeedbackRecord('2026-01-02', 1, 'Editor');
+    const thirdFeedback = createFeedbackRecord('2026-01-05', 2, 'Editor', feedbackLink);
+    assert.equal((await backend.appendStageRecord('CH01', secondFeedback, current().dataRevision!, 'Editor')).kind, 'ok');
+    assert.equal((await backend.appendStageRecord('CH01', thirdFeedback, current().dataRevision!, 'Editor')).kind, 'ok');
+    await assert.rejects(backend.batchUpdateChapterFields(['CH01'], 'feedbackSent', 'No', 'Editor'), /Update recorded feedback/);
+    assert.equal((await backend.voidStageRecord('CH01', thirdFeedback.id, 'Mistake', current().dataRevision!, 'Editor')).kind, 'ok');
+    assert.equal(current().dateFeedbackSent, secondFeedback.effectiveOn);
+    assert.equal(current().feedbackLink, '');
+    assert.equal(current().publisherManuscriptAcceptance, 'accepted');
   });
 }
 

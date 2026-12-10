@@ -77,11 +77,12 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
                      <td>
                        {record.sourceFileName || record.sourceSha256 ? (
                          <StageSourceActions record={record} compact={true} />
-                       ) : isSafeFeedbackEmailLink(record.feedbackEmailLink) ? (
-                         <a href={record.feedbackEmailLink} target="_blank" rel="noreferrer" className="text-accent underline">
+                       ) : !isSafeFeedbackEmailLink(record.feedbackEmailLink) ? '—' : null}
+                       {isSafeFeedbackEmailLink(record.feedbackEmailLink) && (
+                         <a href={record.feedbackEmailLink} target="_blank" rel="noreferrer" className="block text-accent underline">
                            Open feedback email
                          </a>
-                       ) : '—'}
+                       )}
                      </td>
                     <td>{record.wordCount ?? record.calculatedWordCount ?? '—'}</td>
                     <td>

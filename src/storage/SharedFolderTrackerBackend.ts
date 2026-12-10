@@ -1,8 +1,8 @@
 import { assertChapterProofAvailable, preserveProductionConflict, productionDecision } from '../../electron/volume-production.mjs';
 import { ActivityViewEvent } from '../domain/activityView';
-import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectLegacyStageFields } from '../domain/chapterStageHistory';
+import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectFeedbackAfterVoid, projectLegacyStageFields } from '../domain/chapterStageHistory';
 import { sameEditableChapterField } from '../domain/chapterMaterials';
-import { isSafeChapterMetadata, isSafeStageRecord } from '../domain/chapterValidation';
+import { isSafeChapterMetadata, isSafeFeedbackEmailLink, isSafeStageRecord } from '../domain/chapterValidation';
 import { applyPublisherAcceptanceChanges } from '../domain/publisherAcceptance';
 import { currentFeedbackRecord, mergeFeedbackHistoryRecord, syncFeedbackFromForm } from '../utils/submissionUtils';
 import { chapterForImport } from '../domain/chapterImportPlan';
@@ -149,6 +149,10 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       let acceptanceCleared = false;
       nextFile.chapters = nextFile.chapters.map(chapter => {
         if (!ids.has(chapter.id)) return chapter;
+        if ((field === 'feedbackSent' || field === 'dateFeedbackSent' || field === 'feedbackLink')
+          && chapter[field] !== value && currentFeedbackRecord(chapter.submissions)) {
+          throw new Error('Update recorded feedback in Feedback & revisions or Stage history.');
+        }
         changed += 1;
         const updated = applyPublisherAcceptanceChanges({ ...chapter, [field]: value, dataRevision: (chapter.dataRevision ?? 0) + 1, updatedAt: timestamp, updatedBy: actor }, chapter);
         if (chapter.publisherManuscriptAcceptance !== updated.publisherManuscriptAcceptance) acceptanceCleared = true;
@@ -303,14 +307,17 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       const conflictingRecords = records.filter(existing => existing.state === 'active' && chapterStageRank(existing) === chapterStageRank(record));
       const feedbackOnly = record.stage === 'feedback-sent' && record.state === 'active'
         && !record.sourceFileName && !record.sourceRelativePath && !record.sourceSha256;
-      if (conflictingRecords.length && (!feedbackOnly || conflictingRecords.length > 1)) return { kind: 'stage-conflict', current, conflictingRecords };
+      const updatingFeedback = feedbackOnly && conflictingRecords.length === 1
+        && conflictingRecords[0].stage === 'feedback-sent' && conflictingRecords[0].roundNumber === record.roundNumber;
+      if (conflictingRecords.length && !updatingFeedback) return { kind: 'stage-conflict', current, conflictingRecords };
       const nextRecords = feedbackOnly ? mergeFeedbackHistoryRecord(records, record) : [...records, record];
       const projection = applyStageHistoryProjections(current, nextRecords);
       const latest = feedbackOnly ? currentFeedbackRecord(nextRecords) : undefined;
       if (latest?.roundNumber === record.roundNumber && latest) {
         projection.feedbackSent = 'Yes';
         projection.dateFeedbackSent = latest.effectiveOn;
-        projection.feedbackLink = latest.feedbackEmailLink ?? '';
+        const legacyReference = isSafeFeedbackEmailLink(current.feedbackLink) ? '' : current.feedbackLink;
+        projection.feedbackLink = latest.feedbackEmailLink ?? legacyReference ?? '';
       }
       if (nextRecords === records && projection.feedbackSent === current.feedbackSent
         && projection.dateFeedbackSent === current.dateFeedbackSent && projection.feedbackLink === current.feedbackLink) return { kind: 'unchanged', current };
@@ -343,6 +350,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       }
       const newCurrentStage = deriveCurrentStage(updatedRecords);
       if (newCurrentStage) rebuilt = { ...rebuilt, ...projectLegacyStageFields(newCurrentStage) };
+      if (target.stage === 'feedback-sent') rebuilt = projectFeedbackAfterVoid(rebuilt, updatedRecords);
       const updated = {
         ...rebuilt,
         submissions: updatedRecords,

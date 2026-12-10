@@ -508,15 +508,17 @@ export function ChapterDetail({
             <button
               ref={intakeTriggerRef}
               type="button"
+              disabled={busy || hasEditableChanges}
               onClick={() => setShowSubmissionDialog('document')}
               className="px-4 py-2 bg-indigo-700 text-sm font-medium text-white rounded-lg hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               Attach Word document
             </button>
-            <button ref={feedbackIntakeTriggerRef} type="button" onClick={() => setShowSubmissionDialog('feedback')}
+            <button ref={feedbackIntakeTriggerRef} type="button" disabled={busy || hasEditableChanges} onClick={() => setShowSubmissionDialog('feedback')}
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
               Record feedback sent
             </button>
+            {hasEditableChanges && <p className="basis-full text-sm text-gray-600">Save your chapter changes before adding a stage record.</p>}
           </div>}
           </div>
           <form

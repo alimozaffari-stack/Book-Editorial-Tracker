@@ -1,4 +1,5 @@
 import { ActiveStageConflict, Chapter, ChapterStageRecord } from '../types';
+import { isSafeFeedbackEmailLink } from './chapterValidation';
 
 const dateFormatter = new Intl.DateTimeFormat('en-AU', {
   day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
@@ -100,4 +101,10 @@ export function applyStageHistoryProjections(chapter: Chapter, records: ChapterS
     delete next.publisherManuscriptAcceptance;
   }
   return next;
+}
+
+export function projectFeedbackAfterVoid(chapter: Chapter, records: ChapterStageRecord[]): Chapter {
+  const feedback = deriveCurrentStage(records.filter(record => record.stage === 'feedback-sent'));
+  const legacyReference = isSafeFeedbackEmailLink(chapter.feedbackLink) ? '' : chapter.feedbackLink;
+  return { ...chapter, ...projectLegacyStageFields(feedback), feedbackLink: feedback?.feedbackEmailLink ?? legacyReference ?? '' };
 }
