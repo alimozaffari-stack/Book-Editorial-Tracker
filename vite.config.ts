@@ -100,7 +100,7 @@ export default defineConfig(() => {
       react(), tailwindcss(), viteSingleFile(),
       {
         name: 'tracker-renderer-build-marker',
-        apply: 'build',
+        apply: 'build' as const,
         transformIndexHtml: () => [{
           tag: 'meta',
           attrs: { name: 'bet-renderer', content: `${appVariant}:${appVersion}:${readCleanSourceRevision()}` },
