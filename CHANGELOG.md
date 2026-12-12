@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- Restore a version 2 JSON backup from Book projects. Preview the book and record counts, then save a separate local project with its chapters, stage history and Activity.
+- Explain how to restore a backup when one is selected in a project file dialog. Linked documents remain separate.
+
 ## 0.6.1
 
 - Keep dated feedback and its optional email link synchronized between Feedback & revisions and Stage history, without duplicate entries or changing publisher acceptance.

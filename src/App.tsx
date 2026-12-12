@@ -924,6 +924,30 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
+  const handleRestoreBackup = async (editorLabel: string, file: PortableProjectFile) => {
+    setStorageBusy(true);
+    setRuntimeError(null);
+    setSetupMessage('');
+    try {
+      if (!window.editorialTracker?.saveProjectFileAs) throw new Error('Restore is available in the desktop app.');
+      const contents = serializePortableProjectFile(file);
+      const result = await window.editorialTracker.saveProjectFileAs(contents);
+      if (result.cancelled) {
+        setSetupMessage('Restore cancelled. No copy was saved.');
+        return;
+      }
+      if (!result.fileToken || !result.hash) throw new Error('The recovered copy could not be confirmed. Check the selected folder.');
+      try {
+        await openLocalProject(editorLabel, contents, result.fileToken, result.hash);
+        setActiveTab('dashboard');
+      } catch {
+        throw new Error('The recovered copy was saved. Use Open local project to reopen it.');
+      }
+    } finally {
+      setStorageBusy(false);
+    }
+  };
+
   const handleOpenLocalProject = async (editorLabel: string, recentToken?: string, forImport = false) => {
     setStorageBusy(true);
     setRuntimeError(null);
@@ -1013,6 +1037,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         onCreateLocalProject={handleCreateLocalProject}
         onCreateProjectTemplates={handleCreateProjectTemplates}
         onOpenLocalProject={handleOpenLocalProject}
+        onRestoreBackup={handleRestoreBackup}
         onOpenSharedProject={handleOpenSharedProject}
       />
     );

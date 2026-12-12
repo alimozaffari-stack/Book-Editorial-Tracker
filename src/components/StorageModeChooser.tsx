@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen } from 'lucide-react';
+import { restoreBackup } from '../storage/restoreBackup';
+import { MAX_PORTABLE_PROJECT_BYTES, PortableProjectFile } from '../storage/projectFileFormat';
 
 export type LocalProjectSetupPlan =
   | { cancelled: true }
@@ -24,6 +26,7 @@ interface StorageModeChooserProps {
   onCreateProjectTemplates: (token: string) => Promise<void>;
   onOpenLocalProject: (editorLabel: string, recentToken?: string, forImport?: boolean) => Promise<void>;
   onOpenSharedProject: (editorLabel: string, recentToken?: string, forImport?: boolean) => Promise<void>;
+  onRestoreBackup: (editorLabel: string, file: PortableProjectFile) => Promise<void>;
 }
 
 export function StorageModeChooser({
@@ -35,6 +38,7 @@ export function StorageModeChooser({
   onCreateProjectTemplates,
   onOpenLocalProject,
   onOpenSharedProject,
+  onRestoreBackup,
 }: StorageModeChooserProps) {
   const [editorLabel, setEditorLabel] = useState('');
   const [projectName, setProjectName] = useState('');
@@ -43,7 +47,12 @@ export function StorageModeChooser({
   const [setupBusy, setSetupBusy] = useState(false);
   const [setupError, setSetupError] = useState('');
   const [forImport, setForImport] = useState(false);
-  const busyWithSetup = busy || setupBusy;
+  const backupButton = useRef<HTMLButtonElement>(null);
+  const backupInput = useRef<HTMLInputElement>(null);
+  const [backupPreview, setBackupPreview] = useState<{ file: PortableProjectFile; filename: string } | null>(null);
+  const [backupError, setBackupError] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const busyWithSetup = busy || setupBusy || backupBusy;
   const nameInput = useRef<HTMLInputElement>(null);
   const folderButton = useRef<HTMLButtonElement>(null);
   const setupPreview = useRef<HTMLElement>(null);
@@ -120,6 +129,44 @@ export function StorageModeChooser({
     }
   };
 
+  const previewBackup = async (file?: File) => {
+    if (!file) return;
+    setBackupError('');
+    setBackupPreview(null);
+    if (file.size > MAX_PORTABLE_PROJECT_BYTES) {
+      setBackupError('This backup is larger than 25 MiB and cannot be restored.');
+      return;
+    }
+    setBackupBusy(true);
+    try {
+      const restored = restoreBackup(await file.text());
+      setBackupPreview({ file: restored, filename: file.name });
+    } catch (cause) {
+      setBackupError(cause instanceof Error ? cause.message : 'The backup could not be reviewed.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const saveBackupCopy = async () => {
+    if (!backupPreview || busyWithSetup) return;
+    if (!label) {
+      setNameError(true);
+      nameInput.current?.focus();
+      return;
+    }
+    setNameError(false);
+    setBackupError('');
+    setBackupBusy(true);
+    try {
+      await onRestoreBackup(label, backupPreview.file);
+    } catch (cause) {
+      setBackupError(cause instanceof Error ? cause.message : 'The backup copy could not be saved.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
   return (
     <main className="min-h-full bg-slate-50 px-5 pb-12 pt-10 sm:pt-16">
       <div className="mx-auto max-w-2xl">
@@ -165,6 +212,25 @@ export function StorageModeChooser({
         <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Use shared mode for a project in a shared or synced folder. One editor can save changes at a time.</p>
         </div>
 
+        <section className="mt-6 border-t border-gray-200 pt-5" aria-labelledby="restore-backup-heading">
+          <h2 id="restore-backup-heading" className="text-base font-medium text-gray-900">Restore from JSON backup</h2>
+          <p className="mt-1 text-sm text-gray-600">Review a Tracker JSON backup, then save it as a new project copy. Choose a new local filename ending in .betp.json. Existing projects stay unchanged.</p>
+          <input ref={backupInput} type="file" accept=".json,application/json" hidden aria-label="Choose Tracker JSON backup" disabled={busyWithSetup} onChange={event => { void previewBackup(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+          <button type="button" disabled={busyWithSetup} ref={backupButton} onClick={() => backupInput.current?.click()} className="mt-3 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">{backupBusy && !backupPreview ? 'Reviewing backup…' : 'Choose JSON backup…'}</button>
+          {backupPreview && <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-800">
+            <h3 className="font-semibold text-gray-900">Review backup</h3>
+            <p className="mt-2 break-all">File: {backupPreview.filename}</p>
+            <p>Project: <strong>{backupPreview.file.project.name}</strong></p>
+            <p>Export date: {new Date(backupPreview.file.savedAt).toLocaleString()}</p>
+            <p>Contents: {backupPreview.file.chapters.length} chapters, {backupPreview.file.activity.length} activity records, {backupPreview.file.chapters.reduce((count, chapter) => count + (chapter.submissions?.length ?? 0), 0)} stage records</p>
+            <p className="mt-3 rounded-md bg-amber-50 p-3 text-amber-900">Linked files are not included in a JSON backup. Review and reconnect any files after restoring.</p>
+            {!label && <p className="mt-3 text-amber-800">Enter your name above before saving the restored copy.</p>}
+            <button type="button" disabled={busyWithSetup} onClick={() => void saveBackupCopy()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Save as new copy…</button>
+            <button type="button" disabled={busyWithSetup} onClick={() => { setBackupPreview(null); setBackupError(''); backupButton.current?.focus(); }} className="ml-2 rounded-lg px-3 py-2 font-medium hover:bg-gray-200 disabled:text-gray-500">Cancel</button>
+          </div>}
+          {backupError && <p role="alert" className="mt-3 text-sm text-red-700">{backupError}</p>}
+        </section>
+
         <form className="mt-6 border-t border-gray-200 pt-5" onSubmit={event => event.preventDefault()}>
           <div className="mb-3 flex flex-wrap gap-2">
             {([{ label: 'Start a new book', importMode: false }, { label: 'Import an existing book', importMode: true }]).map(({ label, importMode }) => (
@@ -178,7 +244,7 @@ export function StorageModeChooser({
           </div>
           {!forImport && <p className="mb-3 text-sm text-gray-700">Choose a folder to preview a new book layout or check whether an existing Tracker project can add its Templates folder.</p>}
           {forImport && <div className="mb-4 text-sm text-gray-700">
-            <p>Choose a destination for the import. Then choose a source folder in Backups &amp; intake and review the proposed import.</p>
+            <p>Open the Tracker project that will receive the import. Then choose a source folder in Backups &amp; intake and review the proposed import. For a backup, use Restore from JSON backup above.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject, undefined, true)} className="rounded-lg border border-gray-300 px-3 py-2 font-medium hover:bg-gray-50 disabled:text-gray-500">Import into a local Tracker project</button>
               <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject, undefined, true)} className="rounded-lg border border-gray-300 px-3 py-2 font-medium hover:bg-gray-50 disabled:text-gray-500">Import into a shared Tracker project</button>

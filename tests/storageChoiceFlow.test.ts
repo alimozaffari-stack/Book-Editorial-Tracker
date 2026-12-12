@@ -16,6 +16,7 @@ test('storage chooser offers local and shared files without cloud account setup'
       onCreateLocalProject: async () => {},
       onCreateProjectTemplates: async () => {},
       onOpenLocalProject: async () => {},
+      onRestoreBackup: async () => {},
       onOpenSharedProject: async () => {},
     }),
   );
@@ -25,6 +26,7 @@ test('storage chooser offers local and shared files without cloud account setup'
   assert.match(html, /Import an existing book/);
   assert.doesNotMatch(html, />Create project</);
   assert.match(html, /Open local project/);
+  assert.match(html, /Restore from JSON backup/);
   assert.match(html, /Open shared project file/);
   assert.doesNotMatch(html, /Firebase|Sign in|Google Drive/i);
 });
@@ -39,6 +41,7 @@ test('storage chooser uses one labeled editor name for all project actions', () 
       onCreateLocalProject: async () => {},
       onCreateProjectTemplates: async () => {},
       onOpenLocalProject: async () => {},
+      onRestoreBackup: async () => {},
       onOpenSharedProject: async () => {},
     }),
   );

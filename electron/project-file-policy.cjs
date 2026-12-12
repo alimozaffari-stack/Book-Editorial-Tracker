@@ -33,6 +33,9 @@ function validateProjectFileContents(contents) {
     throw new Error('The project file is not valid JSON.');
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid project file.');
+  if (parsed.format === 'editorial-review-tracker-backup') {
+    throw new Error('This is a JSON backup. Use Restore from JSON backup on the Book projects screen. To select a destination, choose a .betp.json project file.');
+  }
   if (parsed.format !== FORMAT || parsed.version !== 1) throw new Error('Invalid project file format.');
   if (!Number.isInteger(parsed.projectRevision) || parsed.projectRevision < 0) throw new Error('Invalid project file revision.');
   if (!parsed.project || !Array.isArray(parsed.chapters) || !Array.isArray(parsed.activity)) throw new Error('Invalid project file data.');

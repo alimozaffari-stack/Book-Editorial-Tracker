@@ -1,6 +1,6 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. Version 0.6.1 keeps feedback and stage history in sync and corrects project word totals. The app supports explicit chapter acceptance, working drafts in your chosen chapter order, and a record of submissions, corrections and production clearance. Both appearances share the same editorial workflow.
+Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. Version 0.6.2 restores a JSON backup as a separate local project. The app supports explicit chapter acceptance, working drafts in your chosen chapter order, and a record of submissions, corrections and production clearance. Both appearances share the same editorial workflow.
 
 ## Download
 
@@ -54,6 +54,8 @@ To include a chapter in the **Publisher manuscript**, open its record, choose **
 For an editorial meeting or a revision round, choose **Working draft** in Compile Manuscript. Select the chapters you want, including chapters at different stages. Saving a draft leaves each chapter’s acceptance and delivery history unchanged.
 
 ## Saving and recovery
+
+To recover a version 2 JSON backup, enter your name on **Book projects**, select **Restore from JSON backup**, and review the book and record counts. Save under a new local filename ending in `.betp.json`. The copy opens with the project information, chapters and Activity from the export. Existing projects stay unchanged. Linked documents are separate. Keep their relative folder layout alongside the copy. The export does not record the original file revision or managed folder setting.
 
 Successful edits persist to the project file. Shared mode verifies the editor lock before writes. Rejected stale saves leave the disk file intact and retain attempted changes for Save As conflict copy. A conflict copy opens in local mode; reconcile it explicitly with the shared project later.
 

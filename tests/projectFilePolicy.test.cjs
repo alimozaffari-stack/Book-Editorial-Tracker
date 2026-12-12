@@ -11,6 +11,12 @@ const {
   writeProjectFileAtomically,
 } = require('../electron/project-file-policy.cjs');
 
+test('opening a backup as a destination points to recovery', () => {
+  assert.throws(() => validateProjectFileContents(JSON.stringify({
+    format: 'editorial-review-tracker-backup', version: 2,
+  })), /Restore from JSON backup.*\.betp\.json/);
+});
+
 function tempRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bet-project-file-'));
   assert.equal(root.toLowerCase().includes('google drive'), false);
