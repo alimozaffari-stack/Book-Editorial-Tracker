@@ -367,8 +367,9 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   t.after(() => fs.rmSync(workDir, { recursive: true, force: true }));
 
   const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-  const docx1Bytes = Buffer.from('PK\x03\x04CH01-approved-bytes');
-  const docx2Bytes = Buffer.from('PK\x03\x04CH02-approved-bytes');
+  const { buildDocx } = require('../electron/manuscript-compiler.cjs');
+  const docx1Bytes = await buildDocx('Chapter One', [], {});
+  const docx2Bytes = await buildDocx('Chapter Two', [], {});
   const docx1Rel = 'sources/CH01_approved.docx';
   const docx2Rel = 'sources/CH02_approved.docx';
   fs.mkdirSync(path.join(workDir, 'sources'), { recursive: true });
@@ -789,4 +790,53 @@ test('managed scans and source associations stay with the saved book across A to
   assert.equal((await check()).unavailableSources.length, 1);
   await choose(b.file, 'choose-project-file');
   assert.equal((await run('inspect-project-docx', relative)).fileName, 'same.docx');
+});
+
+test('publisher routes inspect verified Word bytes before showing Save As and preserve originals', async t => {
+  const { buildDocx } = require('../electron/manuscript-compiler.cjs');
+  const JSZip = require('jszip');
+  const sha = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  const h = loadMainHarness(t);
+  const event = { sender: {} };
+  const clean = await buildDocx('Chapter One', [], {});
+  const edited = await JSZip.loadAsync(clean);
+  edited.file('word/header1.xml', '<x:hdr xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><x:ins/></x:hdr>');
+  const dirty = await edited.generateAsync({ type: 'nodebuffer' });
+  for (const [key, bytes] of [['edited',dirty], ['invalid',Buffer.from('PK-invalid')], ['clean',clean]]) {
+    const root = path.join(h.userDataDir, key);
+    fs.mkdirSync(root);
+    const file = path.join(root, 'source.docx');
+    fs.writeFileSync(file, bytes);
+    const project = path.join(root, 'book.betp.json');
+    const chapter = { id: 'CH01', title: 'One', editorialWorkScope: 'contributor', editorialWorkStatus: 'settled',
+      publisherManuscriptAcceptance: 'accepted', manuscriptReadyFile: 'source.docx', manuscriptReadyFileSha256: sha(bytes) };
+    const contents = JSON.stringify({ format:'book-editorial-tracker-project', version:1, projectRevision:1,
+      project:{ name:'Book', generationId:key }, chapters:[chapter], activity:[] });
+    fs.writeFileSync(project, contents);
+    h.setOpenDialogResult({ canceled: false, filePaths: [project] });
+    const opened = await h.ipcHandlers.get('choose-project-file')(event);
+    const compile = (format, template) => h.ipcHandlers.get('compile-manuscript')(event, {
+      mode:'publisher', format, publisherHandoffConfirmed:true, template, projectName:'Book',
+      projectContext: { fileToken:opened.fileToken, storageMode:'local', expectedProjectRevision:1, expectedProjectHash:sha(contents) },
+      chapters:[{ id:'CH01', title:'One', source:{ stage:'publisher-ready-file', sourceRelativePath:'source.docx', sourceSha256:sha(bytes) } }],
+    });
+    for (const format of ['zip','md','docx']) {
+      const target = path.join(h.userDataDir, key + '.' + format);
+      h.setSaveDialogResult({ canceled:false, filePath:target });
+      const calls = h.getSaveDialogCalls();
+      if (key === 'clean') {
+        if (format === 'docx') {
+          await assert.rejects(compile(format, { fileName:'style.dotx', bytes:dirty }), /template.*revision/i);
+          assert.equal(h.getSaveDialogCalls(), calls);
+        }
+        assert.equal((await compile(format)).includedChapters, 1);
+        assert.ok(fs.statSync(target).size > 0);
+      } else {
+        await assert.rejects(compile(format), key === 'edited' ? /CH01.*revision/i : /CH01.*inspect/i);
+        assert.equal(h.getSaveDialogCalls(), calls);
+        assert.equal(fs.existsSync(target), false);
+      }
+      assert.deepEqual(fs.readFileSync(file), bytes);
+    }
+  }
 });

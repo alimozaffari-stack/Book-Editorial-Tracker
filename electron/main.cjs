@@ -3,6 +3,7 @@ const { spawn } = require('node:child_process');
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { inspectWordPackage } = require('./ooxml-combine.cjs');
 const { startLocalAppServer } = require('./local-server.cjs');
 const { isPathInsideResolvedRoot } = require('./project-path-policy.cjs');
 const {
@@ -669,6 +670,10 @@ async function processManuscript(event, request, checkOnly) {
         throw new Error('Choose a .docx or .dotx template smaller than 25 MiB. Macro-enabled templates are excluded.');
       }
       options.templateBytes = Buffer.from(data);
+      if (!checkOnly) {
+        try { await inspectWordPackage(options.templateBytes, { template: true }); }
+        catch (error) { throw new Error('Word template: ' + error.message); }
+      }
     }
     let combinedSourceBytes = options.templateBytes?.byteLength || 0;
     const scope = sourceScope(event);

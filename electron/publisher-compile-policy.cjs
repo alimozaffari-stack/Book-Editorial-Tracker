@@ -1,3 +1,4 @@
+const { inspectWordPackage } = require('./ooxml-combine.cjs');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -213,6 +214,12 @@ async function validatePublisherCompileRequest({
     const actualSha = crypto.createHash('sha256').update(bytes).digest('hex');
     if (actualSha !== savedDoc.sourceSha256) {
       addIssue(id, `changed file bytes on disk (expected ${savedDoc.sourceSha256.slice(0, 12)}, got ${actualSha.slice(0, 12)})`);
+      continue;
+    }
+    try {
+      await inspectWordPackage(bytes);
+    } catch (error) {
+      addIssue(id, error.message);
       continue;
     }
     verifiedFilesById.set(id, {

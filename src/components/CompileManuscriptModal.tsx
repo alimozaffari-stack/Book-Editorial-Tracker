@@ -367,7 +367,7 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   const footerMessage = busy ? 'Preparing the export…'
     : locating ? 'Checking the selected source…'
       : checking ? 'Checking source files…'
-        : checkError || (blockerInBody ? (!unavailableSource ? message : '') : recoveryMessage || blockedReason || message || 'All selected source files are available.');
+        : checkError || (blockerInBody ? (!unavailableSource ? message : '') : recoveryMessage || blockedReason || message || 'All selected source files are available. This check covers availability only. Publisher export checks comments and tracked revisions before saving.');
 
   return (
     <dialog

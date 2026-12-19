@@ -295,7 +295,7 @@ Use **Next actions** for current editorial work. The introduction is listed sepa
 
 Select **Find a report**, choose a report group and report, and search by chapter or contributor. A finding above the table applies to all listed chapters. **Save report as CSV** exports the filtered results. Changing the search or report clears the previous save confirmation.
 
-Select a chapter title to review the relevant section. **Back to Tasks & reports** returns to the originating row. **Compile Manuscript** checks publisher sources and offers recovery for missing files. Optional Word template controls start collapsed when compilation is blocked and can be expanded without losing the chosen template.
+Select a chapter title to review the relevant section. **Back to Tasks & reports** returns to the originating row. **Compile Manuscript** checks file availability and offers recovery for missing files. At publisher export, every format checks the approved document bytes and any selected template. Unresolved comments, tracked revisions and incomplete inspection block saving. Resolve issues in a separate Word copy and review that version before approving it. Working Markdown includes field results and omits field instructions. Check formatting, equations and notes separately in Word. Optional Word template controls start collapsed when compilation is blocked and can be expanded without losing the chosen template.
 
 ### Figures, tables and permissions
 

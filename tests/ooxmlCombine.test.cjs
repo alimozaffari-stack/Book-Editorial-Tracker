@@ -131,3 +131,38 @@ test('requires clean sources and templates rather than attempting to merge annot
   const cleanSource = await source(2);
   await assert.rejects(() => combineDocx(bytes, scaffold, [{bytes:cleanSource}]), /clean Word template/);
 });
+
+test('inspection rejects unresolved alternate-prefix revisions and incomplete XML across Word parts', async () => {
+  const { inspectWordPackage } = require('../electron/ooxml-combine.cjs');
+  const bytes = await source(1);
+  for (const [part, marker] of [
+    ['document','ins'], ['document','del'], ['footnotes','moveFrom'], ['endnotes','moveTo'],
+    ['header1','pPrChange'], ['footer1','rPrChange'], ['document','tblPrChange'],
+    ['numbering','numberingChange'], ['document','cellMerge'], ['document','commentRangeStart'],
+    ['document','commentReference'], ['document','delText'], ['styles','sectPrChange'],
+  ]) {
+    const zip = await JSZip.loadAsync(bytes);
+    const name = 'word/' + part + '.xml';
+    const original = zip.file(name) ? await zip.file(name).async('string') : '<w:hdr xmlns:w="' + W + '"></w:hdr>';
+    zip.file(name, original.replace(/<\/w:[^>]+>$/, '<other:' + marker + ' xmlns:other="' + W + '"/>$&'));
+    await assert.rejects(inspectWordPackage(await zip.generateAsync({ type:'nodebuffer' })), /revision|comment/i);
+  }
+  for (const [part, xml] of [['comments.xml','<comments/>'], ['footer1.xml','<broken>'], ['endnotes.xml','<!DOCTYPE body><body/>']]) {
+    const zip = await JSZip.loadAsync(bytes);
+    zip.file('word/' + part, xml);
+    await assert.rejects(inspectWordPackage(await zip.generateAsync({ type:'nodebuffer' })), /inspect|comment/i);
+  }
+});
+
+test('working Markdown uses visible results and refuses deleted text and broken fields', async () => {
+  const { extractDocxText } = require('../electron/manuscript-compiler.cjs');
+  const zip = await JSZip.loadAsync(await source(1));
+  const make = content => {
+    zip.file('word/document.xml', body('<w:p><w:r>' + content + '</w:r></w:p>'));
+    return zip.generateAsync({ type:'nodebuffer' });
+  };
+  const citation = '<w:fldChar w:fldCharType="begin"/><w:instrText>CITATION secret</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>Ali &amp; Lin (2026)</w:t><w:fldChar w:fldCharType="end"/>';
+  assert.deepEqual(await extractDocxText(await make(citation)), ['Ali & Lin (2026)']);
+  await assert.rejects(extractDocxText(await make('<w:delText>removed</w:delText>')), /revision/i);
+  await assert.rejects(extractDocxText(await make('<w:fldChar w:fldCharType="begin"/>')), /field/i);
+});

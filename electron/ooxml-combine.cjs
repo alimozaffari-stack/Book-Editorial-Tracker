@@ -404,4 +404,74 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters) {
 }
 
 
-module.exports = { combineDocx };
+// Inspect the same bytes that will be exported, including parts that are
+// copied without rendering (for example, the original documents in a ZIP).
+const { DOMParser } = require('@xmldom/xmldom');
+const revision = /^(?:ins|del|delText|delInstrText|moveFrom|moveTo|move(?:From|To)Range(?:Start|End)|customXml(?:Ins|Del|MoveFrom|MoveTo|ConflictInsertion|ConflictDeletion)Range(?:Start|End)|cellIns|cellDel|cellMerge|conflictIns|conflictDel|numberingChange|[a-zA-Z]+PrChange|tblGridChange|tblPrExChange)$/;
+const wordNamespaces = new Set([W, 'http://purl.oclc.org/ooxml/wordprocessingml/main']);
+
+async function inspectWordPackage(bytes, { template = false } = {}) {
+  let zip;
+  try {
+    zip = await JSZip.loadAsync(bytes);
+    const entries = Object.values(zip.files).filter(item => !item.dir);
+    const total = entries.reduce((sum, item) => sum + item._data.uncompressedSize, 0);
+    if (!Number.isSafeInteger(total) || total > 128 * 1024 * 1024 || entries.length > 4096) throw new Error();
+    if (entries.some(item => item.unsafeOriginalName && item.unsafeOriginalName !== item.name)) throw new Error();
+    await JSZip.loadAsync(bytes, { checkCRC32: true });
+  } catch {
+    throw new Error('Cannot inspect this Word package. Check its format, size and integrity.');
+  }
+  const invalid = name => new Error('Cannot inspect Word part ' + name + '.');
+  const parser = new DOMParser({ onError() { throw new Error('Invalid XML'); } });
+  let document;
+  let mainType = false;
+  let officeDocument = false;
+  for (const entry of Object.values(zip.files)) {
+    if (entry.dir) continue;
+    const name = entry.name;
+    if (/^word\/comments[^/]*\.xml$/i.test(name)) throw new Error('Unresolved comments in ' + name + '.');
+    if (/vbaProject\.bin$|^word\/(?:embeddings|activeX|afchunk)\//i.test(name)) throw invalid(name);
+    if (!/\.(?:xml|rels)$/i.test(name)) {
+      if (/^word\//i.test(name) && !/^word\/(?:media|fonts|printerSettings)\//i.test(name)) throw invalid(name);
+      continue;
+    }
+    let part;
+    try {
+      if (entry._data.uncompressedSize > MAX_XML) throw invalid(name);
+      const raw = await entry.async('nodebuffer');
+      if (raw.length > MAX_XML) throw invalid(name);
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+      if (/<!DOCTYPE|<!ENTITY|[\x00-\x08\x0b\x0c\x0e-\x1f]/i.test(text)) throw invalid(name);
+      part = parser.parseFromString(text, 'application/xml');
+      if (!part.documentElement) throw invalid(name);
+    } catch { throw invalid(name); }
+    if (name === 'word/document.xml') {
+      document = part.documentElement;
+      if (document.localName !== 'document' || !wordNamespaces.has(document.namespaceURI)
+        || document.getElementsByTagNameNS(document.namespaceURI, 'body').length !== 1) throw invalid(name);
+    }
+    const nodes = part.getElementsByTagName('*');
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes.item(i);
+      const tag = el.localName;
+      if (name === '[Content_Types].xml' && tag === 'Override' && el.getAttribute('PartName') === '/word/document.xml') {
+        const type = el.getAttribute('ContentType');
+        mainType = type === MAIN_TYPE || (template && type === MAIN_TYPE.replace('.document.', '.template.'));
+      }
+      if (name === '_rels/.rels' && tag === 'Relationship' && /\/officeDocument$/.test(el.getAttribute('Type'))) {
+        officeDocument = /^\/?word\/document\.xml$/.test(el.getAttribute('Target')) && el.getAttribute('TargetMode') !== 'External';
+      }
+      if (tag === 'Relationship' && /\/comments[^/]*$/i.test(el.getAttribute('Type'))) throw new Error('Unresolved comment reference in ' + name + '.');
+      if (tag === 'altChunk' || (tag === 'Relationship' && /\/aFChunk$/i.test(el.getAttribute('Type')))) throw invalid(name);
+      if (el.prefix === 'w' && !wordNamespaces.has(el.namespaceURI)) throw invalid(name);
+      if (!wordNamespaces.has(el.namespaceURI) && !/^http:\/\/schemas\.microsoft\.com\/office\/word\//.test(el.namespaceURI)) continue;
+      if (revision.test(tag)) throw new Error('Unresolved revision (' + tag + ') in ' + name + '.');
+      if (/^comment(?:s|Reference|RangeStart|RangeEnd)?$/.test(tag)) throw new Error('Unresolved comment in ' + name + '.');
+    }
+  }
+  if (!mainType || !document || !officeDocument) throw new Error('Cannot inspect the main Word document and its package references.');
+  return document;
+}
+
+module.exports = { combineDocx, inspectWordPackage };

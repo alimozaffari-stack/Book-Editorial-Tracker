@@ -1,8 +1,6 @@
 const crypto = require('node:crypto');
 const JSZip = require('jszip');
-const { combineDocx } = require('./ooxml-combine.cjs');
-
-const MAX_DOCUMENT_XML_BYTES = 10 * 1024 * 1024;
+const { combineDocx, inspectWordPackage } = require('./ooxml-combine.cjs');
 
 function escapeXml(value) {
   return String(value ?? '')
@@ -13,35 +11,38 @@ function escapeXml(value) {
     .replace(/'/g, '&apos;');
 }
 
-function decodeXml(value) {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-}
-
 async function extractDocxText(bytes) {
-  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
-  const entry = zip.file('word/document.xml');
-  if (!entry) throw new Error('The Word document has no readable main document content.');
-  const uncompressedSize = entry._data?.uncompressedSize;
-  if (Number.isFinite(uncompressedSize) && uncompressedSize > MAX_DOCUMENT_XML_BYTES) {
-    throw new Error('The Word document content is too large to compile safely.');
+  const document = await inspectWordPackage(bytes);
+  const namespace = document.namespaceURI;
+  const fields = [];
+  const output = [];
+  let line = '';
+  const nodes = document.getElementsByTagName('*');
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes.item(i);
+    if (el.namespaceURI !== namespace) continue;
+    const tag = el.localName;
+    if (tag === 'vanish' || tag === 'webHidden') throw new Error('Check hidden Word text before exporting Markdown.');
+    if (tag === 'p') {
+      if (line.trim()) output.push(line.trim());
+      line = '';
+    } else if (tag === 'fldChar') {
+      const kind = el.getAttributeNS(namespace, 'fldCharType');
+      if (kind === 'begin') fields.push('instruction');
+      else if (kind === 'separate' && fields.at(-1) === 'instruction') fields[fields.length - 1] = 'result';
+      else if (kind === 'end' && fields.length) fields.pop();
+      else throw new Error('Ambiguous Word field. Check the original document.');
+    } else if (!fields.includes('instruction')) {
+      if (tag === 't') {
+        if (el.getElementsByTagName('*').length) throw new Error('Cannot inspect nested Word text.');
+        line += el.textContent;
+      } else if (tag === 'tab') line += '\t';
+      else if (tag === 'br' || tag === 'cr') line += '\n';
+    }
   }
-  const xml = await entry.async('string');
-  if (Buffer.byteLength(xml, 'utf8') > MAX_DOCUMENT_XML_BYTES) {
-    throw new Error('The Word document content is too large to compile safely.');
-  }
-  return [...xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/gi)]
-    .map(([, paragraph]) => decodeXml(
-      paragraph
-        .replace(/<w:tab\b[^>]*\/?\s*>/gi, '\t')
-        .replace(/<w:(?:br|cr)\b[^>]*\/?\s*>/gi, '\n')
-        .replace(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi, '$1')
-        .replace(/<[^>]+>/g, ''),
-    ).trim())
-    .filter(Boolean);
+  if (fields.length) throw new Error('Unclosed Word field. Check the original document.');
+  if (line.trim()) output.push(line.trim());
+  return output;
 }
 
 function contentsEntry(section) {
