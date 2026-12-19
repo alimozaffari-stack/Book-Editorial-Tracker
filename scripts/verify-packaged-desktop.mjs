@@ -394,7 +394,10 @@ async function lostOwnership() {
     await click(a,'Return to draft');
     await click(a,'Back to Chapters');
     await waitFor(()=>visible('Escape returns to the draft'),'draft choices');
+    await a.send('Page.bringToFront');
+    await waitFor(()=>a.evaluate("document.activeElement?.textContent==='Return to draft'"),'focused return action');
     await a.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await a.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await waitFor(async()=>!await visible('Escape returns to the draft'),'escape keeps draft');
     assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(title)+').value'),'Retain my draft');
     pass('read-only draft retained through Escape, Close and cancellable beforeunload');

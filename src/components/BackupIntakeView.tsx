@@ -250,7 +250,7 @@ export function BackupIntakeView({
   };
 
   const copySavedProject = async () => {
-    if (!onCopySavedProject) return;
+    if (!onCopySavedProject || !canEdit) return;
     setBusy(true);
     setCopyResult('');
     try {
@@ -370,7 +370,9 @@ export function BackupIntakeView({
       {copyOffer && <section className="mt-3 rounded-lg border border-[var(--bet-border)] bg-[var(--bet-surface-subtle)] p-3 text-sm">
         <p role="alert">{copyOffer}</p>
         <p className="my-2">Save a byte-for-byte copy of the saved v1 project instead. It keeps the original revision, chapters, records and activity history. It excludes unsaved drafts and linked documents. Keep those documents separately. Open the copy directly. Restore from JSON backup is for v2 backups.</p>
-        <button disabled={busy} onClick={copySavedProject} className="rounded-lg border border-[var(--bet-border-strong)] bg-white px-3 py-2">Save verified project copy</button>
+        {canEdit
+          ? <button disabled={busy} onClick={copySavedProject} className="rounded-lg border border-[var(--bet-border-strong)] bg-white px-3 py-2">Save verified project copy</button>
+          : <p>Reopen with editing access before making a verified project copy.</p>}
         {copyResult && <p role="status" className="mt-2">{copyResult}</p>}
       </section>}
     </div>

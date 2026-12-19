@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Chapter, ChapterStageRecord } from "../types";
 import { X, Save } from "lucide-react";
 import { materialsStatus, nextActionOwner } from '../domain/publisherRequirements';
@@ -1299,7 +1299,7 @@ function UnsavedChangesOverlay({
   const keepRef = useRef<HTMLButtonElement>(null);
   const discardRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     keepRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {

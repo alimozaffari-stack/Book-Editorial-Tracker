@@ -8,6 +8,7 @@ declare module 'react' {
   export function useState<S>(initialState: S | (() => S)): [S, (newState: S | ((prev: S) => S)) => void];
   export function useMemo<T>(factory: () => T, deps: readonly unknown[]): T;
   export function useEffect(effect: () => void | (() => void), deps?: any[]): void;
+  export const useLayoutEffect: typeof useEffect;
   export function useRef<T>(initialValue: T): { current: T };
   export type ChangeEvent<T = any> = any;
   export type FormEvent<T = any> = any;
