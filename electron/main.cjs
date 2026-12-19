@@ -577,6 +577,28 @@ ipcMain.handle('locate-compiler-source', async (event, { sourceRelativePath, sou
 ipcMain.handle('check-compiler-sources', (event, request) => processManuscript(event, request, true));
 ipcMain.handle('compile-manuscript', (event, request) => processManuscript(event, request, false));
 
+async function chapterMarkdown(id, bytes) {
+  try {
+    return await extractDocxText(bytes);
+  } catch (error) {
+    throw new Error(`${id}: ${error.message || 'Cannot inspect Word content for Markdown.'}`);
+  }
+}
+
+function verifyExportInputs(inputs) {
+  for (const {id, filePath, bytes} of inputs) {
+    let unchanged;
+    try {
+      const stat = fs.lstatSync(filePath);
+      unchanged = stat.isFile() && !hasLink(filePath) && stat.size === bytes.length
+        && fs.readFileSync(filePath).equals(bytes);
+    } catch {
+      throw new Error(`${id}: source could not be read after Save As. Locate the document and try again.`);
+    }
+    if (!unchanged) throw new Error(`${id}: source changed during Save As. Review the document and try again.`);
+  }
+}
+
 async function processManuscript(event, request, checkOnly) {
   try {
     const format = compilerFormats[request?.format];
@@ -624,7 +646,7 @@ async function processManuscript(event, request, checkOnly) {
     const sections = [];
     const unavailableSources = [];
     const sources = [];
-    const inputPaths = [];
+    const inputs = [];
 
     if (isPublisherMode && !checkOnly) {
       const activeProject = event?.sender ? activeProjectBySender.get(event.sender) : undefined;
@@ -658,7 +680,7 @@ async function processManuscript(event, request, checkOnly) {
           roundNumber: undefined,
           stageLabel: 'Publisher ready file',
           effectiveOn: '',
-          paragraphs: request.format === 'md' ? await extractDocxText(bytes) : [],
+          paragraphs: request.format === 'md' ? await chapterMarkdown(savedChapter.id, bytes) : [],
           sourceBytes: request.format === 'docx' ? bytes : undefined,
         };
         sections.push(section);
@@ -677,14 +699,9 @@ async function processManuscript(event, request, checkOnly) {
       });
       if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
       // Save As can remain open while another editor changes the book or a source.
-      const verifiedInputs = [...validated.verifiedFilesById.values()];
+      const verifiedInputs = Array.from(validated.verifiedFilesById, ([id, input]) => ({id, ...input}));
       guardExport(event, scope, result.filePath, legacyRoot, verifiedInputs.map(input => input.filePath));
-      for (const input of verifiedInputs) {
-        if (hasLink(input.filePath) || fs.lstatSync(input.filePath).size !== input.bytes.length
-          || !fs.readFileSync(input.filePath).equals(input.bytes)) {
-          throw new Error('Publisher source changed during Save As. Review the approved documents and try again.');
-        }
-      }
+      verifyExportInputs(verifiedInputs);
       resolveSavedProjectContext({ projectContext: request.projectContext, projectFilePolicy: projectFilePolicy(), activeProject });
       fs.writeFileSync(result.filePath, output);
       rememberExport(scope, result.filePath);
@@ -736,8 +753,8 @@ async function processManuscript(event, request, checkOnly) {
         };
       }
       if (checkOnly) continue;
-      inputPaths.push(resolved.filePath);
       const bytes = fs.readFileSync(resolved.filePath);
+      inputs.push({id:chapter.id, filePath:resolved.filePath, bytes});
       if (isSha256(source.sourceSha256) && createHash('sha256').update(bytes).digest('hex') !== source.sourceSha256.toLowerCase()) {
         return { cancelled: false, includedChapters: 0, unavailableSource: { chapterId: chapter.id, source } };
       }
@@ -758,7 +775,7 @@ async function processManuscript(event, request, checkOnly) {
           ? `Revision ${String(source.roundNumber ?? 1).padStart(2, '0')}`
           : source.stage.replace(/-/g, ' ').replace(/^./, character => character.toUpperCase()),
         effectiveOn: compilerText(source.effectiveOn, 10),
-        paragraphs: request.format === 'md' ? await extractDocxText(bytes) : [],
+        paragraphs: request.format === 'md' ? await chapterMarkdown(chapter.id, bytes) : [],
         sourceBytes: request.format === 'docx' ? bytes : undefined,
       };
       sections.push(section);
@@ -780,7 +797,8 @@ async function processManuscript(event, request, checkOnly) {
       filters: [{ name: format.name, extensions: [format.extension] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
-    guardExport(event, scope, result.filePath, legacyRoot, inputPaths);
+    guardExport(event, scope, result.filePath, legacyRoot, inputs.map(input => input.filePath));
+    verifyExportInputs(inputs);
     fs.writeFileSync(result.filePath, output);
     rememberExport(scope, result.filePath);
     return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };

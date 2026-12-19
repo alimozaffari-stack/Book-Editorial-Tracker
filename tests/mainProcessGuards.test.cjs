@@ -543,7 +543,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
         } else fs.writeFileSync(path.join(workDir, docx1Rel), docx2Bytes);
         return { canceled:false, filePath:target };
       });
-      await assert.rejects(() => compileHandler(event, { ...orderedRequest, format }), /stale project|source changed/i);
+      await assert.rejects(() => compileHandler(event, { ...orderedRequest, format }), changeBook ? /stale project/i : /CH01: source changed/i);
       assert.equal(fs.existsSync(target), false);
       fs.writeFileSync(projectPath, originalBook);
       fs.writeFileSync(path.join(workDir, docx1Rel), docx1Bytes);
@@ -658,6 +658,14 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   harness.setSaveDialogResult({ canceled: false, filePath: relativeZip });
   assert.equal((await compileHandler(event, relativeDraft)).includedChapters, 1);
   assert.equal(fs.existsSync(relativeZip), true);
+  const staleDraft = path.join(harness.userDataDir,'out','stale-working.md');
+  harness.setSaveDialogResult(() => {
+    fs.writeFileSync(path.join(workDir,docx2Rel),docx1Bytes);
+    return {canceled:false,filePath:staleDraft};
+  });
+  await assert.rejects(() => compileHandler(event,{...relativeDraft,format:'md'}),/CH02: source changed/);
+  assert.equal(fs.existsSync(staleDraft),false);
+  fs.writeFileSync(path.join(workDir,docx2Rel),docx2Bytes);
 
   // A file chosen just for this draft can be indexed and exported without a stage
   // record or any project edit. It needs an exact fingerprint and draft mode.
