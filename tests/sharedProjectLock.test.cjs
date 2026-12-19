@@ -41,6 +41,31 @@ function createProjectFile(filePath, name) {
   fs.writeFileSync(filePath, contents, 'utf8');
 }
 
+test('an unreadable lock or a replacement owner prevents the final shared write', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'book.betp.json');
+  createProjectFile(file, 'Book');
+  const original = fs.readFileSync(file, 'utf8');
+  const { filePolicy, lockPolicy } = prepareSharedPolicy(root);
+  const token = filePolicy.rememberSharedProjectFileForTest(file);
+  await lockPolicy.acquireSharedProjectLock(token, 'Editor', 'one');
+  const save = () => lockPolicy.saveSharedProjectFile(token, 'one', hashProjectFileContents(original), 1,
+    validReplacementContents('Attempt'));
+  const sync = fs.fsyncSync;
+  try {
+    fs.fsyncSync = fd => {
+      sync(fd);
+      const lock = JSON.parse(fs.readFileSync(file + '.lock', 'utf8'));
+      fs.writeFileSync(file + '.lock', JSON.stringify({ ...lock, instanceId: 'two' }));
+    };
+    assert.equal((await save()).code, 'lock-lost');
+  } finally { fs.fsyncSync = sync; }
+  fs.writeFileSync(file + '.lock', '');
+  assert.equal((await save()).code, 'lock-corrupt');
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+});
+
 test('shared lock acquisition is exclusive and provides existing lock details', async () => {
   const root = tempRoot();
   const projectPath = path.join(root, 'shared-project.betp.json');

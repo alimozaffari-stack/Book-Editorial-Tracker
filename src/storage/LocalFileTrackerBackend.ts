@@ -1,3 +1,4 @@
+import { saveCandidate, type RecoveryApi, type SaveResult } from './saveRecovery';
 import { assertChapterProofAvailable, preserveProductionConflict, productionDecision } from '../../electron/volume-production.mjs';
 import { ActivityViewEvent } from '../domain/activityView';
 import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectFeedbackAfterVoid, projectLegacyStageFields } from '../domain/chapterStageHistory';
@@ -22,10 +23,10 @@ import {
   validatePortableProjectFile,
 } from './projectFileFormat';
 
-export interface LocalProjectFileApi {
+export interface LocalProjectFileApi extends RecoveryApi {
   preservePriorProject?(token: string, expectedHash: string): Promise<boolean>;
   verifyScannedFile?(relativePath: string, expectedSha256: string): Promise<boolean>;
-  saveProjectFile(fileToken: string, expectedHash: string, contents: string): Promise<{ ok: boolean; hash?: string; message: string }>;
+  saveProjectFile(fileToken: string, expectedHash: string, contents: string): Promise<SaveResult>;
   ensureLocalChapterFolders?(fileToken: string, chapters: { id: string; title: string }[]): Promise<void>;
 }
 
@@ -431,9 +432,9 @@ export class LocalFileTrackerBackend implements TrackerBackend {
 
   private async performMutation<T>(mutate: (nextFile: PortableProjectFile) => Promise<T> | T): Promise<T> {
     if (this.hasPendingRecovery()) throw new Error('Save a conflict copy before making further changes.');
-    const priorFile = this.copyOf(this.file);
+    const priorFile = this.file;
     const priorHash = this.currentHash;
-    const nextFile = this.copyOf(this.file);
+    const nextFile = structuredClone(this.file);
     try {
       const result = await mutate(nextFile);
       if (nextFile.projectRevision === priorFile.projectRevision) return result;
@@ -444,9 +445,13 @@ export class LocalFileTrackerBackend implements TrackerBackend {
         throw new Error('Save cancelled. A separate v0.6.2 recovery copy is required before this change.');
       }
       this.pendingRecoveryContents = contents;
-      const saveResult = await this.fileApi.saveProjectFile(this.fileToken, expectedHash, contents);
-      if (!saveResult.ok || !saveResult.hash) throw new Error(saveResult.message || 'The project file could not be saved.');
-      this.file = nextFile;
+      const saveResult = await saveCandidate(this.fileApi, this.fileToken, contents,
+        () => this.fileApi.saveProjectFile(this.fileToken, expectedHash, contents));
+      if (!saveResult.ok || !saveResult.hash) {
+        if (saveResult.code === 'editorial-policy' || saveResult.code === 'invalid') this.pendingRecoveryContents = undefined;
+        throw new Error(saveResult.message || 'The project file could not be saved.');
+      }
+      this.file = structuredClone(nextFile);
       this.pendingRecoveryContents = undefined;
       this.currentHash = saveResult.hash;
       this.emit();
@@ -458,24 +463,10 @@ export class LocalFileTrackerBackend implements TrackerBackend {
     }
   }
 
-  private copyOf(file: PortableProjectFile): PortableProjectFile {
-    return {
-      ...file,
-      project: { ...file.project },
-      chapters: file.chapters.map(chapter => ({
-        ...chapter,
-          submissions: chapter.submissions ? [...chapter.submissions] : undefined,
-          proofCycles: chapter.proofCycles ? structuredClone(chapter.proofCycles) : undefined,
-      })),
-      activity: file.activity.map(event => ({ ...event })),
-    };
-  }
-
   private snapshot(): TrackerSnapshot {
+    const { project, chapters, activity } = structuredClone(this.file);
     return {
-      project: structuredClone(this.file.project),
-        chapters: this.file.chapters.map(chapter => ({ ...chapter, submissions: chapter.submissions ? [...chapter.submissions] : undefined, proofCycles: chapter.proofCycles ? structuredClone(chapter.proofCycles) : undefined })),
-      activity: this.file.activity.map(event => ({ ...event })),
+      project, chapters, activity,
       revision: this.file.projectRevision,
       fileHash: this.currentHash,
     };

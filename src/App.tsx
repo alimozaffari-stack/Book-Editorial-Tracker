@@ -14,6 +14,7 @@ import { LayoutDashboard, List, CheckSquare, FileText, LogOut, ClipboardList, Ci
 import editorialMark from './assets/editorial-review-tracker-mark-128.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackupIntakeView } from './components/BackupIntakeView';
+import { saveDetachedCopy } from './storage/saveRecovery';
 import { BackendKind, TrackerBackend } from './storage/TrackerBackend';
 import { createBackend } from './storage/backendFactory';
 import { buildProjectBackup, chaptersToCsv, timestampedBackupFilename } from './utils/backupExport';
@@ -21,7 +22,7 @@ import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPl
 import { ActivityViewEvent } from './domain/activityView';
 import { ProjectHelpView } from './components/ProjectHelpView';
 import CompileManuscriptModal from './components/CompileManuscriptModal';
-import { hashPortableProjectContents, parsePortableProjectFile, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
+import { hashPortableProjectContents, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
 import { LocalFileTrackerBackend } from './storage/LocalFileTrackerBackend';
 import { saveAppearance, type Appearance } from './appearance';
@@ -110,7 +111,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const [storageBusy, setStorageBusy] = useState(false);
   const [chapterFolderError, setChapterFolderError] = useState<string | null>(null);
   const [chapterFolderRetryBusy, setChapterFolderRetryBusy] = useState(false);
-  const [localSaveNeedsCopy, setLocalSaveNeedsCopy] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState('');
   const [sharedProjectLock, setSharedProjectLock] = useState<{
     editorLabel: string;
     acquiredAt: string;
@@ -131,13 +132,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const isLocalMode = storageKind === 'local-file';
   const isSharedMode = storageKind === 'shared-folder';
   const actorLabel = localEditorLabel.trim();
-  const FILE_STALE_SAVE_MESSAGE = isSharedMode
-    ? 'Nothing was saved. The shared project file changed on disk or revision. Use Save As conflict copy to keep your changes.'
-    : 'Nothing was saved. The local project file changed on disk. Use Save As to keep your changes.';
-
-  const isFileProjectStaleSave = (error: unknown): boolean => {
-    const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-    return /changed on disk|project revision|stale project file/i.test(message);
+  const recordSaveFailure = (error: unknown) => {
+    if (backend?.hasPendingRecovery()) {
+      setRecoveryMessage(error instanceof Error ? error.message : 'Could not confirm the save.');
+    }
   };
 
   const clearSharedHeartbeat = () => {
@@ -231,7 +229,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       if (refreshedChapter) setEditingChapter(chapter => chapter?.id === refreshedChapter.id ? refreshedChapter : chapter);
       if (snapshot.fileHash) setProjectFileHash(snapshot.fileHash);
       if (backupRevision.current !== snapshot.revision) setJsonBackupExportedAt(null);
-      setLocalSaveNeedsCopy(false);
+      if (!backend.hasPendingRecovery()) setRecoveryMessage('');
       setRuntimeError(null);
       setLastRefresh(new Date().toLocaleTimeString());
       setRefreshFailed(false);
@@ -366,7 +364,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     else mainContent.current?.focus({ preventScroll: true });
   }, [editingChapter]);
 
-  const canEdit = !localSaveNeedsCopy && (isSharedMode ? sharedProjectCanEdit && !!actorLabel : !!actorLabel);
+  const canEdit = !recoveryMessage && (isSharedMode ? sharedProjectCanEdit && !!actorLabel : !!actorLabel);
   const canDelete = canEdit;
 
   const handleRecordPublisherEvent = async (command: PublisherCommand, expectedRevision: number) => {
@@ -375,10 +373,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     try {
       await backend.recordPublisherEvent(command, expectedRevision, actorLabel);
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     } finally {
       publisherChapterToRefresh.current = undefined;
@@ -399,10 +394,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       if (updateChapterDialog) setEditingChapter(result.new);
       return { chapter: result.new, unchanged: false };
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -426,20 +418,14 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         }
         if (result.kind === 'ok') setEditingChapter(current => current?.id === chapterId ? result.new : current);
       } catch (error) {
-        if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
-          setLocalSaveNeedsCopy(true);
-          throw new Error(FILE_STALE_SAVE_MESSAGE);
-        }
+        recordSaveFailure(error);
         throw error;
       }
     } : undefined,
     onRecordProduction: canEdit && backend ? async (kind, chapterIds, revision, details) => {
       try { await backend.recordProductionDecision(kind, chapterIds, revision, actorLabel, details); }
       catch (error) {
-        if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
-          setLocalSaveNeedsCopy(true);
-          throw new Error(FILE_STALE_SAVE_MESSAGE);
-        }
+        recordSaveFailure(error);
         throw error;
       }
     } : undefined,
@@ -450,10 +436,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     try {
       await backend.batchUpdateChapterFields(chapterIds, field, value, actorLabel);
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -463,10 +446,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     try {
       return await backend.applyProjectImport(plan, actorLabel);
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -476,10 +456,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     try {
       return await backend.createChaptersFromInventory(candidateChapters, actorLabel);
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -493,10 +470,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setEditingChapter(result.new);
       return result.new;
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -510,10 +484,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setEditingChapter(result.new);
       return result.new;
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -547,10 +518,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       }
       return result;
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -567,10 +535,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setDeletions(current => [...current.filter(group => group.generationId === project.generationId), undoGroup]);
       setSetupMessage('');
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -628,10 +593,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setProjectSetupFocus(null);
       return result;
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend?.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -640,18 +602,12 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     if (!backend) return;
     setStorageBusy(true);
     try {
-      let contents = backend.recoveryContents();
-      const file = parsePortableProjectFile(contents);
-      if (file.managedFolderLayout) {
-        delete file.managedFolderLayout;
-        contents = serializePortableProjectFile(file);
-      }
-      const result = await window.editorialTracker?.saveProjectFileAs?.(contents);
-      if (!result) throw new Error('Save As is unavailable.');
-      if (result.cancelled) return;
-      if (!result.fileToken || !result.hash) throw new Error('The conflict copy could not be opened.');
-      await backend.close(true);
-      await openLocalProject(actorLabel, contents, result.fileToken, result.hash);
+      const copy = await saveDetachedCopy(backend, async contents => {
+        if (!window.editorialTracker?.saveProjectFileAs) throw new Error('Save As is unavailable.');
+        return window.editorialTracker.saveProjectFileAs(contents);
+      });
+      if (!copy) return;
+      await openLocalProject(actorLabel, copy.contents, copy.fileToken, copy.hash);
       setSetupMessage('Conflict copy saved and opened as a local project.');
     } catch (error) {
       setRuntimeError(error instanceof Error ? error.message : 'The conflict copy could not be saved.');
@@ -662,7 +618,12 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
   const handleCreateProject = async (nextProjectName: string) => {
     if (!backend) throw new Error('Tracker backend is not ready.');
-    return backend.createInitialProject(nextProjectName, actorLabel);
+    try {
+      return await backend.createInitialProject(nextProjectName, actorLabel);
+    } catch (error) {
+      recordSaveFailure(error);
+      throw error;
+    }
   };
 
   const handleSaveProjectRecordLinks = async (links: readonly ProjectRecordLink[], expectedRevision: number) => {
@@ -670,10 +631,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     try {
       await backend.saveProjectRecordLinks(links, expectedRevision, actorLabel);
     } catch (error) {
-      if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
-        setLocalSaveNeedsCopy(true);
-        throw new Error(FILE_STALE_SAVE_MESSAGE);
-      }
+      recordSaveFailure(error);
       throw error;
     }
   };
@@ -796,6 +754,13 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setSharedProjectCanEdit(canEditShared);
     }
 
+    const recoveryApi = {
+      readCurrentProject: async (token: string, instanceId?: string) => {
+        if (!window.editorialTracker?.readCurrentProject) throw new Error('Save verification is unavailable.');
+        return window.editorialTracker.readCurrentProject(token, instanceId);
+      },
+      confirmRetry: (message: string) => window.confirm(message + ' Retry this exact edit? Cancel to keep it for a separate copy.'),
+    };
     const preservePriorProject = async (token: string, expectedHash: string) => {
       if (!window.confirm('Tracker v0.6.2 cannot open the project after this edit. Update all co-editors before continuing. Save a separate recovery copy now? It will contain only the records from before this edit.')) return false;
       return await window.editorialTracker?.preservePriorProject(token, expectedHash) ?? false;
@@ -807,6 +772,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         initialHash,
         editorLabel,
         fileApi: {
+          ...recoveryApi,
           preservePriorProject,
           verifyScannedFile: async (relativePath, expectedSha256) => {
             const file = await window.editorialTracker?.inspectProjectDocx(relativePath);
@@ -831,6 +797,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         canEdit: canEditShared,
         onOwnershipLost: (message) => markSharedOwnershipLost(message),
         fileApi: {
+          ...recoveryApi,
           preservePriorProject,
           verifyScannedFile: async (relativePath, expectedSha256) => {
             const file = await window.editorialTracker?.inspectProjectDocx(relativePath);
@@ -1118,15 +1085,15 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                 setRuntimeError(null);
                 setSetupMessage('Deleted chapters restored.');
               } catch (error) {
-                if (backend.hasPendingRecovery() || isFileProjectStaleSave(error)) setLocalSaveNeedsCopy(true);
+                recordSaveFailure(error);
                 setRuntimeError(error instanceof Error ? error.message : 'Undo could not restore these chapters.');
               } finally { setUndoBusy(false); }
             }}>{undoBusy ? 'Restoring…' : 'Undo deletion'}</button>
           <span className="text-xs text-gray-600">{deletions.length > 1 ? `${deletions.length} deletions can be undone, latest first.` : 'Undo is available while this project is open.'}</span>
         </div>}
-        {localSaveNeedsCopy && (
+        {recoveryMessage && (
           <div className="px-6 pt-3">
-            <p className="text-sm text-red-700">{FILE_STALE_SAVE_MESSAGE}</p>
+            <p className="text-sm text-red-700">{recoveryMessage} Save a separate local copy to keep this edit without replacing the original.</p>
             <button onClick={() => void handleSaveAsAfterLocalStaleSave()} disabled={storageBusy} className="mt-2 rounded border px-3 py-2">Save As conflict copy</button>
           </div>
         )}
@@ -1176,10 +1143,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                 if (!backend || !canEdit) throw new Error('This project is read-only.');
                 try { await backend.savePublisherRequirements(requirements, revision, actorLabel); }
                 catch (error) {
-                  if (isFileProjectStaleSave(error) || backend.hasPendingRecovery()) {
-                    setLocalSaveNeedsCopy(true);
-                    throw new Error(FILE_STALE_SAVE_MESSAGE);
-                  }
+                  recordSaveFailure(error);
                   throw error;
                 }
               }}

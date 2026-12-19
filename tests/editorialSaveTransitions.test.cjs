@@ -84,6 +84,21 @@ async function open(t, mode, initial) {
 }
 
 for (const mode of ['local', 'shared']) {
+  test(mode + ' distinguishes policy rejection from a temporary write failure', async t => {
+    const file = await open(t, mode, fixture());
+    const denied = await file.save(next => { next.project.production = legacyClearance; }, 'production-clear');
+    assert.equal(denied.code, 'editorial-policy');
+    const rename = fs.renameSync;
+    for (const code of ['EBUSY', 'EPERM']) {
+      try {
+        fs.renameSync = () => { throw Object.assign(new Error('busy'), { code }); };
+        const refused = await file.save(next => { next.project.name = 'Try'; }, 'project-updated');
+        assert.equal(refused.code, 'transient-io');
+      } finally { fs.renameSync = rename; }
+      assert.equal(file.contents().project.name, 'Book');
+    }
+    assert.equal((await file.save(next => { next.project.name = 'Saved'; }, 'project-updated')).ok, true);
+  });
   test(`${mode} saves reject a clearance or proof with no recorded submission, and preserve a legacy copy`, async t => {
     const file = await open(t, mode, fixture());
     assert.equal((await file.save(next => { next.project.production = legacyClearance; }, 'production-clear')).ok, false);

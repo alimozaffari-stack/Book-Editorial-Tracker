@@ -1,13 +1,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const {
-  hashProjectFileContents,
-  readValidatedProjectFile,
-  parseProjectFileContents,
-  writeProjectFileAtomically,
-} = require('./project-file-policy.cjs');
-const { clearEditorialDeletionReceipts, prepareEditorialSave } = require('./editorial-save-transition.cjs');
+const { saveValidatedProject } = require('./project-file-policy.cjs');
+const { clearEditorialDeletionReceipts } = require('./editorial-save-transition.cjs');
 
 const LOCK_FORMAT = 'book-editorial-tracker-lock';
 const LOCK_VERSION = 1;
@@ -130,12 +125,12 @@ function createSharedProjectLockPolicy(options) {
     return { ok: true, lock: nextLock };
   }
 
-  async function verifySharedProjectLock(fileToken, instanceId) {
+  function verifySharedProjectLock(fileToken, instanceId) {
     const filePath = resolvePath(fileToken);
     const current = readLockFile(filePath);
-    if (!current.ok) return { ok: false, message: current.message };
-    if (!current.lock) return { ok: false, message: 'No shared lock exists for this project.' };
-    if (current.lock.instanceId !== instanceId) return { ok: false, message: 'This instance no longer owns the shared lock.' };
+    if (!current.ok) return { ok: false, code: 'lock-corrupt', message: current.message };
+    if (!current.lock) return { ok: false, code: 'lock-lost', message: 'No shared lock exists for this project.' };
+    if (current.lock.instanceId !== instanceId) return { ok: false, code: 'lock-lost', message: 'This instance no longer owns the shared lock.' };
     return { ok: true, lock: current.lock };
   }
 
@@ -171,39 +166,14 @@ function createSharedProjectLockPolicy(options) {
   }
 
   async function saveSharedProjectFile(fileToken, instanceId, expectedHash, expectedProjectRevision, contents) {
-    const next = parseProjectFileContents(contents);
-    if (typeof expectedHash !== 'string' || !/^[0-9a-f]{64}$/i.test(expectedHash)) {
-      return { ok: false, message: 'Invalid project file hash.' };
-    }
     if (!Number.isInteger(expectedProjectRevision) || expectedProjectRevision < 0) {
-      return { ok: false, message: 'Invalid project revision.' };
+      return { ok: false, code: 'invalid', message: 'Invalid project revision.' };
     }
-
-    const ownership = await verifySharedProjectLock(fileToken, instanceId);
-    if (!ownership.ok) {
-      return { ok: false, message: ownership.message };
-    }
-
-    const filePath = resolvePath(fileToken);
-    const current = readValidatedProjectFile(filePath);
-    const currentHash = hashProjectFileContents(current.contents);
-    if (currentHash !== expectedHash) {
-      return { ok: false, message: 'The project file changed on disk. Save As conflict copy to keep your changes.' };
-    }
-    if (current.parsed.projectRevision !== expectedProjectRevision) {
-      return { ok: false, message: 'The shared project revision changed on disk. Save As conflict copy to keep your changes.' };
-    }
-
-    let commitEditorialSave;
-    try {
-      commitEditorialSave = prepareEditorialSave(current.parsed, next, filePath, `${fileToken}:${instanceId}`, currentHash);
-    } catch (error) {
-      return { ok: false, message: error.message };
-    }
-    const hash = hashProjectFileContents(contents);
-    writeProjectFileAtomically(filePath, contents);
-    commitEditorialSave(hash);
-    return { ok: true, hash, message: 'Project file saved.' };
+    return saveValidatedProject({
+      filePath: resolvePath(fileToken), owner: `${fileToken}:${instanceId}`, expectedHash,
+      expectedRevision: expectedProjectRevision, contents,
+      checkOwner: () => verifySharedProjectLock(fileToken, instanceId),
+    });
   }
 
   return {

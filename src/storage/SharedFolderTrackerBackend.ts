@@ -1,3 +1,4 @@
+import { saveCandidate, type RecoveryApi, type SaveResult } from './saveRecovery';
 import { assertChapterProofAvailable, preserveProductionConflict, productionDecision } from '../../electron/volume-production.mjs';
 import { ActivityViewEvent } from '../domain/activityView';
 import { applyStageHistoryProjections, chapterStageRank, clearLegacyStageProjection, deriveCurrentStage, projectFeedbackAfterVoid, projectLegacyStageFields } from '../domain/chapterStageHistory';
@@ -22,11 +23,11 @@ import {
   validatePortableProjectFile,
 } from './projectFileFormat';
 
-export interface SharedProjectFileApi {
+export interface SharedProjectFileApi extends RecoveryApi {
   preservePriorProject?(token: string, expectedHash: string): Promise<boolean>;
   verifyScannedFile?(relativePath: string, expectedSha256: string): Promise<boolean>;
   verifySharedOwnership(fileToken: string, instanceId: string): Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock | null }>;
-  saveSharedProjectFile(fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string): Promise<{ ok: boolean; hash?: string; message: string }>;
+  saveSharedProjectFile(fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string): Promise<SaveResult>;
   saveSharedProjectFileAs(contents: string): Promise<{ cancelled: boolean; fileToken?: string; hash?: string }>;
 }
 
@@ -457,9 +458,9 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
     if (this.file.projectRevision !== this.expectedRevision) {
       throw new Error(STALE_SAVE_MESSAGE);
     }
-    const priorFile = this.copyOf(this.file);
+    const priorFile = this.file;
     const priorHash = this.currentHash;
-    const nextFile = this.copyOf(this.file);
+    const nextFile = structuredClone(this.file);
     try {
       const result = await mutate(nextFile);
       if (this.isNoopResult(result)) {
@@ -473,18 +474,15 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
         throw new Error('Save cancelled. A separate v0.6.2 recovery copy is required before this change.');
       }
       this.pendingRecoveryContents = contents;
-      const saveResult = await this.fileApi.saveSharedProjectFile(
-        this.fileToken,
-        this.instanceId,
-        expectedHash,
-        priorFile.projectRevision,
-        contents,
-      );
-      if (!saveResult.ok && this.shouldMarkOwnershipLost(saveResult.message)) {
-        this.markOwnershipLost(saveResult.message);
+      const saveResult = await saveCandidate(this.fileApi, this.fileToken, contents,
+        () => this.fileApi.saveSharedProjectFile(this.fileToken, this.instanceId, expectedHash,
+          priorFile.projectRevision, contents), this.instanceId);
+      if (!saveResult.ok || !saveResult.hash) {
+        if (saveResult.code === 'editorial-policy' || saveResult.code === 'invalid') this.pendingRecoveryContents = undefined;
+        if (saveResult.code === 'lock-lost' || saveResult.code === 'lock-corrupt') this.markOwnershipLost(saveResult.message);
+        throw new Error(saveResult.message || 'The project file could not be saved.');
       }
-      if (!saveResult.ok || !saveResult.hash) throw new Error(saveResult.message || 'The project file could not be saved.');
-      this.file = nextFile;
+      this.file = structuredClone(nextFile);
       this.pendingRecoveryContents = undefined;
       this.currentHash = saveResult.hash;
       this.expectedRevision = this.file.projectRevision;
@@ -517,36 +515,16 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
     }
   }
 
-  private shouldMarkOwnershipLost(message: string | undefined): boolean {
-    return /owns the shared lock/i.test(message || '')
-      || /no shared lock exists/i.test(message || '')
-      || /editing access was lost/i.test(message || '');
-  }
-
   private markOwnershipLost(message: string | undefined): void {
     const safeMessage = message || OWNERSHIP_LOST_MESSAGE;
     this.setCanEdit(false, safeMessage);
     this.onOwnershipLost?.(safeMessage);
   }
 
-  private copyOf(file: PortableProjectFile): PortableProjectFile {
-    return {
-      ...file,
-      project: { ...file.project },
-      chapters: file.chapters.map(chapter => ({
-        ...chapter,
-          submissions: chapter.submissions ? [...chapter.submissions] : undefined,
-          proofCycles: chapter.proofCycles ? structuredClone(chapter.proofCycles) : undefined,
-      })),
-      activity: file.activity.map(event => ({ ...event })),
-    };
-  }
-
   private snapshot(): TrackerSnapshot {
+    const { project, chapters, activity } = structuredClone(this.file);
     return {
-      project: structuredClone(this.file.project),
-        chapters: this.file.chapters.map(chapter => ({ ...chapter, submissions: chapter.submissions ? [...chapter.submissions] : undefined, proofCycles: chapter.proofCycles ? structuredClone(chapter.proofCycles) : undefined })),
-      activity: this.file.activity.map(event => ({ ...event })),
+      project, chapters, activity,
       revision: this.file.projectRevision,
       fileHash: this.currentHash,
     };

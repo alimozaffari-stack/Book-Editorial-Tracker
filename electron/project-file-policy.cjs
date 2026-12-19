@@ -75,7 +75,7 @@ function publishNewProjectFile(temporaryPath, filePath) {
   }
 }
 
-function writeProjectFileAtomically(filePath, contents, { createNew = false } = {}) {
+function writeProjectFileAtomically(filePath, contents, { createNew = false, beforeReplace } = {}) {
   const maxAttempts = 5;
   let temporaryPath;
   let fd;
@@ -103,7 +103,10 @@ function writeProjectFileAtomically(filePath, contents, { createNew = false } = 
     fs.closeSync(fd);
     fd = undefined;
     if (createNew) publishNewProjectFile(temporaryPath, filePath);
-    else fs.renameSync(temporaryPath, filePath);
+    else {
+      beforeReplace?.();
+      fs.renameSync(temporaryPath, filePath);
+    }
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
     try {
@@ -112,6 +115,59 @@ function writeProjectFileAtomically(filePath, contents, { createNew = false } = 
       // Best effort cleanup of the sibling temporary file.
     }
   }
+}
+
+// Both storage modes revalidate the exact original bytes just before replacement.
+function saveValidatedProject({ filePath, owner, expectedHash, expectedRevision, contents, checkOwner }) {
+  const next = parseProjectFileContents(contents);
+  const fail = (code, message) => ({ ok: false, code, message });
+  if (typeof expectedHash !== 'string' || !/^[0-9a-f]{64}$/i.test(expectedHash)) {
+    return fail('invalid', 'Invalid project file hash.');
+  }
+  function inspect() {
+    const ownership = checkOwner?.();
+    if (ownership && !ownership.ok) return ownership;
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      if (hashProjectFileContents(raw) !== expectedHash) {
+        return fail('stale-disk', 'The project file changed on disk. Save As conflict copy to keep your changes.');
+      }
+      const current = parseProjectFileContents(raw);
+      if (expectedRevision !== undefined && current.projectRevision !== expectedRevision) {
+        return fail('stale-disk', 'The shared project revision changed on disk. Save As conflict copy to keep your changes.');
+      }
+      return { ok: true, current };
+    } catch (error) {
+      return error.code === 'ENOENT'
+        ? fail('missing-file', 'The project file is missing. Save As to keep your changes.')
+        : fail('unknown', 'Could not verify the saved project. No replacement was attempted.');
+    }
+  }
+  const prior = inspect();
+  if (!prior.ok) return prior;
+  let commitEditorialSave;
+  try {
+    commitEditorialSave = prepareEditorialSave(prior.current, next, filePath, owner, expectedHash);
+  } catch (error) {
+    return fail('editorial-policy', error.message);
+  }
+  const hash = hashProjectFileContents(contents);
+  try {
+    writeProjectFileAtomically(filePath, contents, { beforeReplace() {
+      const checked = inspect();
+      if (!checked.ok) throw checked;
+    } });
+  } catch (error) {
+    if (error.ok === false) return error;
+    const checked = inspect();
+    if (!checked.ok) return checked;
+    if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) {
+      return fail('transient-io', 'The file could not be replaced (' + error.code + '). The saved project is unchanged.');
+    }
+    return fail('unknown', 'The write failed. Your attempted edit is retained for recovery.');
+  }
+  commitEditorialSave(hash);
+  return { ok: true, hash, message: 'Project file saved.' };
 }
 
 function createProjectFilePolicy(options) {
@@ -233,23 +289,7 @@ function createProjectFilePolicy(options) {
   }
 
   async function saveProjectFile(fileToken, expectedHash, contents) {
-    const next = parseProjectFileContents(contents);
-    if (typeof expectedHash !== 'string' || !/^[0-9a-f]{64}$/i.test(expectedHash)) return { ok: false, message: 'Invalid project file hash.' };
-    const filePath = resolveToken(fileToken, LOCAL_MODE);
-    if (!fs.existsSync(filePath)) return { ok: false, message: 'The project file is missing. Save As to keep your changes.' };
-    const currentContents = fs.readFileSync(filePath, 'utf8');
-    const currentHash = hashProjectFileContents(currentContents);
-    if (currentHash !== expectedHash) return { ok: false, message: 'The project file changed on disk. Save As to keep your changes.' };
-    let commitEditorialSave;
-    try {
-      commitEditorialSave = prepareEditorialSave(parseProjectFileContents(currentContents), next, filePath, fileToken, currentHash);
-    } catch (error) {
-      return { ok: false, message: error.message };
-    }
-    const hash = hashProjectFileContents(contents);
-    writeProjectFileAtomically(filePath, contents);
-    commitEditorialSave(hash);
-    return { ok: true, hash, message: 'Project file saved.' };
+    return saveValidatedProject({ filePath: resolveToken(fileToken, LOCAL_MODE), owner: fileToken, expectedHash, contents });
   }
 
   async function saveProjectFileAs(contents) {
@@ -332,6 +372,7 @@ function createProjectFilePolicy(options) {
 }
 
 module.exports = {
+  saveValidatedProject,
   createProjectFilePolicy,
   hashProjectFileContents,
   parseProjectFileContents,

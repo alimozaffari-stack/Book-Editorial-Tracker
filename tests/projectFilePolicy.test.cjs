@@ -152,6 +152,23 @@ test('recent projects survive restart, deduplicate, retain mode and handle a mov
   assert.throws(() => reopened.openRecentProject(local, 'local'), /current location/);
 });
 
+test('missing original and a change during temporary file sync cannot be overwritten', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'book.betp.json');
+  const policy = createProjectFilePolicy({ userDataPath: root });
+  const token = policy.rememberProjectFileForTest(file);
+  const save = () => policy.saveProjectFile(token, hashProjectFileContents(validContents()), validContents('Attempt'));
+  assert.equal((await save()).code, 'missing-file');
+  fs.writeFileSync(file, validContents());
+  const sync = fs.fsyncSync;
+  try {
+    fs.fsyncSync = fd => { sync(fd); fs.writeFileSync(file, validContents('Other')); };
+    assert.equal((await save()).code, 'stale-disk');
+  } finally { fs.fsyncSync = sync; }
+  assert.equal(fs.readFileSync(file, 'utf8'), validContents('Other'));
+});
+
 test('project-file policy writes through a sibling temporary file and replaces atomically', async () => {
   const root = tempRoot();
   const filePath = path.join(root, 'project.betp.json');

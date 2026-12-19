@@ -174,6 +174,17 @@ ipcMain.handle('choose-shared-project-file', async (event) => {
   if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, 'shared');
   return result;
 });
+ipcMain.handle('read-current-project', (event, fileToken, instanceId) => {
+  const active = activeProjectBySender.get(event.sender);
+  if (!active || active.fileToken !== fileToken) throw new Error('The active project changed.');
+  if (active.storageMode === 'shared') {
+    const ownership = sharedProjectLockPolicy().verifySharedProjectLock(fileToken, instanceId);
+    if (!ownership.ok) throw new Error(ownership.message);
+  }
+  const file = active.storageMode === 'shared' ? projectFilePolicy().resolveSharedTokenPath(fileToken)
+    : projectFilePolicy().resolveTokenPath(fileToken);
+  return readValidatedProjectFile(file).contents;
+});
 ipcMain.handle('preserve-prior-project', (event, fileToken, expectedHash) => {
   const active = activeProjectBySender.get(event.sender);
   if (!active || active.fileToken !== fileToken) throw new Error('Reopen the active project before making a recovery copy.');

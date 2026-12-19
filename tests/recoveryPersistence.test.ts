@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { LocalFileTrackerBackend } from '../src/storage/LocalFileTrackerBackend';
 import { SharedFolderTrackerBackend } from '../src/storage/SharedFolderTrackerBackend';
 import { serializePortableProjectFile, parsePortableProjectFile, PortableProjectFile } from '../src/storage/projectFileFormat';
+import { saveDetachedCopy, type SaveResult } from '../src/storage/saveRecovery';
+import { hashPortableProjectContents } from '../src/storage/projectFileFormat';
 import { TrackerBackend, TrackerSnapshot } from '../src/storage/TrackerBackend';
 import { Chapter } from '../src/types';
 import { buildProjectBackup } from '../src/utils/backupExport';
@@ -34,13 +36,18 @@ function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => 
     disk = contents; hash = `saved-${++writes}`;
     return { ok: true, hash, message: 'Saved' };
   };
+  type Writer = (contents: string, commit: () => Promise<SaveResult>) => Promise<SaveResult>;
+  const hooks = { write: ((_contents, commit) => commit()) as Writer, retry: () => false };
+  const request = (token: string, expected: string, contents: string) =>
+    hooks.write(contents, () => save(token, expected, contents));
+  const api = { preservePriorProject, verifyScannedFile, readCurrentProject: async () => disk, confirmRetry: () => hooks.retry() };
   const backend: TrackerBackend = shared
     ? new SharedFolderTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', instanceId: 'instance', canEdit: true,
-      fileApi: { preservePriorProject, verifyScannedFile, verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFile: (token, _instance, expected, _revision, contents) => save(token, expected, contents), saveSharedProjectFileAs: async () => ({ cancelled: true }) } })
-    : new LocalFileTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', fileApi: { preservePriorProject, verifyScannedFile, saveProjectFile: save } });
+      fileApi: { ...api, verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFile: (token, _instance, expected, _revision, contents) => request(token, expected, contents), saveSharedProjectFileAs: async () => ({ cancelled: true }) } })
+    : new LocalFileTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', fileApi: { ...api, saveProjectFile: request } });
   let snapshot: TrackerSnapshot;
   backend.subscribe(value => { snapshot = value; }, error => { throw new Error(error); });
-  return { backend, copies, cancelCopy: () => { allowCopy = false; },
+  return { backend, hooks, copies, cancelCopy: () => { allowCopy = false; },
     snapshot: () => snapshot!, disk: () => parsePortableProjectFile(disk), writes: () => writes, reject: () => { reject = true; } };
 }
 
@@ -53,6 +60,75 @@ const chapter = (id: string): Chapter => ({
 
 for (const shared of [false, true]) {
   const mode = shared ? 'shared' : 'local';
+  test(mode + ': rejected editorial decisions remain correctable without a conflict copy', async () => {
+    const f = fixture(shared);
+    const save = f.hooks.write;
+    f.hooks.write = async () => ({ ok: false, code: 'editorial-policy', message: 'Review the submission first.' });
+    await assert.rejects(f.backend.saveChapter(chapter('A'), 0, 'test'), /Review the submission first/);
+    assert.equal(f.backend.hasPendingRecovery(), false);
+    assert.equal(f.writes(), 0);
+    f.hooks.write = save;
+    await f.backend.saveChapter(chapter('A'), 0, 'test');
+    assert.equal(f.writes(), 1);
+  });
+  test(mode + ': retry writes the same candidate once and cannot overwrite a later edit', async () => {
+    for (const concurrent of [false, true]) {
+      const f = fixture(shared);
+      const attempts: string[] = [];
+      f.hooks.write = async (contents, commit) => {
+        attempts.push(contents);
+        if (attempts.length === 1) return { ok: false, code: 'transient-io', message: 'Busy.' };
+        return commit();
+      };
+      f.hooks.retry = () => { if (concurrent) f.reject(); return true; };
+      const result = f.backend.saveChapter(chapter('A'), 0, 'test');
+      if (concurrent) {
+        await assert.rejects(result, /changed on disk/);
+        assert.equal(f.writes(), 0);
+        assert.equal(f.backend.recoveryContents(), attempts[0]);
+      } else {
+        await result;
+        assert.equal(f.disk().activity.length, 1);
+        assert.equal(f.writes(), 1);
+      }
+      assert.equal(attempts.length, 2);
+      assert.equal(attempts[0], attempts[1]);
+    }
+  });
+  test(mode + ': lost save reply is reconciled against exact disk bytes without a second write', async () => {
+    const f = fixture(shared);
+    f.hooks.write = async (_contents, commit) => { await commit(); throw new Error('Disconnected'); };
+    await f.backend.saveChapter(chapter('A'), 0, 'test');
+    assert.equal(f.backend.hasPendingRecovery(), false);
+    assert.equal(f.snapshot().revision, 1);
+    assert.equal(f.disk().activity.length, 1);
+    assert.equal(f.writes(), 1);
+  });
+  test(mode + ': unresolved saves survive copy cancellation and a failed copy check', async () => {
+    const f = fixture(shared);
+    f.hooks.write = async () => { throw new Error('Unavailable'); };
+    await assert.rejects(f.backend.saveChapter(chapter('A'), 0, 'test'), /Unavailable/);
+    const pending = f.backend.recoveryContents();
+    await saveDetachedCopy(f.backend, async () => ({ cancelled: true }));
+    await assert.rejects(saveDetachedCopy(f.backend, async () => ({ cancelled: false, fileToken: 'copy', hash: 'wrong' })), /verified/);
+    assert.equal(f.backend.recoveryContents(), pending);
+    await assert.rejects(f.backend.close(), /conflict copy/);
+    const saved = await saveDetachedCopy(f.backend, async contents =>
+      ({ cancelled: false, fileToken: 'copy', hash: await hashPortableProjectContents(contents) }));
+    assert.equal(saved?.contents, pending);
+    assert.equal(f.backend.hasPendingRecovery(), false);
+    assert.equal(f.writes(), 0);
+  });
+  test(mode + ': a nested edit on a rejected snapshot cannot mutate saved data', async () => {
+    const f = fixture(shared);
+    await f.backend.saveChapter({ ...chapter('A'), requirementChecks: { figures: 'required' } }, 0, 'test');
+    const edited = f.snapshot().chapters[0];
+    edited.requirementChecks!.figures = 'complete';
+    f.reject();
+    await assert.rejects(f.backend.saveChapter(edited, 1, 'test'), /changed on disk/);
+    f.backend.subscribe(s => assert.equal(s.chapters[0].requirementChecks!.figures, 'required'), assert.fail);
+    assert.equal(f.disk().chapters[0].requirementChecks!.figures, 'required');
+  });
   test(mode + ': cancelling the compatibility copy leaves disk unchanged and edits available', async () => {
     const f = fixture(shared);
     f.cancelCopy();

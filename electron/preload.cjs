@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('editorialTracker', {
   checkCompilerSources: (request) => ipcRenderer.invoke('check-compiler-sources', request),
   chooseProjectFile: () => ipcRenderer.invoke('choose-project-file'),
   chooseSharedProjectFile: () => ipcRenderer.invoke('choose-shared-project-file'),
+  readCurrentProject: (fileToken, instanceId) => ipcRenderer.invoke('read-current-project', fileToken, instanceId),
   preservePriorProject: (fileToken, expectedHash) => ipcRenderer.invoke('preserve-prior-project', fileToken, expectedHash),
   saveProjectFile: (fileToken, expectedHash, contents) => ipcRenderer.invoke('save-project-file', { fileToken, expectedHash, contents }),
   saveProjectFileAs: (contents) => ipcRenderer.invoke('save-project-file-as', contents),
