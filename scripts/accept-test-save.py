@@ -40,7 +40,8 @@ def collect(handle, _):
     if owner.value == pid and kind(handle) == '#32770' and user.IsWindowVisible(handle):
         title = ct.create_unicode_buffer(256)
         user.SendMessageW(handle, 0x000D, len(title), title)
-        if title.value in {'Save Book Editorial Tracker project file', 'Save compiled manuscript'}:
+        if title.value in {'Save Book Editorial Tracker project file', 'Save compiled manuscript',
+                           'Save Book Editorial Tracker export', 'Save a v0.6.2 recovery copy before changing this project'}:
             windows.append(handle)
     return True
 

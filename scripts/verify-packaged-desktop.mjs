@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { buildDocx } from '../electron/manuscript-compiler.cjs';
 import JSZip from 'jszip';
 
-const [exe, output, variant, revision] = process.argv.slice(2);
+const [exe, output, variant, revision, capacity] = process.argv.slice(2);
 if (!path.isAbsolute(exe) || !path.isAbsolute(output) || fs.existsSync(output)
     || !['public','team'].includes(variant) || !/^[a-f0-9]{40}$/.test(revision)
     || !fs.statSync(exe).isFile() || /[\\/]portable-exe/i.test(exe)) throw Error('Supply an unpacked Forge executable, fresh absolute output folder, variant and full SHA.');
@@ -30,7 +30,6 @@ fs.mkdirSync(bookDir);
 const file = path.join(bookDir,'Synthetic.betp.json');
 const shared = path.join(bookDir,'Shared.betp.json');
 const writeNew = (file,data) => fs.writeFileSync(file,data,{flag:'wx'});
-for (const target of [file, shared]) writeNew(target,JSON.stringify(original));
 async function waitFor(fn,label,ms=15000) {
   const end=Date.now()+ms;
   while (Date.now()<end) {
@@ -100,9 +99,7 @@ async function launch(name) {
   return {api,evaluate,send,profile,child,token,local,publisher,socket,dialogs};
 }
 
-try {
-  log('input='+exe+' output='+output+' revision='+revision);
-  const a=await launch('alpha');
+async function acceptance(a) {
   const b=await launch('beta');
   const local=await a.api('openRecentProject',a.local,'local');
   const changed={...original,projectRevision:1, project:{...original.project,name:'Notes / prose'}};
@@ -120,30 +117,36 @@ try {
   assert.equal((await b.api('releaseSharedProjectLock',b.token,owner)).ok,false);
   assert.equal((await b.api('saveSharedProjectFile',b.token,'beta',hash(JSON.stringify(original)),0,candidate)).ok,false);
   assert.equal(fs.readFileSync(shared,'utf8'),JSON.stringify(original));
-  assert.equal((await a.api('heartbeatSharedProjectLock',a.token,owner)).ok,true);
+  const heartbeat=await a.api('heartbeatSharedProjectLock',a.token,owner);
+  assert.equal(heartbeat.ok,true,JSON.stringify(heartbeat));
   assert.equal((await a.api('saveSharedProjectFile',a.token,owner,hash(JSON.stringify(original)),0,candidate)).ok,true);
   assert.equal((await a.api('releaseSharedProjectLock',a.token,owner)).ok,true);
   assert.equal((await b.api('acquireSharedProjectLock',b.token,'Beta','beta')).ok,true);
   assert.equal(await b.api('readCurrentProject',b.token,'beta'),candidate);
   assert.equal((await b.api('releaseSharedProjectLock',b.token,'beta')).ok,true);
   pass('two independent processes, exclusive editing and fresh read on handoff');
-  const click = async (c,text) => {
-    const query = '[...document.querySelectorAll("button")].find(b=>!b.disabled && b.innerText.trim().startsWith('+JSON.stringify(text)+'))';
-    try { await waitFor(()=>c.evaluate('!!('+query+')'),text,5000); }
-    catch (error) { log(await c.evaluate('document.body.innerText.slice(0,1200)')); throw error; }
-    await c.evaluate('('+query+').click()');
-  };
-  async function enter(c,selector,value) {
-    await waitFor(()=>c.evaluate('!!document.querySelector('+JSON.stringify(selector)+')'),selector);
-    await c.evaluate('document.querySelector('+JSON.stringify(selector)+').select()');
-    await c.send('Input.insertText',{text:value});
-  }
-  async function saveDialog(c,target) {
-    const helper=spawnSync('rtk',['proxy','python',path.join(import.meta.dirname,'accept-test-save.py'),String(c.child.pid),target],
-      {encoding:'utf8',timeout:15000,windowsHide:true});
-    assert.equal(helper.status,0,helper.stderr);
-    await waitFor(()=>fs.existsSync(target),'save '+target);
-  }
+  await workflows(a,b,owner,candidate);
+}
+
+async function click(c,text) {
+  const query = '[...document.querySelectorAll("button")].find(b=>!b.disabled && b.innerText.trim().startsWith('+JSON.stringify(text)+'))';
+  try { await waitFor(()=>c.evaluate('!!('+query+')'),text,capacity ? 30000 : 5000); }
+  catch (error) { log(await c.evaluate('document.body.innerText.slice(0,1200)')); throw error; }
+  await c.evaluate('('+query+').click()');
+}
+async function enter(c,selector,value) {
+  await waitFor(()=>c.evaluate('!!document.querySelector('+JSON.stringify(selector)+')'),selector);
+  await c.evaluate('document.querySelector('+JSON.stringify(selector)+').select()');
+  await c.send('Input.insertText',{text:value});
+}
+async function saveDialog(c,target) {
+  const helper=spawnSync('rtk',['proxy','python',path.join(import.meta.dirname,'accept-test-save.py'),String(c.child.pid),target],
+    {encoding:'utf8',timeout:15000,windowsHide:true});
+  assert.equal(helper.status,0,helper.stderr);
+  await waitFor(()=>fs.existsSync(target),'save '+target);
+}
+
+async function workflows(a,b,owner,candidate) {
   await enter(b,'#project-editor-name','Reviewer');
   assert.equal((await a.api('acquireSharedProjectLock',a.token,'Alpha',owner)).ok,true);
   await click(b,'Shared.betp.json');
@@ -286,6 +289,21 @@ try {
   assert.deepEqual(fs.readdirSync(output),before);
   assert.deepEqual(fs.readFileSync(path.join(bookDir,'marked.docx')),unresolved);
   pass('three publisher formats reject matching approved bytes containing a tracked footer deletion');
+}
+
+try {
+  log('input='+exe+' output='+output+' revision='+revision+' profile='+(capacity || 'acceptance'));
+  writeNew(shared,JSON.stringify(original));
+  if (capacity) {
+    const {volume,measure}=await import('./desktop-capacity.mjs');
+    const seed=volume(original,capacity);
+    writeNew(file,seed);
+    writeNew(path.join(output,'seed.json'),seed);
+    await measure({a:await launch('alpha'),capacity,output,file,click,enter,saveDialog,waitFor,hash,log,pass});
+  } else {
+    writeNew(file,JSON.stringify(original));
+    await acceptance(await launch('alpha'));
+  }
 } catch(error) {
   log('FAIL '+error.stack);
   process.exitCode=1;
