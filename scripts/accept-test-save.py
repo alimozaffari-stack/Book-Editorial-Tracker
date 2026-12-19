@@ -38,7 +38,10 @@ def collect(handle, _):
     owner = wt.DWORD()
     user.GetWindowThreadProcessId(handle, ct.byref(owner))
     if owner.value == pid and kind(handle) == '#32770' and user.IsWindowVisible(handle):
-        windows.append(handle)
+        title = ct.create_unicode_buffer(256)
+        user.SendMessageW(handle, 0x000D, len(title), title)
+        if title.value in {'Save Book Editorial Tracker project file', 'Save compiled manuscript'}:
+            windows.append(handle)
     return True
 
 

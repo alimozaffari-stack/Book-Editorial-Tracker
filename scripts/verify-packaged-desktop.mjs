@@ -6,6 +6,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { buildDocx } from '../electron/manuscript-compiler.cjs';
+import JSZip from 'jszip';
 
 const [exe, output, variant, revision] = process.argv.slice(2);
 if (!path.isAbsolute(exe) || !path.isAbsolute(output) || fs.existsSync(output)
@@ -42,9 +43,10 @@ async function waitFor(fn,label,ms=15000) {
 async function launch(name) {
   const profile=path.join(output,name);
   fs.mkdirSync(profile);
-  const local=randomUUID(), token=randomUUID();
+  const local=randomUUID(), token=randomUUID(), publisher=randomUUID();
   writeNew(path.join(profile,'project-file-tokens.json'),JSON.stringify({
     [local]:{filePath:file,mode:'local'}, [token]:{filePath:shared,mode:'shared'},
+    [publisher]:{filePath:path.join(bookDir,'Publisher.betp.json'),mode:'local'},
   }));
   const launched=Date.now();
   const child=spawn(exe,['--user-data-dir='+profile,'--remote-debugging-port=0','--disable-single-instance'],{
@@ -88,13 +90,14 @@ async function launch(name) {
     return result.result.value;
   }
   const api=(method,...args)=>evaluate('window.editorialTracker.'+method+'(...'+JSON.stringify(args)+')');
-  await waitFor(()=>evaluate("document.body.innerText.includes('Synthetic.betp.json')"),'recent synthetic project');
-  assert.equal(await evaluate("document.querySelector('meta[name=bet-renderer]').content"),variant+':0.6.2:'+revision);
+  await waitFor(()=>evaluate("document.body?.innerText.includes('Synthetic.betp.json')"),'recent synthetic project');
+  const version=JSON.parse(fs.readFileSync(path.join(import.meta.dirname,'..','package.json'),'utf8')).version;
+  assert.equal(await evaluate("document.querySelector('meta[name=bet-renderer]').content"),variant+':'+version+':'+revision);
   assert.equal(await evaluate("typeof require + typeof process + typeof window.editorialTracker.invoke"),'undefinedundefinedundefined');
   assert.ok(fs.existsSync(path.join(profile,'editorial-review-tracker.log')));
   pass(name+' isolated '+variant+' renderer '+(Date.now()-launched)+'ms');
   await send('Page.enable');
-  return {api,evaluate,send,profile,child,token,local,socket,dialogs};
+  return {api,evaluate,send,profile,child,token,local,publisher,socket,dialogs};
 }
 
 try {
@@ -142,9 +145,22 @@ try {
     await waitFor(()=>fs.existsSync(target),'save '+target);
   }
   await enter(b,'#project-editor-name','Reviewer');
+  assert.equal((await a.api('acquireSharedProjectLock',a.token,'Alpha',owner)).ok,true);
+  await click(b,'Shared.betp.json');
+  await waitFor(()=>b.evaluate("document.body.innerText.includes('Current shared lock owner: Alpha')"),'visible shared owner');
+  await click(b,'Project & Help');
+  await waitFor(()=>b.evaluate("document.body.innerText.includes('Publisher requirements')"),'read-only details');
+  assert.equal(await b.evaluate("document.body.innerText.includes('Edit publisher requirements')"),false);
+  await click(b,'Close project');
+  assert.equal((await a.api('verifySharedProjectLock',a.token,owner)).ok,true);
+  assert.equal((await a.api('releaseSharedProjectLock',a.token,owner)).ok,true);
+  pass('second window shows the owner and hides edit controls without releasing their lock');
+  await enter(b,'#project-editor-name','Reviewer');
   const backupFile=path.join(output,'backup.json');
   const backup=JSON.stringify({format:'editorial-review-tracker-backup',version:2,exportedAt:at,exportedBy:'Tester',
-    project:original.project,collections:{chapters:[],users:[],auditEvents:[]}});
+    project:original.project,collections:{chapters:[],users:[],auditEvents:[
+      {id:'event-1',actorEmail:'Reviewer',action:'chapter-updated',summary:'Notes / فصل 一'}
+    ]}});
   writeNew(backupFile,backup);
   const {root}=await b.send('DOM.getDocument');
   const input=await b.send('DOM.querySelector',{nodeId:root.nodeId,selector:'input[type=file][aria-label="Choose Tracker JSON backup"]'});
@@ -157,7 +173,9 @@ try {
   await click(b,'Save as new copy');
   const copy=path.join(output,'restored.betp.json');
   await saveDialog(b,copy);
-  assert.deepEqual(JSON.parse(fs.readFileSync(copy,'utf8')).project,original.project);
+  const restored=JSON.parse(fs.readFileSync(copy,'utf8'));
+  assert.deepEqual(restored.project,original.project);
+  assert.deepEqual(restored.activity,JSON.parse(backup).collections.auditEvents);
   assert.equal(fs.readFileSync(backupFile,'utf8'),backup);
   assert.equal(fs.readFileSync(file,'utf8'),candidate);
   pass('backup preview, cancel and restore to separate destination');
@@ -224,11 +242,12 @@ try {
   const projectBytes=JSON.stringify({...original,chapters:[{id:'CH01',title:'First',
     publisherManuscriptAcceptance:'accepted',editorialWorkScope:'contributor',editorialWorkStatus:'settled',
     manuscriptReadyFile:sourceName,manuscriptReadyFileSha256:hash(clean)}]});
-  const pub=await b.api('openRecentProject',b.local,'local');
-  const stored=await b.api('saveProjectFile',b.local,hash(pub.contents),projectBytes);
-  assert.equal(stored.hash,hash(projectBytes),JSON.stringify(stored));
+  writeNew(path.join(bookDir,'Publisher.betp.json'),projectBytes);
+  const pub=await b.api('openRecentProject',b.publisher,'local');
+  assert.equal(pub.contents,projectBytes);
+  const stored={hash:hash(pub.contents)};
   const request={mode:'publisher',publisherHandoffConfirmed:true,projectName:'Synthetic',format:'md',
-    projectContext:{fileToken:b.local,storageMode:'local',expectedProjectRevision:0,expectedProjectHash:stored.hash},
+    projectContext:{fileToken:b.publisher,storageMode:'local',expectedProjectRevision:0,expectedProjectHash:stored.hash},
     chapters:[{id:'CH01',title:'First',source:{stage:'publisher-ready-file',sourceRelativePath:sourceName,sourceSha256:hash(clean)}}]};
   for (const format of ['md','docx','zip']) {
     const target=path.join(output,'compiled.'+format);
@@ -247,6 +266,26 @@ try {
   await assert.rejects(b.api('compileManuscript',request),/CH01.*changed/i);
   assert.deepEqual(fs.readdirSync(output),before);
   pass('publisher Markdown, Word, ZIP and refusal of a changed approved document');
+  const marked=await JSZip.loadAsync(clean);
+  marked.file('word/footer1.xml','<x:ftr xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><x:del/></x:ftr>');
+  const unresolved=await marked.generateAsync({type:'nodebuffer'});
+  writeNew(path.join(bookDir,'marked.docx'),unresolved);
+  const next=JSON.parse(projectBytes);
+  next.projectRevision++;
+  next.chapters[0].manuscriptReadyFile='marked.docx';
+  next.chapters[0].manuscriptReadyFileSha256=hash(unresolved);
+  const updated=await b.api('saveProjectFile',b.publisher,stored.hash,JSON.stringify(next));
+  assert.equal(updated.ok,true,updated.message);
+  request.projectContext.expectedProjectRevision=next.projectRevision;
+  request.projectContext.expectedProjectHash=updated.hash;
+  request.chapters[0].source.sourceRelativePath='marked.docx';
+  request.chapters[0].source.sourceSha256=hash(unresolved);
+  for (const format of ['zip','docx','md']) {
+    await assert.rejects(b.api('compileManuscript',{...request,format}),/CH01.*revision.*footer1/i);
+  }
+  assert.deepEqual(fs.readdirSync(output),before);
+  assert.deepEqual(fs.readFileSync(path.join(bookDir,'marked.docx')),unresolved);
+  pass('three publisher formats reject matching approved bytes containing a tracked footer deletion');
 } catch(error) {
   log('FAIL '+error.stack);
   process.exitCode=1;
@@ -255,5 +294,5 @@ try {
     child.stderr.destroy();
     if(child.exitCode===null) child.kill();
   }
-  log('checks='+passed+' failures='+(process.exitCode||0));
+  log('passedChecks='+passed+' failures='+(process.exitCode||0));
 }
