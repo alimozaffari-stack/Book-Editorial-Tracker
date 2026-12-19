@@ -1,0 +1,259 @@
+// Windows packaged acceptance. No live profiles, renderer patches or installed app.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import { buildDocx } from '../electron/manuscript-compiler.cjs';
+
+const [exe, output, variant, revision] = process.argv.slice(2);
+if (!path.isAbsolute(exe) || !path.isAbsolute(output) || fs.existsSync(output)
+    || !['public','team'].includes(variant) || !/^[a-f0-9]{40}$/.test(revision)
+    || !fs.statSync(exe).isFile() || /[\\/]portable-exe/i.test(exe)) throw Error('Supply an unpacked Forge executable, fresh absolute output folder, variant and full SHA.');
+fs.mkdirSync(output);
+const log = message => {
+  fs.appendFileSync(path.join(output,'acceptance.log'), new Date().toISOString()+' '+message+'\n');
+  console.log(message);
+};
+let passed = 0;
+const pass = message => { passed++; log('PASS '+message); };
+const hash = data => createHash('sha256').update(data).digest('hex');
+const children = [];
+const at = '2026-12-19T00:00:00.000Z';
+const original = { format:'book-editorial-tracker-project', version:1, projectRevision:0, savedBy:'Test', savedAt:at,
+  project:{name:'Synthetic volume', generationId:'test-volume', startedAt:at, startedBy:'Test', updatedAt:at},
+  chapters:[], activity:[] };
+const bookDir = path.join(output,'book');
+fs.mkdirSync(bookDir);
+const file = path.join(bookDir,'Synthetic.betp.json');
+const shared = path.join(bookDir,'Shared.betp.json');
+const writeNew = (file,data) => fs.writeFileSync(file,data,{flag:'wx'});
+for (const target of [file, shared]) writeNew(target,JSON.stringify(original));
+async function waitFor(fn,label,ms=15000) {
+  const end=Date.now()+ms;
+  while (Date.now()<end) {
+    const value=await fn();
+    if (value) return value;
+    await delay(100);
+  }
+  throw Error('Timed out waiting for '+label);
+}
+async function launch(name) {
+  const profile=path.join(output,name);
+  fs.mkdirSync(profile);
+  const local=randomUUID(), token=randomUUID();
+  writeNew(path.join(profile,'project-file-tokens.json'),JSON.stringify({
+    [local]:{filePath:file,mode:'local'}, [token]:{filePath:shared,mode:'shared'},
+  }));
+  const launched=Date.now();
+  const child=spawn(exe,['--user-data-dir='+profile,'--remote-debugging-port=0','--disable-single-instance'],{
+    cwd:profile,windowsHide:true,env:{...process.env,APPDATA:profile,LOCALAPPDATA:profile},
+    stdio:['ignore','ignore','pipe'],
+  });
+  children.push(child);
+  child.stderr.on('data',data=>fs.appendFileSync(path.join(profile,'electron.log'),data));
+  const portFile=path.join(profile,'DevToolsActivePort');
+  const port=await waitFor(()=> {
+    if(child.exitCode!==null) throw Error('Early exit '+child.exitCode);
+    return fs.existsSync(portFile) && Number(fs.readFileSync(portFile,'utf8').split('\n')[0]);
+  },'isolated desktop port');
+  const page=await waitFor(async()=> {
+    const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+    return pages.find(p=>p.type==='page' && /^http:\/\/localhost:\d+\/$/.test(p.url));
+  },'Tracker window');
+  const socket=new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
+  let id=0;
+  const pending=new Map();
+  const dialogs=[];
+  socket.onmessage=({data})=>{
+    const msg=JSON.parse(data);
+    if (msg.method==='Page.javascriptDialogOpening') dialogs.push(msg.params);
+    if (pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+  };
+  async function send(method,params={}) {
+    const seq=++id;
+    const reply=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Timeout '+method)),20000);
+      pending.set(seq,msg=>{clearTimeout(timer);resolve(msg);});
+      socket.send(JSON.stringify({id:seq,method,params}));
+    });
+    if(reply.error) throw Error(reply.error.message);
+    return reply.result;
+  }
+  async function evaluate(expression) {
+    const result=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+    if(result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+    return result.result.value;
+  }
+  const api=(method,...args)=>evaluate('window.editorialTracker.'+method+'(...'+JSON.stringify(args)+')');
+  await waitFor(()=>evaluate("document.body.innerText.includes('Synthetic.betp.json')"),'recent synthetic project');
+  assert.equal(await evaluate("document.querySelector('meta[name=bet-renderer]').content"),variant+':0.6.2:'+revision);
+  assert.equal(await evaluate("typeof require + typeof process + typeof window.editorialTracker.invoke"),'undefinedundefinedundefined');
+  assert.ok(fs.existsSync(path.join(profile,'editorial-review-tracker.log')));
+  pass(name+' isolated '+variant+' renderer '+(Date.now()-launched)+'ms');
+  await send('Page.enable');
+  return {api,evaluate,send,profile,child,token,local,socket,dialogs};
+}
+
+try {
+  log('input='+exe+' output='+output+' revision='+revision);
+  const a=await launch('alpha');
+  const b=await launch('beta');
+  const local=await a.api('openRecentProject',a.local,'local');
+  const changed={...original,projectRevision:1, project:{...original.project,name:'Notes / prose'}};
+  const candidate=JSON.stringify(changed);
+  const saved=await a.api('saveProjectFile',a.local,hash(local.contents),candidate);
+  assert.equal(saved.hash,hash(candidate),JSON.stringify(saved));
+  assert.equal((await a.api('openRecentProject',a.local,'local')).contents,candidate);
+  assert.equal((await a.api('saveProjectFile',a.local,hash(local.contents),candidate)).ok,false);
+  assert.equal(fs.readFileSync(file,'utf8'),candidate);
+  pass('local edit, persisted reopen and stale write refusal');
+  for (const c of [a,b]) await c.api('openRecentProject',c.token,'shared');
+  const owner=randomUUID();
+  assert.equal((await a.api('acquireSharedProjectLock',a.token,'Alpha',owner)).ok,true);
+  assert.equal((await b.api('acquireSharedProjectLock',b.token,'Beta','beta')).ok,false);
+  assert.equal((await b.api('releaseSharedProjectLock',b.token,owner)).ok,false);
+  assert.equal((await b.api('saveSharedProjectFile',b.token,'beta',hash(JSON.stringify(original)),0,candidate)).ok,false);
+  assert.equal(fs.readFileSync(shared,'utf8'),JSON.stringify(original));
+  assert.equal((await a.api('heartbeatSharedProjectLock',a.token,owner)).ok,true);
+  assert.equal((await a.api('saveSharedProjectFile',a.token,owner,hash(JSON.stringify(original)),0,candidate)).ok,true);
+  assert.equal((await a.api('releaseSharedProjectLock',a.token,owner)).ok,true);
+  assert.equal((await b.api('acquireSharedProjectLock',b.token,'Beta','beta')).ok,true);
+  assert.equal(await b.api('readCurrentProject',b.token,'beta'),candidate);
+  assert.equal((await b.api('releaseSharedProjectLock',b.token,'beta')).ok,true);
+  pass('two independent processes, exclusive editing and fresh read on handoff');
+  const click = async (c,text) => {
+    const query = '[...document.querySelectorAll("button")].find(b=>!b.disabled && b.innerText.trim().startsWith('+JSON.stringify(text)+'))';
+    try { await waitFor(()=>c.evaluate('!!('+query+')'),text,5000); }
+    catch (error) { log(await c.evaluate('document.body.innerText.slice(0,1200)')); throw error; }
+    await c.evaluate('('+query+').click()');
+  };
+  async function enter(c,selector,value) {
+    await waitFor(()=>c.evaluate('!!document.querySelector('+JSON.stringify(selector)+')'),selector);
+    await c.evaluate('document.querySelector('+JSON.stringify(selector)+').select()');
+    await c.send('Input.insertText',{text:value});
+  }
+  async function saveDialog(c,target) {
+    const helper=spawnSync('rtk',['proxy','python',path.join(import.meta.dirname,'accept-test-save.py'),String(c.child.pid),target],
+      {encoding:'utf8',timeout:15000,windowsHide:true});
+    assert.equal(helper.status,0,helper.stderr);
+    await waitFor(()=>fs.existsSync(target),'save '+target);
+  }
+  await enter(b,'#project-editor-name','Reviewer');
+  const backupFile=path.join(output,'backup.json');
+  const backup=JSON.stringify({format:'editorial-review-tracker-backup',version:2,exportedAt:at,exportedBy:'Tester',
+    project:original.project,collections:{chapters:[],users:[],auditEvents:[]}});
+  writeNew(backupFile,backup);
+  const {root}=await b.send('DOM.getDocument');
+  const input=await b.send('DOM.querySelector',{nodeId:root.nodeId,selector:'input[type=file][aria-label="Choose Tracker JSON backup"]'});
+  const chooseBackup=()=>b.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[backupFile]});
+  await chooseBackup();
+  await waitFor(()=>b.evaluate("document.body.innerText.includes('Review backup')"),'backup preview');
+  await click(b,'Cancel');
+  assert.equal(fs.readFileSync(backupFile,'utf8'),backup);
+  await chooseBackup();
+  await click(b,'Save as new copy');
+  const copy=path.join(output,'restored.betp.json');
+  await saveDialog(b,copy);
+  assert.deepEqual(JSON.parse(fs.readFileSync(copy,'utf8')).project,original.project);
+  assert.equal(fs.readFileSync(backupFile,'utf8'),backup);
+  assert.equal(fs.readFileSync(file,'utf8'),candidate);
+  pass('backup preview, cancel and restore to separate destination');
+  await enter(a,'#project-editor-name','Reviewer');
+  await click(a,'Synthetic.betp.json');
+  await click(a,'Project & Help');
+  await click(a,'Edit publisher requirements');
+  const textarea='section[aria-label="Publisher requirements"] textarea';
+  await enter(a,textarea,'Keep the evidence');
+  assert.equal(fs.readFileSync(file,'utf8'),candidate);
+  await click(a,'Close project');
+  await waitFor(()=>a.evaluate("document.body.innerText.includes('Save or cancel your publisher requirements')"),'unsaved draft warning',2500);
+  assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(textarea)+').value'),'Keep the evidence');
+  pass('unsaved edit survives blocked project close');
+  await click(a,'Cancel');
+  assert.equal(fs.readFileSync(file,'utf8'),candidate);
+  await click(a,'Edit publisher requirements');
+  await enter(a,textarea,'Keep the evidence');
+  // Hold a Windows read handle without delete sharing to force a real rename refusal.
+  const blocker=spawn('rtk',['proxy','python','-u','-c',
+    "import sys; f=open(sys.argv[1],'rb'); print('ready'); sys.stdin.readline(); f.close()",file],
+    {windowsHide:true,stdio:['pipe','pipe','inherit']});
+  try {
+    await new Promise((resolve,reject)=>{
+      blocker.stdout.once('data',resolve);
+      blocker.once('exit',()=>reject(Error('Could not hold the test file')));
+    });
+    const saving=click(a,'Save requirements');
+    const dialog=await waitFor(()=>a.dialogs.shift(),'retry confirmation',7000);
+    assert.match(dialog.message,/Retry this exact edit/);
+    assert.equal(fs.readFileSync(file,'utf8'),candidate);
+    const released=new Promise(resolve=>blocker.once('exit',resolve));
+    blocker.stdin.end('\n');
+    await released;
+    await a.send('Page.handleJavaScriptDialog',{accept:true});
+    await saving;
+  } finally {
+    blocker.stdin.end();
+  }
+  await waitFor(()=>fs.readFileSync(file,'utf8').includes('Keep the evidence'),'saved requirement');
+  assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).activity.length,1);
+  pass('transient Windows sharing refusal and explicit retry committed once');
+  await click(a,'Close project');
+  await enter(a,'#project-editor-name','Reviewer');
+  await click(a,'Synthetic.betp.json');
+  await click(a,'Project & Help');
+  await waitFor(()=>a.evaluate("document.body.innerText.includes('Keep the evidence')"),'reopened requirement');
+  pass('UI cancel, save, close and reopen');
+  await click(a,'Edit publisher requirements');
+  await enter(a,textarea,'Recover this edit');
+  fs.appendFileSync(file,'\n');
+  const external=fs.readFileSync(file,'utf8');
+  await click(a,'Save requirements');
+  await click(a,'Save As conflict copy');
+  const conflict=path.join(output,'conflict.betp.json');
+  await saveDialog(a,conflict);
+  assert.ok(fs.readFileSync(conflict,'utf8').includes('Recover this edit'));
+  assert.equal(fs.readFileSync(file,'utf8'),external);
+  pass('real external change, failed save and separate conflict copy');
+  const publisherFile=path.join(bookDir,'compiled-source.docx');
+  const clean=await buildDocx('Verified clean source',[],{});
+  writeNew(publisherFile,clean);
+  const sourceName=path.basename(publisherFile);
+  const projectBytes=JSON.stringify({...original,chapters:[{id:'CH01',title:'First',
+    publisherManuscriptAcceptance:'accepted',editorialWorkScope:'contributor',editorialWorkStatus:'settled',
+    manuscriptReadyFile:sourceName,manuscriptReadyFileSha256:hash(clean)}]});
+  const pub=await b.api('openRecentProject',b.local,'local');
+  const stored=await b.api('saveProjectFile',b.local,hash(pub.contents),projectBytes);
+  assert.equal(stored.hash,hash(projectBytes),JSON.stringify(stored));
+  const request={mode:'publisher',publisherHandoffConfirmed:true,projectName:'Synthetic',format:'md',
+    projectContext:{fileToken:b.local,storageMode:'local',expectedProjectRevision:0,expectedProjectHash:stored.hash},
+    chapters:[{id:'CH01',title:'First',source:{stage:'publisher-ready-file',sourceRelativePath:sourceName,sourceSha256:hash(clean)}}]};
+  for (const format of ['md','docx','zip']) {
+    const target=path.join(output,'compiled.'+format);
+    const pending=b.api('compileManuscript',{...request,format});
+    await saveDialog(b,target);
+    const result=await pending;
+    assert.equal(result.includedChapters,1);
+    assert.equal(result.filePath,target);
+    const bytes=fs.readFileSync(target);
+    if(format==='md') assert.match(bytes.toString('utf8'),/Verified clean source/);
+    else assert.equal(bytes.subarray(0,2).toString(),'PK');
+  }
+  assert.deepEqual(fs.readFileSync(publisherFile),clean);
+  const before=fs.readdirSync(output);
+  fs.appendFileSync(publisherFile,'changed');
+  await assert.rejects(b.api('compileManuscript',request),/CH01.*changed/i);
+  assert.deepEqual(fs.readdirSync(output),before);
+  pass('publisher Markdown, Word, ZIP and refusal of a changed approved document');
+} catch(error) {
+  log('FAIL '+error.stack);
+  process.exitCode=1;
+} finally {
+  for(const child of children) {
+    child.stderr.destroy();
+    if(child.exitCode===null) child.kill();
+  }
+  log('checks='+passed+' failures='+(process.exitCode||0));
+}
