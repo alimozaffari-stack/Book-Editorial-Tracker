@@ -42,7 +42,8 @@ test('storage chooser offers local and shared files without cloud account setup'
   assert.match(html, /Open local project/);
   assert.match(html, /Restore from JSON backup/);
   assert.match(html, /Open shared project file/);
-  assert.doesNotMatch(html, /Firebase|Sign in|Google Drive/i);
+  assert.doesNotMatch(html, /Firebase|Sign in/i);
+  assert.match(html, /Google Drive projects open read-only/);
 });
 
 test('storage chooser uses one labeled editor name for all project actions', () => {

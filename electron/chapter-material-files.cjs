@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { assertWritableLocation } = require('./project-file-policy.cjs');
 
 const DIRECTORY = 'Tracker chapter materials';
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -11,6 +12,8 @@ function materialDirectory(projectFile, create) {
   if (!fs.statSync(projectPath).isFile()) throw new Error('Open a valid tracker project first.');
   const dir = path.join(path.dirname(projectPath), DIRECTORY);
   if (create) {
+    assertWritableLocation(projectFile);
+    assertWritableLocation(dir);
     try { fs.mkdirSync(dir); } catch (error) { if (error.code !== 'EEXIST') throw error; }
   }
   const info = fs.lstatSync(dir);

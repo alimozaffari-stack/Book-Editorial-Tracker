@@ -15,7 +15,7 @@ const {
   verifyLocatedStageFile,
 } = require('./stage-source-policy.cjs');
 const { copyChapterMaterial, resolveChapterMaterial, EXTENSIONS: CHAPTER_MATERIAL_EXTENSIONS } = require('./chapter-material-files.cjs');
-const { createProjectFilePolicy, readValidatedProjectFile } = require('./project-file-policy.cjs');
+const { createProjectFilePolicy, readValidatedProjectFile, assertWritableLocation } = require('./project-file-policy.cjs');
 const { PROJECT_RECORD_EXTENSIONS } = require('./project-record-links.mjs');
 const { referenceForPickedRecord, resolveSavedRecordTarget } = require('./project-record-files.mjs');
 const { createProjectSetupPolicy } = require('./project-setup-policy.cjs');
@@ -85,9 +85,9 @@ ipcMain.handle('read-current-project', (event, fileToken, instanceId) => {
 ipcMain.handle('copy-saved-project', (event, fileToken, expectedHash, instanceId) => {
   const active = activeProjectBySender.get(event.sender);
   if (!active || active.fileToken !== fileToken) throw new Error('Reopen the active project before copying.');
-  return projectFilePolicy().copySavedProject(fileToken, active.storageMode, expectedHash, () => {
+  return projectFilePolicy().copySavedProject(fileToken, active.storageMode, expectedHash, drive => {
     if (activeProjectBySender.get(event.sender) !== active) throw new Error('The active project changed.');
-    if (active.storageMode === 'shared') {
+    if (active.storageMode === 'shared' && !drive) {
       if (!ownsLock(event, fileToken, instanceId)) throw new Error(deniedLock.message);
       const ownership = sharedProjectLockPolicy().verifySharedProjectLock(fileToken, instanceId);
       if (!ownership.ok) throw new Error(ownership.message);
@@ -158,6 +158,7 @@ ipcMain.handle('force-unlock-shared-project-lock', async (event, fileToken, inst
   if (active?.storageMode !== 'shared' || active.fileToken !== fileToken || !observed || confirmationText !== 'FORCE UNLOCK') {
     return { ok: false, message: 'Inspect the active shared project and type FORCE UNLOCK.' };
   }
+  assertWritableLocation(projectFilePolicy().resolveSharedTokenPath(fileToken));
   const answer = await dialog.showMessageBox({
     type: 'warning', buttons: ['Stay read-only', 'All editors confirmed closure'], defaultId: 0, cancelId: 0,
     message: 'Have you contacted every editor and confirmed this book is closed everywhere?',
@@ -199,6 +200,7 @@ ipcMain.handle('upload-chapter-material', async (event, request) => {
   const selected = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
   if (selected.canceled || !selected.filePaths?.[0]) return {};
   await requireMaterialUploadAccess(event, request);
+  if (chapterMaterialProjectFile(request) !== projectFile) throw new Error('The project location changed.');
   return { reference: copyChapterMaterial(projectFile, selected.filePaths[0]) };
 });
 
@@ -390,6 +392,7 @@ function chapterDirectory(root) {
 
 function guardExport(event, scope, destination, legacyRoot, inputs = []) {
   requireSameBook(event, scope);
+  assertWritableLocation(destination);
   if ([scope.projectDir, scope.root, legacyRoot].some(root => root && isPathInsideResolvedRoot(root, destination))) {
     throw new Error('Choose a Save As destination outside the selected project folder.');
   }

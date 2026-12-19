@@ -17,10 +17,25 @@ function hashProjectFileContents(contents) {
   return crypto.createHash('sha256').update(contents, 'utf8').digest('hex');
 }
 
+const driveReadOnly = 'Google Drive projects are read-only. Two computers can both appear to own the same book. Save a separate local copy to edit.';
 function isGoogleDrivePath(filePath) {
-  const lower = String(filePath).toLowerCase();
-  return lower.includes(`${path.sep.toLowerCase()}google drive${path.sep.toLowerCase()}`)
-    || lower.includes(`${path.sep.toLowerCase()}my drive${path.sep.toLowerCase()}`);
+  const matches = value => /(?:^|[\\/])(?:google drive|my drive|shared drives|team drives|\.shortcut-targets-by-id|\.file-revisions-by-id)[ .]*(?:[\\/]|$)/i.test(value);
+  const detected = value => matches(value) || (process.platform === 'win32'
+    && fs.existsSync(path.join(path.parse(value).root, '.shortcut-targets-by-id')));
+  if (detected(filePath)) return true;
+  // Resolve junctions and short names even when the destination is new.
+  let current = path.resolve(filePath);
+  while (!fs.lstatSync(current, { throwIfNoEntry: false })) {
+    const parent = path.dirname(current);
+    if (parent === current) throw new Error('Cannot verify the project location.');
+    current = parent;
+  }
+  // Locks and temporary files live beside the leaf, even if it links elsewhere.
+  return detected(fs.realpathSync.native(path.dirname(current))) || detected(fs.realpathSync.native(current));
+}
+
+function assertWritableLocation(filePath) {
+  if (isGoogleDrivePath(filePath)) throw new Error(driveReadOnly);
 }
 
 function validateProjectFileContents(contents) {
@@ -60,10 +75,7 @@ function publishNewProjectFile(temporaryPath, filePath) {
       fs.linkSync(temporaryPath, filePath);
     } catch (error) {
       // Some shared-folder providers do not support hard links. Keep exclusive creation there too.
-      // Drive for desktop on Windows reports EISDIR for a regular file in My Drive.
-      const driveLinkRefused = error.code === 'EISDIR' && isGoogleDrivePath(filePath)
-        && fs.lstatSync(temporaryPath).isFile();
-      if (!driveLinkRefused && !['EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(error.code)) throw error;
+      if (!['EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(error.code)) throw error;
       fs.copyFileSync(temporaryPath, filePath, fs.constants.COPYFILE_EXCL);
       const copy = fs.openSync(filePath, 'r+');
       try {
@@ -79,6 +91,7 @@ function publishNewProjectFile(temporaryPath, filePath) {
 }
 
 function writeProjectFileAtomically(filePath, contents, { createNew = false, beforeReplace } = {}) {
+  assertWritableLocation(filePath);
   const maxAttempts = 5;
   let temporaryPath;
   let fd;
@@ -106,6 +119,7 @@ function writeProjectFileAtomically(filePath, contents, { createNew = false, bef
     fs.closeSync(fd);
     fd = undefined;
     beforeReplace?.(temporaryPath);
+    assertWritableLocation(filePath);
     if (createNew) publishNewProjectFile(temporaryPath, filePath);
     else fs.renameSync(temporaryPath, filePath);
   } finally {
@@ -121,6 +135,7 @@ function writeProjectFileAtomically(filePath, contents, { createNew = false, bef
 // All cooperating writers share this short synchronous critical section.
 // Do not expire a guard automatically. It may belong to another process.
 function withProjectOperation(filePath, action) {
+  if (isGoogleDrivePath(filePath)) return { ok: false, code: 'drive-read-only', message: driveReadOnly };
   const guard = filePath + '.lock.operation';
   try {
     fs.mkdirSync(guard);
@@ -299,8 +314,10 @@ function createProjectFilePolicy(options) {
 
   async function copySavedProject(fileToken, mode, expectedHash, verifyContext) {
     const source = resolveToken(fileToken, mode);
+    const drive = mode === SHARED_MODE && isGoogleDrivePath(source);
     const check = () => {
-      verifyContext();
+      if (drive !== (mode === SHARED_MODE && isGoogleDrivePath(source))) throw new Error('The project location changed.');
+      verifyContext(drive);
       if (resolveToken(fileToken, mode) !== source) throw new Error('The active project changed.');
       if (mode === LOCAL_MODE) {
         const access = checkLocalAccess(source);
@@ -321,7 +338,7 @@ function createProjectFilePolicy(options) {
     if (!/\.betp\.json$/i.test(target) || isGoogleDrivePath(target)) {
       throw new Error('Choose a new local .betp.json file outside Google Drive.');
     }
-    const outcome = withProjectOperation(source, () => {
+    const copy = () => {
       const bytes = check();
       writeProjectFileAtomically(target, bytes, { createNew:true, beforeReplace(temp) {
         if (!fs.readFileSync(temp).equals(bytes)) throw new Error('Could not verify the temporary project copy.');
@@ -334,7 +351,9 @@ function createProjectFilePolicy(options) {
         throw new Error('A file was created but final verification failed. Do not rely on it. ' + error.message);
       }
       return {ok:true};
-    });
+    };
+    // A Drive snapshot never claims ownership or creates a guard beside the source.
+    const outcome = drive ? copy() : withProjectOperation(source, copy);
     if (!outcome.ok) throw new Error(outcome.message);
     return true;
   }
@@ -393,6 +412,7 @@ function createProjectFilePolicy(options) {
   return {
     listRecentProjects() {
       const recent = [];
+      const directories = new Map();
       const seen = new Set();
       for (const [token, raw] of Object.entries(loadTokens()).reverse()) {
         const entry = normalizeTokenEntry(raw);
@@ -400,13 +420,14 @@ function createProjectFilePolicy(options) {
         const key = entry.mode + ':' + path.normalize(entry.filePath);
         if (seen.has(key)) continue;
         seen.add(key);
+        directories.set(token, path.dirname(entry.filePath).split(path.sep));
         recent.push({ token, name: path.basename(entry.filePath), mode: entry.mode });
         if (recent.length === 5) break;
       }
       return recent.map(item => {
         const duplicates = recent.filter(other => other.mode === item.mode && other.name.toLowerCase() === item.name.toLowerCase());
         if (duplicates.length < 2) return item;
-        const folders = duplicates.map(other => path.dirname(resolveToken(other.token, other.mode)).split(path.sep));
+        const folders = duplicates.map(other => directories.get(other.token));
         const index = duplicates.indexOf(item);
         let depth = 1;
         while (folders.some((parts, i) => i !== index && parts.slice(-depth).join(path.sep) === folders[index].slice(-depth).join(path.sep)) && depth < folders[index].length) depth++;
@@ -442,6 +463,8 @@ function createProjectFilePolicy(options) {
 }
 
 module.exports = {
+  isGoogleDrivePath,
+  assertWritableLocation,
   withProjectOperation,
   saveValidatedProject,
   createProjectFilePolicy,

@@ -90,7 +90,7 @@ export function ProjectHelpView({
     <h1 className="text-2xl font-semibold text-gray-900">Project &amp; Help</h1>
     {storageMode === 'shared-folder' && (
       <section className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        Shared-folder mode is for one editor at a time. Folder synchronization is not a live database. If two people edit independently, the later save is blocked rather than merged.
+        Agree who edits next. Synced folders can let two computers edit at once. Wait for sync, then save a separate local working copy. Detected Google Drive books open read-only.
         {sharedFolderMessage && <p className="mt-1 text-xs">{sharedFolderMessage}</p>}
       </section>
     )}
@@ -101,7 +101,7 @@ export function ProjectHelpView({
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200 pb-3">
         <h2 className="text-lg font-semibold text-gray-900">Help</h2>
         <span className="text-xs font-medium text-gray-600">
-          Current mode: {storageMode === 'shared-folder' ? 'Shared-folder mode (one editor at a time)' : 'Local file mode'}
+          Current mode: {storageMode === 'shared-folder' ? (canEditRecords ? 'Shared-folder mode' : 'Shared folder (read-only)') : 'Local file mode'}
         </span>
       </div>
       <div className="mt-4 grid gap-5 text-sm text-gray-700 sm:grid-cols-2">

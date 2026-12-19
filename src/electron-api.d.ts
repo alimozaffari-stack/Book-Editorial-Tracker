@@ -104,7 +104,7 @@ interface Window {
     saveProjectFileAs: (contents: string) => Promise<{ cancelled: boolean; fileToken?: string; hash?: string }>;
     saveSharedProjectFile: (fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string) => Promise<import('./storage/saveRecovery').SaveResult>;
     saveSharedProjectFileAs: (contents: string) => Promise<{ cancelled: boolean; fileToken?: string; hash?: string }>;
-    acquireSharedProjectLock: (fileToken: string, editorLabel: string, instanceId: string) => Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock }>;
+    acquireSharedProjectLock: (fileToken: string, editorLabel: string, instanceId: string) => Promise<{ ok: boolean; code?: string; message?: string; lock?: SharedProjectLock }>;
     heartbeatSharedProjectLock: (fileToken: string, instanceId: string) => Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock }>;
     verifySharedProjectLock: (fileToken: string, instanceId: string) => Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock }>;
     releaseSharedProjectLock: (fileToken: string, instanceId: string) => Promise<{ ok: boolean; message?: string }>;

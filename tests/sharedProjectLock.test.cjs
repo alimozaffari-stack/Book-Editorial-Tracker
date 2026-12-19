@@ -66,27 +66,57 @@ test('an unreadable lock or a replacement owner prevents the final shared write'
   assert.equal(fs.readFileSync(file, 'utf8'), original);
 });
 
-test('Drive EISDIR on hard links still permits exclusive lock creation without replacing an owner', async t => {
+test('Drive snapshot never creates a guard or changes an existing lock, including through a junction', async t => {
   const root = tempRoot();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const folder = path.join(root, 'My Drive');
   fs.mkdirSync(folder);
   const file = path.join(folder, 'shared.betp.json');
   createProjectFile(file, 'Drive');
+  const seed = fs.readFileSync(file);
+  const alias = path.join(root, 'alias');
+  fs.symlinkSync(folder, alias, 'junction');
   const { filePolicy, lockPolicy } = prepareSharedPolicy(root);
   const token = filePolicy.rememberSharedProjectFileForTest(file);
-  t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('Drive link refused'), { code: 'EISDIR' }); });
-  assert.equal((await lockPolicy.acquireSharedProjectLock(token, 'First', 'one')).ok, true);
-  const original = fs.readFileSync(file + '.lock');
-  const other = await lockPolicy.acquireSharedProjectLock(token, 'Second', 'two');
-  assert.equal(other.ok, false);
-  assert.equal(other.lock.instanceId, 'one');
-  assert.deepEqual(fs.readFileSync(file + '.lock'), original);
-  assert.equal((await lockPolicy.heartbeatSharedProjectLock(token, 'one')).ok, true);
-  assert.equal((await lockPolicy.releaseSharedProjectLock(token, 'one')).ok, true);
-  fs.mkdirSync(file + '.lock');
-  assert.equal((await lockPolicy.acquireSharedProjectLock(token, 'Third', 'three')).ok, false);
-  assert.ok(fs.statSync(file + '.lock').isDirectory());
+  const other = filePolicy.rememberSharedProjectFileForTest(path.join(alias, path.basename(file)));
+  const mkdir = t.mock.method(fs, 'mkdirSync');
+  assert.equal((await lockPolicy.acquireSharedProjectLock(token, 'First', 'one')).code, 'drive-read-only');
+  assert.equal((await lockPolicy.acquireSharedProjectLock(other, 'Second', 'two')).code, 'drive-read-only');
+  fs.writeFileSync(file + '.lock', 'successor', {flag:'wx'});
+  for (const method of ['heartbeatSharedProjectLock','releaseSharedProjectLock','forceUnlockSharedProjectLock','saveSharedProjectFile']) {
+    assert.equal((await lockPolicy[method](token, 'one')).code, 'drive-read-only');
+  }
+  assert.equal(mkdir.mock.callCount(), 0);
+  assert.deepEqual(fs.readFileSync(file), seed);
+  assert.equal(fs.readFileSync(file + '.lock','utf8'), 'successor');
+});
+
+test('Drive copy checks the current snapshot, refuses Drive targets and never guards the source', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const folder = path.join(root, 'Shared drives');
+  fs.mkdirSync(folder);
+  const file = path.join(folder,'source.betp.json');
+  createProjectFile(file,'Snapshot');
+  const seed = fs.readFileSync(file);
+  const hash = hashProjectFileContents(seed);
+  let target = path.join(folder,'copy.betp.json');
+  const policy = createProjectFilePolicy({userDataPath:root, dialog:{showSaveDialog:async()=>({filePath:target})}});
+  const token = policy.rememberSharedProjectFileForTest(file);
+  const copy = () => policy.copySavedProject(token,'shared',hash,drive=>assert.equal(drive,true));
+  await assert.rejects(copy,/outside Google Drive/);
+  await assert.rejects(policy.saveSharedProjectFileAs(seed.toString()),/read-only/);
+  target = path.join(root,'local.betp.json');
+  const mkdir = t.mock.method(fs,'mkdirSync');
+  assert.equal(await copy(),true);
+  assert.equal(mkdir.mock.callCount(),0);
+  assert.deepEqual(fs.readFileSync(target),seed);
+  await assert.rejects(copy,/already exists/);
+  target = path.join(root,'another.betp.json');
+  fs.appendFileSync(file,' ');
+  await assert.rejects(copy,/changed/);
+  assert.equal(fs.existsSync(target),false);
+  assert.deepEqual(fs.readdirSync(folder),['source.betp.json']);
 });
 
 test('shared lock acquisition is exclusive and provides existing lock details', async () => {

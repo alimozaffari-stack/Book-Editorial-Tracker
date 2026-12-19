@@ -39,12 +39,12 @@ async function waitFor(fn,label,ms=15000) {
   }
   throw Error('Timed out waiting for '+label);
 }
-async function launch(name, localFile=file) {
+async function launch(name, localFile=file, sharedFile=shared) {
   const profile=path.join(output,name);
   fs.mkdirSync(profile);
   const local=randomUUID(), token=randomUUID(), publisher=randomUUID();
   writeNew(path.join(profile,'project-file-tokens.json'),JSON.stringify({
-    [local]:{filePath:localFile,mode:'local'}, [token]:{filePath:shared,mode:'shared'},
+    [local]:{filePath:localFile,mode:'local'}, [token]:{filePath:sharedFile,mode:'shared'},
     [publisher]:{filePath:path.join(bookDir,'Publisher.betp.json'),mode:'local'},
   }));
   const launched=Date.now();
@@ -97,6 +97,54 @@ async function launch(name, localFile=file) {
   pass(name+' isolated '+variant+' renderer '+(Date.now()-launched)+'ms');
   await send('Page.enable');
   return {api,evaluate,send,profile,child,token,local,publisher,socket,dialogs};
+}
+
+async function driveSnapshot() {
+  const [, , , , , , , supplied, expected] = process.argv;
+  const source = supplied || path.join(bookDir,'My Drive','Drive.betp.json');
+  if (!supplied) {
+    fs.mkdirSync(path.dirname(source));
+    writeNew(source,JSON.stringify(original));
+  }
+  assert.ok(path.isAbsolute(source) && source.split(path.sep).includes('My Drive'));
+  const seed = fs.readFileSync(source);
+  if (supplied) assert.equal(hash(seed),expected);
+  log('snapshot='+source+' sha256='+hash(seed));
+  const entries = () => fs.readdirSync(path.dirname(source)).sort();
+  const before = entries();
+  writeNew(file,JSON.stringify(original));
+  const a = await launch('alpha',file,source);
+  const visible = text => a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')');
+  await enter(a,'#project-editor-name','Reviewer');
+  await click(a,path.basename(source));
+  await waitFor(()=>visible('Google Drive snapshot'),'read-only banner');
+  assert.equal(await visible('FORCE UNLOCK'),false);
+  assert.equal((await a.api('acquireSharedProjectLock',a.token,'Alpha',randomUUID())).code,'drive-read-only');
+  pass('Drive snapshot refuses ownership and hides force unlock');
+  const copy = path.join(output,'working.betp.json');
+  await click(a,'Save a local working copy');
+  nativeAction(a,'cancel');
+  await waitFor(()=>visible('Copy cancelled.'),'cancel');
+  await click(a,'Save a local working copy');
+  await saveDialog(a,copy);
+  await waitFor(()=>visible('Local copy verified'),'copy verification');
+  assert.deepEqual(fs.readFileSync(copy),seed);
+  writeNew(path.join(output,'verified.bin'),fs.readFileSync(copy));
+  pass('cancel, separate copy and exact bytes');
+  const b = await launch('beta',copy);
+  const opened = await b.api('openRecentProject',b.local,'local');
+  assert.equal(opened.contents,seed.toString());
+  const book = JSON.parse(opened.contents);
+  book.project.name += ' local edit';
+  book.projectRevision++;
+  const next = JSON.stringify(book);
+  assert.equal((await b.api('saveProjectFile',b.local,hash(seed),next)).hash,hash(next));
+  assert.equal(fs.readFileSync(copy,'utf8'),next);
+  await click(a,'Close project');
+  await waitFor(()=>visible('Open local project'),'close snapshot');
+  assert.deepEqual(fs.readFileSync(source),seed);
+  assert.deepEqual(entries(),before);
+  pass('local reopen and edit, unchanged Drive source and directory after close');
 }
 
 async function acceptance(a) {
@@ -536,7 +584,9 @@ async function repairChecks() {
 
 try {
   log('input='+exe+' output='+output+' revision='+revision+' profile='+(scenario || 'acceptance'));
-  if (['heartbeat','ownership','intake'].includes(scenario)) {
+  if (scenario==='drive-readonly') {
+    await driveSnapshot();
+  } else if (['heartbeat','ownership','intake'].includes(scenario)) {
     await lostOwnership();
   } else if (['compact','compact-shared','markdown','word'].includes(scenario)) {
     await repairChecks();

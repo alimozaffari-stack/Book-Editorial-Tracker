@@ -169,6 +169,7 @@ function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
   function createTemplatesFromPlan(token) {
     const plan = pendingTemplates;
     if (!plan || plan.token !== token) throw new Error('Choose the project folder again to review Templates.');
+    filePolicy.assertLocalProjectPath(plan.templatesPath);
     pendingTemplates = undefined;
     const root = currentEntry(plan.rootPath, io);
     if (!root?.isDirectory() || root.isSymbolicLink() || JSON.stringify(identity(root)) !== plan.rootIdentity) {
@@ -195,6 +196,7 @@ function createProjectSetupPolicy({ dialog, filePolicy, io = fs }) {
     }
     pending = undefined;
     const { rootPath, filePath, before, folders, moves } = plan;
+    filePolicy.assertLocalProjectPath(filePath);
     if (JSON.stringify(snapshot(rootPath, io)) !== JSON.stringify(before)) {
       throw new Error('The selected folder changed. Choose it again to review the updated contents.');
     }

@@ -209,7 +209,7 @@ export function StorageModeChooser({
           <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800">Open local project</button>
           <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
         </div>
-        <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Use shared mode for a project in a shared or synced folder. One editor can save changes at a time.</p>
+        <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Detected Google Drive projects open read-only. For any synced folder, wait for sync and edit a separate local copy. Agree with your co-editors who will edit next.</p>
         </div>
 
         <section className="mt-6 border-t border-gray-200 pt-5" aria-labelledby="restore-backup-heading">

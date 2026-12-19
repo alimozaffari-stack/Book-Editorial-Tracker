@@ -14,6 +14,16 @@ function fixture(t) {
   fs.writeFileSync(source, 'image bytes');
   return { root, project, source };
 }
+test('a junction into Drive cannot create a materials folder', t => {
+  const { root, source } = fixture(t);
+  const drive = path.join(root,'My Drive');
+  const alias = path.join(root,'alias');
+  fs.mkdirSync(drive);
+  fs.symlinkSync(drive,alias,'junction');
+  fs.writeFileSync(path.join(drive,'book.json'),'synthetic',{flag:'wx'});
+  assert.throws(() => copyChapterMaterial(path.join(alias,'book.json'),source),/read-only/);
+  assert.deepEqual(fs.readdirSync(drive),['book.json']);
+});
 test('upload puts a separate exact copy beside the project; does not overwrite originals, other files or the manuscript', t => {
   const { root, project, source } = fixture(t);
   const first = copyChapterMaterial(project, source);

@@ -119,6 +119,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const [recoveryMessage, setRecoveryMessage] = useState('');
   const [sharedProjectLock, setSharedProjectLock] = useState<SharedProjectLock | null>(null);
   const [sharedProjectCanEdit, setSharedProjectCanEdit] = useState(false);
+  const [driveSnapshot, setDriveSnapshot] = useState(false);
+  const [copyNotice, setCopyNotice] = useState('');
   const [sharedProjectFileToken, setSharedProjectFileToken] = useState('');
   const [sharedForceUnlockText, setSharedForceUnlockText] = useState('');
   const sharedLockHeartbeatMs = window.editorialTracker?.sharedProjectLockHeartbeatMs ?? 60 * 1000;
@@ -743,6 +745,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   ) => {
     await closeCurrentBackend();
     setStorageKind(mode);
+    setDriveSnapshot(false);
+    setCopyNotice('');
     setLocalEditorLabel(editorLabel);
 
     const canEditShared = sharedOpenState?.canEdit ?? false;
@@ -970,6 +974,13 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         sharedInstanceId.current,
       );
       if (!lockResult) throw new Error('Shared lock service is unavailable.');
+      if (lockResult.code === 'drive-read-only') {
+        await openPortableBackend('shared-folder', editorLabel, result.contents, result.fileToken, opened.originalHash,
+          { canEdit: false, sharedLock: null });
+        setDriveSnapshot(true);
+        setActiveTab('dashboard');
+        return;
+      }
       if (!lockResult.ok) {
         const fallback = await window.editorialTracker.readSharedProjectLock?.(result.fileToken);
         const sharedLock = fallback?.ok ? fallback.lock : null;
@@ -1071,7 +1082,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         onKeyDown={() => { if (mainFocusFromPointer) setMainFocusFromPointer(false); }}
         className={`relative min-h-0 min-w-0 flex-1 overflow-auto ${mainFocusFromPointer ? 'focus:outline-none' : 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'}`}
       >
-        {(refreshFailed || isSharedMode) && <div className="px-4 pt-3 text-xs text-gray-600 sm:px-6" role="status">
+        {(refreshFailed || (isSharedMode && !driveSnapshot)) && <div className="px-4 pt-3 text-xs text-gray-600 sm:px-6" role="status">
           {refreshFailed ? <span>Data could not refresh. <button className="font-medium text-accent underline" onClick={() => { setIsLoading(true); setListenerAttempt(value => value + 1); }}>Try again</button></span>
             : lastRefresh ? `Last refreshed ${lastRefresh}` : 'Loading live data…'}
         </div>}
@@ -1092,7 +1103,26 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             }}>{undoBusy ? 'Restoring…' : 'Undo deletion'}</button>
           <span className="text-xs text-gray-600">{deletions.length > 1 ? `${deletions.length} deletions can be undone, latest first.` : 'Undo is available while this project is open.'}</span>
         </div>}
-        {projectBytes >= MAX_PORTABLE_PROJECT_BYTES * 0.8 && (
+        {isSharedMode && driveSnapshot && (
+          <section className="mx-6 mt-3 rounded border p-3 text-sm">
+            <p><strong>Google Drive snapshot · read-only</strong> Two computers can both appear to own the same book. Wait for sync and reopen to see the latest saved records.</p>
+            <p>A local copy includes saved records, history and links. Linked files stay where they are. Edits to the copy do not sync back to this book.</p>
+            <button className="mt-2 rounded border px-3 py-2" disabled={storageBusy || !projectFileHash}
+              onClick={async () => {
+                if (!sharedProjectFileToken || !window.editorialTracker) return;
+                setStorageBusy(true);
+                setCopyNotice('');
+                try {
+                  const saved = await window.editorialTracker.copySavedProject(sharedProjectFileToken, projectFileHash);
+                  setCopyNotice(saved ? 'Local copy verified. Close this project and choose Open local project to edit the copy.' : 'Copy cancelled.');
+                } catch (error) {
+                  setCopyNotice('Copy not verified. ' + (error instanceof Error ? error.message : 'Reopen and try again.'));
+                } finally { setStorageBusy(false); }
+              }}>Save a local working copy</button>
+            <p role="status">{copyNotice}</p>
+          </section>
+        )}
+        {canEdit && projectBytes >= MAX_PORTABLE_PROJECT_BYTES * 0.8 && (
           <p role="status" className="mx-6 mt-3 rounded border border-amber-400 p-3">
             This project uses {(projectBytes / 1024 / 1024).toFixed(1)} of 25 MiB. Save a JSON backup in Backups &amp; intake now.
             New edits cannot be saved once they exceed the limit. All activity is retained.
