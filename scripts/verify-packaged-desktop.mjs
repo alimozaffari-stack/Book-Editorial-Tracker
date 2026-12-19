@@ -291,16 +291,85 @@ async function workflows(a,b,owner,candidate) {
   pass('three publisher formats reject matching approved bytes containing a tracked footer deletion');
 }
 
+async function lostOwnership() {
+  const {createChapter}=await import('../src/utils/chapterImport.ts');
+  const seed=JSON.stringify({...original,chapters:[createChapter({id:'CH01',title:'First',contributorName:'Author'})]});
+  writeNew(file,JSON.stringify(original));
+  writeNew(shared,seed);
+  const a=await launch('alpha');
+  const lock=shared+'.lock';
+  const visible=text=>a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')');
+  const open=async()=>{
+    await enter(a,'#project-editor-name','Reviewer');
+    await click(a,'Shared.betp.json');
+    await click(a,'Chapters');
+    await waitFor(()=>a.evaluate('!!document.querySelector(\'button[aria-label="Edit CH01"]\')'),'editable chapter');
+  };
+  try {
+    await open();
+    await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
+    const title='#chapter-form input[name=title]';
+    await enter(a,title,'Retain my draft');
+    const originalLock=fs.readFileSync(lock);
+    if(capacity==='heartbeat') {
+      // Hold only the disposable book operation guard across one real heartbeat.
+      const guard=lock+'.operation';
+      fs.mkdirSync(guard);
+      await waitFor(()=>visible('Shared editing stopped'), 'failed heartbeat',85000);
+      assert.deepEqual(fs.readFileSync(lock),originalLock);
+      fs.renameSync(guard,path.join(output,'held-operation'));
+    } else {
+      fs.renameSync(lock,path.join(output,'prior-lock.json'));
+      writeNew(lock,JSON.stringify({...JSON.parse(originalLock),instanceId:'successor',editorLabel:'Second'}));
+      await click(a,'Save Changes');
+    }
+    await waitFor(()=>visible('Your unsaved draft is still here'),'retained draft');
+    assert.ok(await a.evaluate('document.querySelector(\'textarea[aria-label="Unsaved chapter changes"]\').value.includes("Retain my draft")'));
+    assert.equal(await a.evaluate('!window.dispatchEvent(new Event("beforeunload",{cancelable:true}))'),true);
+    await a.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await click(a,'Keep editing');
+    await click(a,'Back to Chapters');
+    await click(a,'Keep editing');
+    assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(title)+').value'),'Retain my draft');
+    pass('read-only draft retained through Escape, Close and cancellable beforeunload');
+    if(capacity==='heartbeat') {
+      await click(a,'Back to Chapters');
+      await click(a,'Discard changes');
+      await click(a,'Close project');
+      await waitFor(()=>!fs.existsSync(lock),'retained lock release');
+      await open();
+      await click(a,'Close project');
+      await waitFor(()=>!fs.existsSync(lock),'second lock release');
+      pass('same window regained editing after interrupted heartbeat and explicit discard');
+    } else {
+      const copy=path.join(output,'draft.betp.json');
+      await a.evaluate('document.querySelector(\'dialog[open] textarea[aria-label="Unsaved chapter changes"]\').parentElement.querySelector("button").click()');
+      await saveDialog(a,copy);
+      await waitFor(()=>a.evaluate('!document.querySelector("dialog[open]")'),'conflict copy opened');
+      assert.equal(JSON.parse(fs.readFileSync(copy)).chapters[0].title,'Retain my draft');
+      assert.equal(JSON.parse(fs.readFileSync(lock)).instanceId,'successor');
+      pass('verified separate draft after pre-write ownership loss, successor lock retained');
+    }
+    assert.equal(fs.readFileSync(shared,'utf8'),seed);
+  } catch(error) {
+    log(await a.evaluate('document.body.innerText.slice(-1200)'));
+    throw error;
+  }
+}
+
 try {
   log('input='+exe+' output='+output+' revision='+revision+' profile='+(capacity || 'acceptance'));
-  writeNew(shared,JSON.stringify(original));
-  if (capacity) {
+  if (capacity==='heartbeat' || capacity==='ownership') {
+    await lostOwnership();
+  } else if (capacity) {
+    writeNew(shared,JSON.stringify(original));
     const {volume,measure}=await import('./desktop-capacity.mjs');
     const seed=volume(original,capacity);
     writeNew(file,seed);
     writeNew(path.join(output,'seed.json'),seed);
     await measure({a:await launch('alpha'),capacity,output,file,click,enter,saveDialog,waitFor,hash,log,pass});
   } else {
+    writeNew(shared,JSON.stringify(original));
     writeNew(file,JSON.stringify(original));
     await acceptance(await launch('alpha'));
   }

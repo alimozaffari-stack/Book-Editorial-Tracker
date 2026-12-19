@@ -536,8 +536,11 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
     const target = path.join(harness.userDataDir, 'out', 'stale.' + format);
     for (const changeBook of [true, false]) {
       harness.setSaveDialogResult(() => {
-        if (changeBook) fs.appendFileSync(projectPath, ' ');
-        else fs.writeFileSync(path.join(workDir, docx1Rel), docx2Bytes);
+        if (changeBook) {
+          const revoked = JSON.parse(originalBook);
+          delete revoked.chapters[0].publisherManuscriptAcceptance;
+          fs.writeFileSync(projectPath, JSON.stringify(revoked));
+        } else fs.writeFileSync(path.join(workDir, docx1Rel), docx2Bytes);
         return { canceled:false, filePath:target };
       });
       await assert.rejects(() => compileHandler(event, { ...orderedRequest, format }), /stale project|source changed/i);
@@ -554,6 +557,11 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   await assert.rejects(() => compileHandler(event, { ...orderedRequest, format:'docx' }), /source document/i);
   await assert.rejects(() => compileHandler(event, { mode:'stages', format:'docx', projectContext,
     chapters:[{id:'CH01',title:'Draft',source:{stage:'working-draft-file',sourceSha256:sha256(docx1Bytes)}}] }), /source document/i);
+  assert.deepEqual(fs.readFileSync(external), docx1Bytes);
+  const alias = path.join(harness.userDataDir, 'out', 'alias.docx');
+  fs.linkSync(external, alias);
+  harness.setSaveDialogResult({ canceled:false, filePath:alias });
+  await assert.rejects(() => compileHandler(event, { ...orderedRequest, format:'docx' }), /source document|outside the selected project folder/i);
   assert.deepEqual(fs.readFileSync(external), docx1Bytes);
   harness.setSaveDialogResult({ canceled:false, filePath:outZip });
   harness.resetSaveDialogCalls();

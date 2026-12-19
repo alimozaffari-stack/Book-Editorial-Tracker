@@ -148,7 +148,10 @@ export async function measure({a,capacity,output,file,click,enter,saveDialog,wai
       throw Error('Restore failed at the project limit');
     }
     await saveDialog(a,copy);
-    await waitFor(()=>read(copy).trimEnd().endsWith('}'),'restored bytes');
+    // A native save dialog can briefly create and remove an empty target.
+    // Confirm the restored project actually opened before reading its bytes.
+    await waitText('Project & Help');
+    assert.ok(read(copy).trimEnd().endsWith('}'));
     mark('restoreWithPreview');
     const restored=JSON.parse(read(copy));
     for(const key of ['project','chapters','activity']) {

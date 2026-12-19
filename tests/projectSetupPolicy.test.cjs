@@ -249,6 +249,26 @@ test('invalid project contents preserve pending plan until valid contents are su
   assert.ok(fs.existsSync(path.join(rootPath, filename)));
 });
 
+test('managed setup and intake never route a transformed ID to its shorter neighbour', async t => {
+  const {planProjectImport} = await import('../src/domain/projectImportPlan.ts');
+  const {rootPath,policy} = fixture(t);
+  const plan = await policy.planLocalProjectSetup();
+  const chapters = ['CH01','CH01 extra'].map(id => ({id,title:'Title'}));
+  const {fileToken} = policy.createLocalProjectFromPlan(plan.planToken, contents());
+  fs.writeFileSync(path.join(rootPath,filename), contents({chapters}));
+  policy.ensureLocalChapterFolders(fileToken, chapters);
+  const names = fs.readdirSync(path.join(rootPath,'02 Chapters'));
+  assert.equal(names.length,2);
+  const rows = planProjectImport({displayLabel:'Book', chapterFolders:names.map(name=>({
+    name,stageFolders:[{name:'Revision 01', files:[{relativePath:name+'/draft.docx',extension:'.docx'}]}],
+  }))}, chapters).entries;
+  assert.equal(rows.filter(row=>row.chapterId==='CH01').length,1);
+  const transformed = rows.find(row=>row.file.relativePath.includes('CH01_extra_'));
+  assert.equal(transformed.chapterId,undefined);
+  assert.equal(transformed.selected,false);
+  assert.match(transformed.message,/manual verification/);
+});
+
 test('ensureLocalChapterFolders reads chapter root directory once across multiple chapters', async t => {
   let chapterRootReads = 0;
   const io = { ...fs, readdirSync(target, options) {

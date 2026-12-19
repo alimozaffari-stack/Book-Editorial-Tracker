@@ -8,7 +8,9 @@ import sys
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-source, output = map(Path, sys.argv[1:])
+source, output, *lock_runs = map(Path, sys.argv[1:])
+if lock_runs and (len(lock_runs) != 2 or not all(p.is_absolute() and p.is_dir() for p in lock_runs)):
+    raise ValueError('Provide both absolute ownership and heartbeat evidence directories')
 if not source.is_absolute() or not output.is_absolute() or not source.is_dir():
     raise ValueError('Supply the absolute test directory and a new absolute report directory')
 output.mkdir(exist_ok=False)
@@ -26,6 +28,26 @@ def read(name):
 
 
 def verify():
+    if lock_runs:
+        ownership, heartbeat = lock_runs
+        logging.info('Ownership %s heartbeat %s', ownership, heartbeat)
+        shared_path = Path('book/Shared.betp.json')
+        original_bytes = (ownership / shared_path).read_bytes()
+        original_book = json.loads(original_bytes)
+        detached = json.loads((ownership / 'draft.betp.json').read_bytes())
+        lock = json.loads((ownership / 'book/Shared.betp.json.lock').read_bytes())
+        before = json.loads((ownership / 'prior-lock.json').read_bytes())
+        record('successor still owns the unchanged shared book',
+               lock == dict(before, instanceId='successor', editorLabel='Second')
+               and original_book['chapters'][0]['title'] == 'First' and not original_book['activity'])
+        record('one recovered title edit in separate project',
+               detached['chapters'][0]['title'] == 'Retain my draft'
+               and detached['projectRevision'] == 1 and len(detached['activity']) == 1
+               and detached['activity'][0]['chapterId'] == 'CH01')
+        record('heartbeat failure and reopen left no edits or locks',
+               (heartbeat / shared_path).read_bytes() == original_bytes
+               and (heartbeat / 'held-operation').is_dir()
+               and not list((heartbeat / 'book').glob('*.lock*')))
     original = read('book/Synthetic.betp.json')
     copy = read('conflict.betp.json')
     shared = read('book/Shared.betp.json')
