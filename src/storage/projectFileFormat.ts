@@ -52,7 +52,24 @@ function hasUnsafeReference(value: string): boolean {
     || text.includes('\\');
 }
 
-function assertNoUnsafeReferences(value: unknown, path = 'project file'): void {
+// Exempt only a named scalar at the current record level. Unknown and nested
+// fields still pass through the legacy reference check.
+const chapterProse = new Set<keyof Chapter>([
+  'title', 'abstractText', 'bioText', 'editorialActionNote', 'reasonIfNo', 'institutionalAffiliation',
+]);
+const eventProse = new Set(['summary']);
+const projectProse = new Set(['name']);
+
+export function requiresNewerReader(file: PortableProjectFile): boolean {
+  return hasUnsafeReference(file.project.name)
+    || file.chapters.some(ch => [...chapterProse].some(key => {
+      const value = ch[key];
+      return typeof value === 'string' && hasUnsafeReference(value);
+    }))
+    || file.activity.some(event => hasUnsafeReference(event.summary));
+}
+
+function assertNoUnsafeReferences(value: unknown, path = 'project file', prose?: ReadonlySet<string>): void {
   if (typeof value === 'string') {
     if (hasUnsafeReference(value)) throw new Error(`The portable project file contains an unsafe reference at ${path}.`);
     return;
@@ -63,6 +80,10 @@ function assertNoUnsafeReferences(value: unknown, path = 'project file'): void {
     return;
   }
   Object.entries(value as Record<string, unknown>).forEach(([key, entry]) => {
+    if (prose?.has(key)) {
+      if (entry !== undefined && typeof entry !== 'string') throw new Error(`Invalid prose at ${path}.${key}.`);
+      return;
+    }
     assertNoUnsafeReferences(entry, `${path}.${key}`);
   });
 }
@@ -77,6 +98,7 @@ function validateActivity(event: unknown): ActivityViewEvent {
   if (candidate.clientAt !== undefined && !isIsoTimestamp(candidate.clientAt)) throw new Error('Invalid activity record.');
   if (candidate.chapterId !== undefined && typeof candidate.chapterId !== 'string') throw new Error('Invalid activity record.');
   if (candidate.chapterIds !== undefined && (!Array.isArray(candidate.chapterIds) || candidate.chapterIds.some(id => typeof id !== 'string'))) throw new Error('Invalid activity record.');
+  assertNoUnsafeReferences(candidate, 'project file.activity', eventProse);
   return candidate as unknown as ActivityViewEvent;
 }
 
@@ -86,7 +108,7 @@ function validateChapter(chapter: unknown): Chapter {
   if (candidate.requirementChecks !== undefined && !validChecks(candidate.requirementChecks)) throw new Error('Invalid publisher checklist.');
   // The new structured records validate their references independently; their captions and credits are prose.
   const { materials: _materials, contributorDeclarations: _declarations, ...legacyFields } = candidate;
-  assertNoUnsafeReferences(legacyFields, 'project file.chapters');
+  assertNoUnsafeReferences(legacyFields, 'project file.chapters', chapterProse);
   if (!isSafeChapterMetadata(candidate)) throw new Error('Invalid chapter record.');
   if (!isSafeProofProduction(candidate)) throw new Error('Invalid proof production records.');
   if (!Number.isInteger(candidate.dataRevision ?? 0) || (candidate.dataRevision ?? 0) < 0) throw new Error('Invalid chapter record.');
@@ -120,7 +142,8 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
   }
   const activity = file.activity.map(validateActivity);
   const { recordLinks: _recordLinks, publisherEvents: _publisherEvents, ...legacyProjectFields } = project;
-  assertNoUnsafeReferences({ ...file, project: legacyProjectFields, chapters: [], activity });
+  assertNoUnsafeReferences(legacyProjectFields, 'project file.project', projectProse);
+  assertNoUnsafeReferences({ ...file, project: undefined, chapters: [], activity: [] });
   return {
     format: PORTABLE_PROJECT_FORMAT,
     version: PORTABLE_PROJECT_VERSION,

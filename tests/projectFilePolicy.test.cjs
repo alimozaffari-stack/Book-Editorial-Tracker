@@ -11,6 +11,29 @@ const {
   writeProjectFileAtomically,
 } = require('../electron/project-file-policy.cjs');
 
+test('compatibility recovery copy is exact, exclusive and tied to the reviewed local or shared bytes', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'book.betp.json');
+  const contents = validContents() + '\n';
+  fs.writeFileSync(file, contents);
+  for (const mode of ['local', 'shared']) {
+    const filePath = path.join(root, mode + '.betp.json');
+    let canceled = true;
+    const policy = createProjectFilePolicy({ userDataPath: root, dialog: { showSaveDialog: async () => ({ canceled, filePath }) } });
+    const token = mode === 'local' ? policy.rememberProjectFileForTest(file) : policy.rememberSharedProjectFileForTest(file);
+    const copy = () => policy.preservePriorProject(token, mode, hashProjectFileContents(contents));
+    assert.equal(await copy(), false);
+    canceled = false;
+    await assert.rejects(policy.preservePriorProject(token, mode, '0'.repeat(64)), /changed before backup/);
+    assert.equal(fs.existsSync(filePath), false);
+    assert.equal(await copy(), true);
+    assert.equal(fs.readFileSync(filePath, 'utf8'), contents);
+    await assert.rejects(copy(), /already exists/);
+    assert.equal(fs.readFileSync(file, 'utf8'), contents);
+  }
+});
+
 test('opening a backup as a destination points to recovery', () => {
   assert.throws(() => validateProjectFileContents(JSON.stringify({
     format: 'editorial-review-tracker-backup', version: 2,

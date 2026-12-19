@@ -16,12 +16,14 @@ import { TrackerBackend, TrackerSnapshot, Unsubscribe } from './TrackerBackend';
 import {
   PortableProjectFile,
   hashPortableProjectContents,
+  requiresNewerReader,
   parsePortableProjectFile,
   serializePortableProjectFile,
   validatePortableProjectFile,
 } from './projectFileFormat';
 
 export interface SharedProjectFileApi {
+  preservePriorProject?(token: string, expectedHash: string): Promise<boolean>;
   verifyScannedFile?(relativePath: string, expectedSha256: string): Promise<boolean>;
   verifySharedOwnership(fileToken: string, instanceId: string): Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock | null }>;
   saveSharedProjectFile(fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string): Promise<{ ok: boolean; hash?: string; message: string }>;
@@ -465,8 +467,12 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       }
       if (nextFile.projectRevision === priorFile.projectRevision) return result;
       const contents = serializePortableProjectFile(nextFile);
-      this.pendingRecoveryContents = contents;
       const expectedHash = priorHash ?? await hashPortableProjectContents(await this.currentContents());
+      if (requiresNewerReader(nextFile) && !requiresNewerReader(priorFile)
+          && !await this.fileApi.preservePriorProject?.(this.fileToken, expectedHash)) {
+        throw new Error('Save cancelled. A separate v0.6.2 recovery copy is required before this change.');
+      }
+      this.pendingRecoveryContents = contents;
       const saveResult = await this.fileApi.saveSharedProjectFile(
         this.fileToken,
         this.instanceId,

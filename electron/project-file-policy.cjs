@@ -217,6 +217,21 @@ function createProjectFilePolicy(options) {
     return { cancelled: false, contents, fileToken: rememberFile(filePath, SHARED_MODE) };
   }
 
+  async function preservePriorProject(fileToken, mode, expectedHash) {
+    const filePath = resolveToken(fileToken, mode);
+    const result = await dialog.showSaveDialog({
+      title: 'Save a v0.6.2 recovery copy before changing this project',
+      defaultPath: 'before-update.betp.json',
+      filters: [{ name: 'Book Editorial Tracker project', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePath) return false;
+    const { contents } = readValidatedProjectFile(filePath);
+    if (hashProjectFileContents(contents) !== expectedHash) throw new Error('Project changed before backup. Reopen it before continuing.');
+    writeProjectFileAtomically(result.filePath, contents, { createNew: true });
+    if (fs.readFileSync(result.filePath, 'utf8') !== contents) throw new Error('Could not verify the recovery copy.');
+    return true;
+  }
+
   async function saveProjectFile(fileToken, expectedHash, contents) {
     const next = parseProjectFileContents(contents);
     if (typeof expectedHash !== 'string' || !/^[0-9a-f]{64}$/i.test(expectedHash)) return { ok: false, message: 'Invalid project file hash.' };
@@ -305,6 +320,7 @@ function createProjectFilePolicy(options) {
     rememberLocalProjectFile: (filePath) => rememberFile(filePath, LOCAL_MODE),
     chooseProjectFile,
     chooseSharedProjectFile,
+    preservePriorProject,
     saveProjectFile,
     saveProjectFileAs,
     saveSharedProjectFileAs,

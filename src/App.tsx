@@ -796,6 +796,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setSharedProjectCanEdit(canEditShared);
     }
 
+    const preservePriorProject = async (token: string, expectedHash: string) => {
+      if (!window.confirm('Tracker v0.6.2 cannot open the project after this edit. Update all co-editors before continuing. Save a separate recovery copy now? It will contain only the records from before this edit.')) return false;
+      return await window.editorialTracker?.preservePriorProject(token, expectedHash) ?? false;
+    };
     const configuredBackend = createBackend(mode, {
       localFile: mode === 'local-file' ? {
         fileToken,
@@ -803,6 +807,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         initialHash,
         editorLabel,
         fileApi: {
+          preservePriorProject,
           verifyScannedFile: async (relativePath, expectedSha256) => {
             const file = await window.editorialTracker?.inspectProjectDocx(relativePath);
             return !!file && file.sha256.toLowerCase() === expectedSha256.toLowerCase();
@@ -826,6 +831,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         canEdit: canEditShared,
         onOwnershipLost: (message) => markSharedOwnershipLost(message),
         fileApi: {
+          preservePriorProject,
           verifyScannedFile: async (relativePath, expectedSha256) => {
             const file = await window.editorialTracker?.inspectProjectDocx(relativePath);
             return !!file && file.sha256.toLowerCase() === expectedSha256.toLowerCase();

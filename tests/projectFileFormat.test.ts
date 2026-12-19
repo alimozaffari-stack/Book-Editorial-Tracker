@@ -85,7 +85,38 @@ test('managed folder layout is an optional project-file opt-in', () => {
   assert.throws(() => validatePortableProjectFile({ ...portable(), managedFolderLayout: 'true' }), /Invalid project folder layout flag/);
 });
 
-test('portable project file rejects unsafe paths anywhere in chapter data', () => {
+test('only typed prose fields can carry literal paths or markup', () => {
+  const text = '/section ../example \\alpha C:\\Users\\editor\\notes';
+  const fields = { title: text, abstractText: text, bioText: text, reasonIfNo: text };
+  const file = portable({ chapters: [{ ...chapter(), ...fields }] });
+  assert.equal(parsePortableProjectFile(serializePortableProjectFile(file)).chapters[0].abstractText, text);
+  for (const extra of [{ abstractText: { title: text } }, { metadata: { title: text } }, { unexpected: text }]) {
+    assert.throws(() => validatePortableProjectFile({ ...file, chapters: [{ ...chapter(), ...extra }] }));
+  }
+  assert.throws(() => validatePortableProjectFile({ ...file, activity: [{ ...file.activity[0], link: text }] }));
+});
+
+test('chapter, stage, material and project references remain protected independently of prose', () => {
+  function validate(reference: string) {
+    const stage = { id: 'r1', stage: 'abstract', effectiveOn: '2026-01-02', recordedAt: project.startedAt,
+      recordedBy: 'editor', state: 'active', sourceRelativePath: reference };
+    const material = { id: 'm1', kind: 'figure', label: 'Plate', caption: '\\alpha', credit: 'A',
+      permissionStatus: 'pending', permissionReference: '', permissionNotes: '', reference };
+    const link = { id: 'p1', kind: 'proposal', label: 'Proposal', reference };
+    return [
+      ...[{ folderUrl: reference }, { feedbackLink: reference }, { submissions: [stage] },
+        { manuscriptReadyFile: reference, manuscriptReadyFileSha256: 'a'.repeat(64) }, { materials: [material] }]
+        .map(fields => () => validatePortableProjectFile({ ...portable(), chapters: [{ ...chapter(), ...fields }] })),
+      () => validatePortableProjectFile({ ...portable(), project: { ...project, recordLinks: [link] } }),
+    ];
+  }
+  for (const check of validate('sources/ok.docx')) assert.doesNotThrow(check);
+  for (const path of ['../bad.docx', '..\\bad.docx', 'C:\\bad.docx', '/bad.docx', 'file:///bad.docx', 'ftp://host/bad.docx']) {
+    for (const check of validate(path)) assert.throws(check, undefined, path);
+  }
+});
+
+test('portable project file rejects unsafe stage paths', () => {
   const unsafe = chapter();
   unsafe.submissions = [{
     id: 'record-1',

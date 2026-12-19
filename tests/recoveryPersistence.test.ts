@@ -5,6 +5,8 @@ import { SharedFolderTrackerBackend } from '../src/storage/SharedFolderTrackerBa
 import { serializePortableProjectFile, parsePortableProjectFile, PortableProjectFile } from '../src/storage/projectFileFormat';
 import { TrackerBackend, TrackerSnapshot } from '../src/storage/TrackerBackend';
 import { Chapter } from '../src/types';
+import { buildProjectBackup } from '../src/utils/backupExport';
+import { restoreBackup } from '../src/storage/restoreBackup';
 
 function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => {}, verifyScannedFile: () => Promise<boolean> = async () => true) {
   const initial: PortableProjectFile = {
@@ -17,6 +19,14 @@ function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => 
   let hash = 'initial';
   let reject = false;
   let writes = 0;
+  const copies: string[] = [];
+  let allowCopy = true;
+  const preservePriorProject = async (_token: string, expected: string) => {
+    assert.equal(expected, hash);
+    if (!allowCopy) return false;
+    copies.push(disk);
+    return true;
+  };
   const save = async (_token: string, expected: string, contents: string) => {
     await beforeSave();
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -26,11 +36,12 @@ function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => 
   };
   const backend: TrackerBackend = shared
     ? new SharedFolderTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', instanceId: 'instance', canEdit: true,
-      fileApi: { verifyScannedFile, verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFile: (token, _instance, expected, _revision, contents) => save(token, expected, contents), saveSharedProjectFileAs: async () => ({ cancelled: true }) } })
-    : new LocalFileTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', fileApi: { verifyScannedFile, saveProjectFile: save } });
+      fileApi: { preservePriorProject, verifyScannedFile, verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFile: (token, _instance, expected, _revision, contents) => save(token, expected, contents), saveSharedProjectFileAs: async () => ({ cancelled: true }) } })
+    : new LocalFileTrackerBackend({ fileToken: 'synthetic', contents: disk, initialHash: hash, editorLabel: 'test', fileApi: { preservePriorProject, verifyScannedFile, saveProjectFile: save } });
   let snapshot: TrackerSnapshot;
   backend.subscribe(value => { snapshot = value; }, error => { throw new Error(error); });
-  return { backend, snapshot: () => snapshot!, disk: () => parsePortableProjectFile(disk), writes: () => writes, reject: () => { reject = true; } };
+  return { backend, copies, cancelCopy: () => { allowCopy = false; },
+    snapshot: () => snapshot!, disk: () => parsePortableProjectFile(disk), writes: () => writes, reject: () => { reject = true; } };
 }
 
 const chapter = (id: string): Chapter => ({
@@ -42,6 +53,37 @@ const chapter = (id: string): Chapter => ({
 
 for (const shared of [false, true]) {
   const mode = shared ? 'shared' : 'local';
+  test(mode + ': cancelling the compatibility copy leaves disk unchanged and edits available', async () => {
+    const f = fixture(shared);
+    f.cancelCopy();
+    const original = f.disk();
+    await assert.rejects(f.backend.saveChapter({ ...chapter('A'), abstractText: '/section' }, 0, 'test'), /recovery copy/);
+    assert.deepEqual(f.disk(), original);
+    assert.equal(f.backend.hasPendingRecovery(), false);
+    await f.backend.saveChapter(chapter('A'), 0, 'test');
+    assert.equal(f.writes(), 1);
+  });
+  test(mode + ': literal prose survives an edit, reopen and a separate v2 restore', async () => {
+    const f = fixture(shared);
+    const text = '/section ../example \\alpha C:\\Users\\editor\\notes';
+    await f.backend.createInitialProject(text, 'test');
+    await f.backend.saveChapter({ ...chapter('A'), title: text, abstractText: text, bioText: text,
+      editorialActionNote: text, editorialWorkStatus: 'open', editorialNextAction: 'initial-manuscript' }, 0, 'test');
+    const saved = f.disk();
+    assert.equal(f.copies.length, 1);
+    assert.equal(parsePortableProjectFile(f.copies[0]).project.name, 'Original');
+    assert.equal(saved.activity[1].summary, 'Project started: ' + text);
+    const backup = buildProjectBackup({ project: saved.project, chapters: saved.chapters.map(c => ({ ...c })),
+      users: [], auditEvents: saved.activity.map(e => ({ ...e })), exportedAt: saved.savedAt, exportedBy: saved.savedBy });
+    const restored = restoreBackup(JSON.stringify(backup));
+    assert.equal(restored.projectRevision, 0);
+    assert.equal(restored.project.name, text);
+    for (const key of ['title', 'abstractText', 'bioText', 'editorialActionNote'] as const) {
+      assert.equal(restored.chapters[0][key], text);
+    }
+    assert.deepEqual(restored.activity, saved.activity);
+    assert.deepEqual(f.disk(), saved);
+  });
   test(`${mode}: changed scanned bytes are rejected and matching bytes save`, async () => {
     let matches = false;
     const f = fixture(shared, async () => {}, async () => matches);

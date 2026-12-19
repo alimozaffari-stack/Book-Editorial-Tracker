@@ -174,6 +174,11 @@ ipcMain.handle('choose-shared-project-file', async (event) => {
   if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, 'shared');
   return result;
 });
+ipcMain.handle('preserve-prior-project', (event, fileToken, expectedHash) => {
+  const active = activeProjectBySender.get(event.sender);
+  if (!active || active.fileToken !== fileToken) throw new Error('Reopen the active project before making a recovery copy.');
+  return projectFilePolicy().preservePriorProject(fileToken, active.storageMode, expectedHash);
+});
 ipcMain.handle('save-project-file', async (_event, payload) => projectFilePolicy().saveProjectFile(payload?.fileToken, payload?.expectedHash, payload?.contents));
 ipcMain.handle('save-project-file-as', async (event, contents) => {
   const result = await projectFilePolicy().saveProjectFileAs(contents);

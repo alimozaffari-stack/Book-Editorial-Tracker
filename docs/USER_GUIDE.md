@@ -335,6 +335,12 @@ Select **Export activity CSV** to save the currently relevant activity report, t
 
 ## Backups and intake
 
+### Working with editors using v0.6.2
+
+Before saving literal paths, backslashes or leading slashes in editorial prose, update every editor's copy of Tracker. Version 0.6.2 can reject that text even in an unchanged project format. At the first incompatible edit Tracker asks you to save a separate copy of the previous project. Choose a new filename outside your working book. Cancelling leaves the original file unchanged.
+
+Keep the newer file and all linked documents. To return to v0.6.2, work from a duplicate of the earlier copy with the matching document tree. It excludes the triggering edit and subsequent work. Use the newer Tracker to recover those later records. Never overwrite either version during recovery.
+
 Use this tab to export tracker data, import chapter records or review a source-folder scan.
 
 ### Export JSON and CSV

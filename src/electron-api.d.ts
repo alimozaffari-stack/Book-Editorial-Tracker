@@ -97,6 +97,7 @@ interface Window {
     ensureLocalChapterFolders: (fileToken: string, chapters: { id: string; title: string }[]) => Promise<void>;
     chooseProjectFile: () => Promise<{ cancelled: boolean; contents?: string; fileToken?: string }>;
     chooseSharedProjectFile: () => Promise<{ cancelled: boolean; contents?: string; fileToken?: string }>;
+    preservePriorProject: (fileToken: string, expectedHash: string) => Promise<boolean>;
     saveProjectFile: (fileToken: string, expectedHash: string, contents: string) => Promise<{ ok: boolean; hash?: string; message: string }>;
     saveProjectFileAs: (contents: string) => Promise<{ cancelled: boolean; fileToken?: string; hash?: string }>;
     saveSharedProjectFile: (fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string) => Promise<{ ok: boolean; hash?: string; message: string }>;
