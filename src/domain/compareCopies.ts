@@ -44,6 +44,33 @@ function fields(left: object, right: object) {
   return changes;
 }
 
+// Align nested records by stable ID so that a single insertion does not
+// make every subsequent figure, proof or submission look edited.
+export function recordChanges({field,left,right}: Difference): ChangeGroup[] | undefined {
+  if (!['materials','proofCycles','submissions','contributorDeclarations','recordLinks','publisherRequirements'].includes(field))
+    return;
+  if (!Array.isArray(left) || !Array.isArray(right)) return;
+  type Row = {id:string;label?:string;contributor?:string;stage?:string;round?:number};
+  const index = (rows: Row[]) => new Map(rows.map(row=>[row.id,row]));
+  if (![...left,...right].every(row=>row && typeof row.id==='string' && row.id)) return;
+  const a = index(left), b = index(right);
+  if (a.size!==left.length || b.size!==right.length) return;
+  const groups: ChangeGroup[] = [];
+  const orderA = [...a.keys()].filter(id=>b.has(id));
+  const orderB = [...b.keys()].filter(id=>a.has(id));
+  if (!same(orderA,orderB)) groups.push({title:'Record order',differences:[
+    {field:'Shared record IDs',left:orderA,right:orderB}]});
+  for (const id of new Set([...a.keys(),...b.keys()])) {
+    const first = a.get(id), second = b.get(id);
+    const row = (first ?? second)!;
+    const name = row.label || row.contributor || row.stage || (row.round ? 'Round '+row.round : 'Record');
+    const differences = first && second ? fields(first,second) :
+      [{field:first?'Only in A':'Only in B',left:first,right:second}];
+    if (differences.length) groups.push({title:name+' · '+id,differences});
+  }
+  return groups;
+}
+
 function roster(file: PortableProjectFile) {
   const map = new Map(file.chapters.map(chapter => [chapter.id, chapter]));
   if (map.size !== file.chapters.length || [...map.keys()].some(id => !id.trim()))

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Chapter, ProjectState } from '../src/types';
 import { ActivityViewEvent } from '../src/domain/activityView';
-import { compareCopies, readCopy } from '../src/domain/compareCopies';
+import { compareCopies, readCopy, recordChanges } from '../src/domain/compareCopies';
 import {
   PortableProjectFile,
   assertPortableProjectRevision,
@@ -93,6 +93,17 @@ test('same-revision divergence includes rights, proofs, publisher decisions and 
   const fields = compareCopies(a,b).groups.flatMap(g=>g.differences.map(d=>d.field));
   for (const name of ['materials','proofCycles','publisherManuscriptAcceptance','recordLinks']) assert.ok(fields.includes(name));
   assert.ok(fields.some(name=>name.startsWith('Records from position 1')));
+});
+
+test('nested comparison isolates a changed permission and an inserted figure by ID', () => {
+  const plate = {id:'p',label:'Plate 1',permissionStatus:'pending'};
+  const cover = {id:'c',label:'Cover'};
+  const changes = recordChanges({field:'materials',left:[plate,cover],
+    right:[{id:'new',label:'Map'},{...plate,permissionStatus:'granted'},cover]});
+  assert.deepEqual(changes?.map(g=>g.title),['Plate 1 · p','Map · new']);
+  assert.deepEqual(changes?.[0].differences,[{field:'permissionStatus',left:'pending',right:'granted'}]);
+  assert.equal(recordChanges({field:'materials',left:[plate,plate],right:[plate]}),undefined);
+  assert.equal(recordChanges({field:'materials',left:[plate,cover],right:[cover,plate]})?.[0].title,'Record order');
 });
 
 test('comparison checks original bytes, rejects non-projects, malformed encoding and oversized files', async () => {

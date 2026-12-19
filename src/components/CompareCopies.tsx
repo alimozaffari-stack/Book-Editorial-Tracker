@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { compareCopies, readCopy, type CopySource, type Difference } from '../domain/compareCopies';
+import { useRef, useState } from 'react';
+import { compareCopies, readCopy, recordChanges, type CopySource, type Difference } from '../domain/compareCopies';
 
 const button = 'rounded-md border border-gray-300 px-3 py-2 text-sm font-semibold disabled:opacity-50';
 const fieldNames: Record<string,string> = {
@@ -37,20 +37,32 @@ function Value({value,side}: {value:unknown;side:string}) {
   </div>;
 }
 
+function Values({change}: {change:Difference}) {
+  return <div className="mt-2 grid gap-3 sm:grid-cols-2">
+    <Value value={change.left} side="A"/><Value value={change.right} side="B"/>
+  </div>;
+}
+
 function FieldChange({change}: {change:Difference}) {
   const [open,setOpen] = useState(false);
-  const {field,left,right} = change;
+  const {field} = change;
+  const records = open && recordChanges(change);
   const label = Object.hasOwn(fieldNames,field) ? fieldNames[field] : field.replace(/([a-z])([A-Z])/g,'$1 $2');
   return <details className="border-t py-2" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer font-medium text-accent">{label}</summary>
-    {open && <div className="mt-2 grid gap-3 sm:grid-cols-2">
-      <Value value={left} side="A"/><Value value={right} side="B"/>
-    </div>}
+    {open && (records ? records.map((record,i)=><div key={i} className="mt-3 border-l-2 pl-3">
+      <p className="font-semibold">{record.title}</p>
+      {record.differences.map(item=><div key={item.field} className="mt-2">
+        <p className="capitalize">{item.field.replace(/([a-z])([A-Z])/g,'$1 $2')}</p>
+        <Values change={item}/>
+      </div>)}
+    </div>) : <Values change={change}/>)}
   </details>;
 }
 
 type Comparison = ReturnType<typeof compareCopies> & {a:CopySource;b:CopySource};
 export function CompareCopies() {
+  const inputs = useRef<HTMLFieldSetElement>(null);
   const [left,setLeft] = useState<File|null>(null);
   const [right,setRight] = useState<File|null>(null);
   const [busy,setBusy] = useState(false);
@@ -76,14 +88,14 @@ export function CompareCopies() {
   return <details className="mt-5 rounded-xl border border-slate-200 bg-white p-4 text-sm [overflow-wrap:anywhere]">
     <summary className="cursor-pointer text-base font-semibold text-accent">Compare project copies</summary>
     <p className="my-3">Choose two saved .betp.json files from the same book. This reads snapshots only. It does not open a book for editing, acquire locks, merge changes or inspect linked documents.</p>
-    <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
+    <fieldset ref={inputs} disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
       <label className="min-w-0 font-medium">Copy A<input type="file" accept=".json" className="mt-1 block w-full" onChange={e=>{clearResult();setLeft(e.target.files?.[0] ?? null);}} /></label>
       <label className="min-w-0 font-medium">Copy B<input type="file" accept=".json" className="mt-1 block w-full" onChange={e=>{clearResult();setRight(e.target.files?.[0] ?? null);}} /></label>
     </fieldset>
     <div className="mt-4 flex flex-wrap items-center gap-2">
       <button type="button" disabled={busy || !left || !right} className="rounded-md bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50" onClick={compare}>{busy?'Reading…':'Compare copies'}</button>
-      <button type="button" disabled={busy} className={button} onClick={e=>{
-        e.currentTarget.closest('details')?.querySelectorAll('input').forEach(input=>{input.value='';});
+      <button type="button" disabled={busy} className={button} onClick={()=>{
+        inputs.current?.querySelectorAll('input').forEach(input=>{input.value='';});
         setLeft(null);setRight(null);clearResult();
       }}>Clear comparison</button>
     </div>
