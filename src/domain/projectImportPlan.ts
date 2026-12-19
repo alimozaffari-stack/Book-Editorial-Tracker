@@ -193,7 +193,10 @@ export function planProjectImport(scan: ProjectFolderScan, chapters: Chapter[]):
   const existing = new Map(chapters.map(chapter => [chapter.id.toUpperCase(), chapter]));
   const entries: ProjectImportEntry[] = scan.chapterFolders.flatMap(folder => {
     const prefix = folder.name.split(' - ')[0];
-    const detectedChapterId = folder.name.includes(' - ') && existing.has(prefix.toUpperCase())
+    // Setup replaces non-portable IDs with a readable prefix plus a digest.
+    // A numeric substring of that prefix cannot identify the owning chapter.
+    const transformed = folder.name.includes(' - ') && /_[a-f0-9]{10}$/i.test(prefix);
+    const detectedChapterId = transformed ? undefined : folder.name.includes(' - ') && existing.has(prefix.toUpperCase())
       ? prefix : chapterIdFromFolder(folder.name);
     const matchedChapter = detectedChapterId ? existing.get(detectedChapterId.toUpperCase()) : undefined;
     const chapterId = matchedChapter?.id ?? detectedChapterId;
@@ -203,7 +206,9 @@ export function planProjectImport(scan: ProjectFolderScan, chapters: Chapter[]):
       if (['02 working drafts', '04 figures and rights'].includes(stageFolder.name.toLowerCase())) {
         return { chapterId, file, disposition: 'Unsupported', message: review!, selected: false, inspected: false } as ProjectImportEntry;
       }
-      if (!chapterId || !matchedChapter) return { chapterId, file, proposal, disposition: 'Unmatched chapter', message: 'Import chapter list first.', selected: false, inspected: false } as ProjectImportEntry;
+      if (!chapterId || !matchedChapter) return { chapterId, file, proposal, disposition: 'Unmatched chapter',
+        message: transformed ? 'Managed folder ID needs manual verification. No chapter assigned.' : 'Import chapter list first.',
+        selected: false, inspected: false } as ProjectImportEntry;
       if (file.extension !== '.docx') return { chapterId, file, proposal, disposition: 'Unsupported', message: 'Only Word documents can be inspected.', selected: false, inspected: false } as ProjectImportEntry;
       if (!proposal) return { chapterId, file, disposition: 'Needs review', message: review ?? 'Stage folder is not recognised.', selected: false, inspected: false } as ProjectImportEntry;
       const possibleExistingStage = (matchedChapter.submissions ?? []).some(record => record.state === 'active' && sameStage(record, proposal));

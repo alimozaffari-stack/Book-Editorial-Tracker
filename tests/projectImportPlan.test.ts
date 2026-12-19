@@ -2,6 +2,18 @@ import assert from 'node:assert/strict'; import test from 'node:test';
 import { finalizeAppliedProjectImport, markProjectFileInspected, planProjectImport, projectImportPlanCsv, projectImportPlanMarkdown, recalculateProjectImport, updateProjectEntryProposal, updateProjectInspectedRecord } from '../src/domain/projectImportPlan'; import { createChapter } from '../src/utils/chapterImport';
 test('plans only matching DOCX candidates as ready', () => { const plan = planProjectImport({ displayLabel:'A/B', chapterFolders:[{name:'C01 Test',stageFolders:[{name:'06_FINAL MANUSCRUPT SUBMISSION',files:[{relativePath:'C01/a.docx',extension:'.docx',sizeBytes:1,filesystemModifiedAt:'2026-01-01'}]},{name:'Notes',files:[{relativePath:'C01/n.md',extension:'.md',sizeBytes:1,filesystemModifiedAt:'2026-01-01'}]}]}] }, [createChapter({id:'CH01',title:'T',contributorName:'A'})]); assert.equal(plan.entries[0].disposition,'Ready'); assert.equal(plan.entries[1].disposition,'Unsupported'); });
 
+test('a managed folder for a transformed ID never falls back to a shorter ID', () => {
+  const chapters = ['CH01','CH01 extra'].map(id => createChapter({id,title:'Title',contributorName:'A'}));
+  const scan = {displayLabel:'Book',chapterFolders:['CH01','CH01_extra_123456789a'].map(prefix => ({
+    name:prefix+' - Title',stageFolders:[{name:'Revision 01',files:[{relativePath:prefix+'/a.docx',extension:'.docx',sizeBytes:1,filesystemModifiedAt:'2026-01-01'}]}],
+  }))};
+  const rows = planProjectImport(scan,chapters).entries;
+  assert.equal(rows[0].chapterId,'CH01');
+  assert.equal(rows[1].chapterId,undefined);
+  assert.equal(rows[1].selected,false);
+  assert.match(rows[1].message,/managed/i);
+});
+
 test('matches stored chapter IDs case-insensitively', () => {
   const chapter = createChapter({ id: 'ch01', title: 'T', contributorName: 'A' });
   const scan = { displayLabel: 'A/B', chapterFolders: [{ name: 'C01 Test', stageFolders: [{ name: 'Revision 01', files: [{ relativePath: 'C01/a.docx', extension: '.docx', sizeBytes: 1, filesystemModifiedAt: '2026-01-01' }] }] }] };
