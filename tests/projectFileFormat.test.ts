@@ -130,6 +130,20 @@ test('comparison checks original bytes, rejects non-projects, malformed encoding
   await assert.rejects(readCopy({name:'huge.betp.json',size:26214401} as File),/25 MiB/);
 });
 
+test('confirmed messages require a unique live chapter and explicit validated dispatch details', () => {
+  const link = {id:'link',kind:'sent' as const,label:'A message',reference:'letter.eml'};
+  const dispatch = {chapterId:'CH-01',sentOn:'2026-01-02',confirmed:true,archived:false};
+  const read = (entry:unknown,chapters=[chapter()])=>parsePortableProjectFile(JSON.stringify({
+    ...portable(),chapters,project:{...project,recordLinks:[entry]}}));
+  assert.throws(()=>read(link),/confirmed correspondence/);
+  assert.throws(()=>read({...link,dispatch:{...dispatch,confirmed:false}}),/confirmed correspondence/);
+  assert.throws(()=>read({...link,dispatch:{...dispatch,sentOn:'2026-02-30'}}),/confirmed correspondence/);
+  assert.throws(()=>read({...link,dispatch},[]),/one chapter/);
+  assert.throws(()=>read({...link,dispatch},[chapter(),chapter()]),/one chapter/);
+  assert.throws(()=>read({...link,kind:'correspondence',dispatch}),/Unexpected dispatch/);
+  assert.deepEqual(read({...link,dispatch}).project.recordLinks?.[0].dispatch,dispatch);
+});
+
 test('portable project file validates and round-trips', () => {
   const contents = serializePortableProjectFile(portable());
   const parsed = parsePortableProjectFile(contents);

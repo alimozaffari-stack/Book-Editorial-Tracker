@@ -227,7 +227,7 @@ async function gateEditorial() {
     publisherRequirements:[{id:'licence',label:'Image licence'},{id:'index',label:'Index'}],
     recordLinks:[{id:'incoming',kind:'correspondence',label:'[CH01] Incoming query',reference:'mail/receipt.eml'}]},
     chapters:[{...chapter,requirementChecks:{licence:'required'}},
-      {...createChapter({id:'CH02',title:'Approved',contributorName:'Other'}),editorialWorkStatus:'settled',publisherManuscriptAcceptance:'accepted'}]});
+      {...createChapter({id:'CH02',title:'Approved',contributorName:'Other'}),submissions:[],editorialWorkStatus:'settled',publisherManuscriptAcceptance:'accepted'}]});
   fs.mkdirSync(path.join(bookDir,'mail'));writeNew(path.join(bookDir,'mail','receipt.eml'),'Subject: Revision request\r\n\r\nSynthetic test only.');writeNew(file,seed);writeNew(shared,seed);
   let a=await launch('profile');
   const open=async()=>{await enter(a,'#project-editor-name','Reviewer');await click(a,path.basename(file));await click(a,'Tasks & reports');};
@@ -292,10 +292,18 @@ async function gateEditorial() {
   await enter(a,q+' section label:nth-of-type(3) input','mail/receipt.eml');
   assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText.includes('Record sent')).disabled"));
   await ev("d.querySelector('input[type=checkbox]').click()");
-  await click(a,'Record sent message');nativeAction(a,'cancel');
+  async function confirmCompatibility() {
+    const action=click(a,'Record sent message');
+    const warning=await waitFor(()=>a.dialogs.shift(),'older reader warning');
+    assert.match(warning.message,/v0\.6\.2 cannot open/);
+    await a.send('Page.handleJavaScriptDialog',{accept:true});
+    await action;
+  }
+  await confirmCompatibility();
+  nativeAction(a,'cancel');
   await has('Save cancelled');
   assert.equal(fs.readFileSync(file,'utf8'),seed);
-  await click(a,'Record sent message');
+  await confirmCompatibility();
   const prior=path.join(output,'prior.betp.json');
   await saveDialog(a,prior);
   assert.equal(fs.readFileSync(prior,'utf8'),seed);
