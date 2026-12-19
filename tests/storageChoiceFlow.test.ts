@@ -3,7 +3,21 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StorageModeChooser } from '../src/components/StorageModeChooser';
-import { buildSharedProjectLockStateForPortableMode } from '../src/storage/sharedProjectLockState';
+import { buildSharedProjectLockStateForPortableMode, releaseOwnedLock } from '../src/storage/sharedProjectLockState';
+
+test('close after a failed heartbeat checks remaining ownership and reports release failures', async () => {
+  let instanceId = 'ours';
+  let attempts = 0;
+  const api = {
+    readSharedProjectLock: async () => ({ok:true, lock:{instanceId,editorLabel:'Tester',acquiredAt:'now',heartbeatAt:'now'}}),
+    releaseSharedProjectLock: async () => ({ok:++attempts > 1,message:'Lock busy.'}),
+  };
+  await assert.rejects(releaseOwnedLock(api, 'book', 'ours'), /Lock busy.*Retry Close project/);
+  await releaseOwnedLock(api, 'book', 'ours');
+  instanceId = 'successor';
+  await releaseOwnedLock(api, 'book', 'ours');
+  assert.equal(attempts, 2);
+});
 import { shouldClearBackendOnStorageChange } from '../src/storage/backendLifecycle';
 
 test('storage chooser offers local and shared files without cloud account setup', () => {

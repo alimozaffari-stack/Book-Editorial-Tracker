@@ -1,4 +1,4 @@
-import { openUnderSharedLock } from './storage/sharedProjectLockState';
+import { openUnderSharedLock, releaseOwnedLock } from './storage/sharedProjectLockState';
 import { allTasks, type TaskReportCategory } from './domain/remainingTasks';
 import React, { useRef, useState, useEffect } from 'react';
 import { Chapter, ChapterStageRecord, PublisherCommand, ProjectRecordLink, ProjectState } from './types';
@@ -177,15 +177,21 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   };
 
   const releaseSharedProjectLock = async () => {
-    if (!isSharedMode || !sharedProjectFileToken || !sharedProjectCanEdit) return;
-    if (!window.editorialTracker?.releaseSharedProjectLock) return;
-    await window.editorialTracker.releaseSharedProjectLock(sharedProjectFileToken, sharedInstanceId.current);
+    if (!isSharedMode || !sharedProjectFileToken ||
+        (!sharedProjectCanEdit && sharedProjectLock?.instanceId !== sharedInstanceId.current)) return;
+    if (!window.editorialTracker) throw new Error('Shared lock service is unavailable.');
+    await releaseOwnedLock(window.editorialTracker, sharedProjectFileToken, sharedInstanceId.current);
   };
 
   const closeCurrentBackend = async () => {
     if (backend) await backend.close();
-    await releaseSharedProjectLock();
     clearSharedHeartbeat();
+    try {
+      await releaseSharedProjectLock();
+    } catch (error) {
+      markSharedOwnershipLost(error instanceof Error ? error.message : 'Check the shared lock and retry Close project.');
+      throw error;
+    }
     setChapterFolderError(null);
     setChapterFolderRetryBusy(false);
     if (backend) {
@@ -1090,7 +1096,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             <button onClick={() => void handleSaveAsAfterLocalStaleSave()} disabled={storageBusy} className="mt-2 rounded border px-3 py-2">Save As conflict copy</button>
           </div>
         )}
-        {isSharedMode && !sharedProjectCanEdit && sharedProjectLock && (
+        {isSharedMode && !sharedProjectCanEdit && sharedProjectLock?.instanceId === sharedInstanceId.current && (
+          <p role="alert" className="px-6 pt-3">Shared editing stopped. Preserve any drafts, then close and reopen this project to check ownership.</p>
+        )}
+        {isSharedMode && !sharedProjectCanEdit && sharedProjectLock && sharedProjectLock.instanceId !== sharedInstanceId.current && (
           <div className="px-6 pt-3">
             <p className="text-sm text-amber-800">Current shared lock owner: {sharedProjectLock.editorLabel} (acquired {new Date(sharedProjectLock.acquiredAt).toLocaleString()})</p>
             <p className="mt-2 text-xs text-amber-900">Last heartbeat {new Date(sharedProjectLock.heartbeatAt).toLocaleString()}. Stay read-only unless all editors have confirmed closure, sync has finished and at least five minutes have passed. A sleeping device may still hold this book.</p>

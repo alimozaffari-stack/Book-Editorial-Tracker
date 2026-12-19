@@ -305,14 +305,16 @@ test('heartbeat interruption and Windows replacement refusal preserve prior byte
   const file = path.join(root, 'book.betp.json');
   const policy = createSharedProjectLockPolicy({ resolveFilePath: () => file });
   const first = await policy.acquireSharedProjectLock('t', 'Owner', 'one');
-  const bytes = fs.readFileSync(file + '.lock');
   for (const name of ['fsyncSync', 'renameSync']) {
+    const bytes = fs.readFileSync(file + '.lock');
     const original = fs[name];
     try {
       fs[name] = () => { throw Object.assign(new Error('interrupted'), { code: 'EPERM' }); };
       assert.equal((await policy.heartbeatSharedProjectLock('t', 'one')).ok, false);
     } finally { fs[name] = original; }
     assert.deepEqual(fs.readFileSync(file + '.lock'), bytes);
+    assert.equal((await policy.releaseSharedProjectLock('t', 'one')).ok, true);
+    assert.equal((await policy.acquireSharedProjectLock('t', 'Owner', 'one')).ok, true);
   }
   const original = fs.fsyncSync;
   try {

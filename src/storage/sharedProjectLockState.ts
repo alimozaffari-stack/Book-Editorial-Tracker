@@ -19,6 +19,18 @@ export function buildSharedProjectLockStateForPortableMode(
   return { canEdit, fileToken, lock: sharedLock };
 }
 
+// A failed heartbeat can leave our lock intact even after editing stops.
+export async function releaseOwnedLock(
+  api: Pick<NonNullable<Window['editorialTracker']>, 'readSharedProjectLock' | 'releaseSharedProjectLock'>,
+  token: string, instanceId: string,
+) {
+  const current = await api.readSharedProjectLock(token);
+  if (!current.ok) throw new Error(current.message || 'Cannot check the shared lock. Retry Close project.');
+  if (current.lock?.instanceId !== instanceId) return;
+  const result = await api.releaseSharedProjectLock(token, instanceId);
+  if (!result.ok) throw new Error((result.message || 'Shared lock release failed.') + ' Retry Close project.');
+}
+
 // A picker or read-only snapshot may predate another editor's last save.
 export async function openUnderSharedLock<T>(
   api: Pick<NonNullable<Window['editorialTracker']>, 'readCurrentProject' | 'verifySharedProjectLock' | 'releaseSharedProjectLock'>,
