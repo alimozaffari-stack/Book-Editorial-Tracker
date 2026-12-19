@@ -799,6 +799,9 @@ async function processManuscript(event, request, checkOnly) {
     if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
     guardExport(event, scope, result.filePath, legacyRoot, inputs.map(input => input.filePath));
     verifyExportInputs(inputs);
+    if (request.projectContext) {
+      resolveSavedProjectContext({projectContext:request.projectContext, projectFilePolicy:projectFilePolicy(), activeProject:scope.active});
+    }
     fs.writeFileSync(result.filePath, output);
     rememberExport(scope, result.filePath);
     return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };

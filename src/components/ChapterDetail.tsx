@@ -100,6 +100,7 @@ export function ChapterDetail({
   const [message, setMessage] = useState<string | null>(null);
   const [messageIsError, setMessageIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const editableFields = useRef<HTMLFieldSetElement>(null);
   const [activePanel, setActivePanel] = useState<ChapterPanel>(initialSection ?? 'details');
   const modalRef = useRef<HTMLDialogElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -272,7 +273,7 @@ export function ChapterDetail({
       HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     >,
   ) => {
-    if (!canEdit) return;
+    if (!canEdit || busy) return;
     const { name, value } = e.target;
     setFormData((prev) => {
       if (!prev) return null;
@@ -287,7 +288,7 @@ export function ChapterDetail({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEdit || !formData || !hasEditableChanges) return;
+    if (!canEdit || busy || !formData || !hasEditableChanges) return;
     if (!formData.title.trim()) {
       setMessageIsError(true);
       setMessage("Nothing was changed. Enter a chapter title and try again.");
@@ -560,7 +561,7 @@ export function ChapterDetail({
                 openPanel('details', event.target);
               }
             }}
-            className={!canEdit ? "pointer-events-none opacity-80" : ""}
+            className={!canEdit ? "opacity-80" : ""}
           >
             {message && (
               <p
@@ -570,6 +571,7 @@ export function ChapterDetail({
                 {message}
               </p>
             )}
+            <fieldset ref={editableFields} className="min-w-0" disabled={!canEdit || busy}>
             <section hidden={activePanel !== 'editorial-work'} aria-labelledby="editorial-work-heading">
               <h3 id="editorial-work-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-2 focus-visible:outline-2 focus-visible:outline-focus">Editorial worklist</h3>
               <p className="mb-3 text-sm">Next action · {nextActionOwner(formData)}</p>
@@ -629,7 +631,20 @@ export function ChapterDetail({
               )}
               <p className="mb-3 text-sm font-medium text-gray-800">{fileStatus}</p>
               <div className="mb-3 flex flex-wrap items-center gap-3">
-                <button type="button" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={async()=>{if(!window.editorialTracker)return;try{const selected=await window.editorialTracker.selectDocx();if(selected)setFormData(current=>current?applyPublisherAcceptanceChanges({...current,manuscriptReadyFile:selected.fileName,manuscriptReadyFileSha256:selected.sha256},current):current);}catch{setMessageIsError(true);setMessage('Could not inspect this file. Choose a readable .docx file and try again.');}}}>Choose approved Word file</button>
+                <button type="button" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" onClick={async () => {
+                  if (!window.editorialTracker) return;
+                  try {
+                    const selected = await window.editorialTracker.selectDocx();
+                    if (selected && editableFields.current?.disabled === false) {
+                      setFormData(current => current ? applyPublisherAcceptanceChanges({
+                        ...current, manuscriptReadyFile:selected.fileName, manuscriptReadyFileSha256:selected.sha256,
+                      }, current) : current);
+                    }
+                  } catch {
+                    setMessageIsError(true);
+                    setMessage('Could not inspect this file. Choose a readable .docx file and try again.');
+                  }
+                }}>Choose approved Word file</button>
                 <span className="max-w-[55ch] text-xs text-gray-600">Choose a .docx file, then save your changes. Compile Manuscript verifies it before export.</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1092,6 +1107,7 @@ export function ChapterDetail({
                 />
               </div>
             </section>
+            </fieldset>
           </form>
           <section hidden={activePanel !== 'publisher-review'} aria-labelledby="publisher-review-heading">
             <h3 id="publisher-review-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-focus">Publisher review</h3>

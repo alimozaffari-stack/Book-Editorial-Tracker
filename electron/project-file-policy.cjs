@@ -324,8 +324,12 @@ function createProjectFilePolicy(options) {
         if (!fs.readFileSync(temp).equals(bytes)) throw new Error('Could not verify the temporary project copy.');
         check();
       } });
-      if (!fs.readFileSync(target).equals(bytes)) throw new Error('Could not verify the saved copy. Do not rely on it.');
-      check();
+      try {
+        if (!fs.readFileSync(target).equals(bytes)) throw new Error('Destination bytes differ.');
+        check();
+      } catch (error) {
+        throw new Error('A file was created but final verification failed. Do not rely on it. ' + error.message);
+      }
       return {ok:true};
     });
     if (!outcome.ok) throw new Error(outcome.message);

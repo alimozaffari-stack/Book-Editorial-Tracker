@@ -660,6 +660,13 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   assert.equal(fs.existsSync(relativeZip), true);
   const staleDraft = path.join(harness.userDataDir,'out','stale-working.md');
   harness.setSaveDialogResult(() => {
+    fs.writeFileSync(pendingPath,makeProjectJson(14,pendingChapters));
+    return {canceled:false,filePath:staleDraft};
+  });
+  await assert.rejects(() => compileHandler(event,{...relativeDraft,format:'md'}),/stale project/i);
+  assert.equal(fs.existsSync(staleDraft),false);
+  fs.writeFileSync(pendingPath,pendingContents);
+  harness.setSaveDialogResult(() => {
     fs.writeFileSync(path.join(workDir,docx2Rel),docx1Bytes);
     return {canceled:false,filePath:staleDraft};
   });

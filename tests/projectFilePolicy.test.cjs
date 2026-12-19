@@ -38,7 +38,7 @@ test('saved project fallback checks source and ownership through publication and
   const root = tempRoot();
   t.after(() => fs.rmSync(root, {recursive:true,force:true}));
   const source = path.join(root,'source.betp.json');
-  const filePath = path.join(root,'copy.betp.json');
+  let filePath = path.join(root,'copy.betp.json');
   const raw = validContents() + '  \r\n';
   fs.writeFileSync(source,raw);
   let canceled = true, owned = true;
@@ -66,6 +66,10 @@ test('saved project fallback checks source and ownership through publication and
   assert.equal(await copy(),true);
   assert.deepEqual(fs.readFileSync(filePath),Buffer.from(raw));
   await assert.rejects(copy(),/already exists/);
+  filePath = path.join(root,'late-loss.betp.json');
+  checks = 0;
+  await assert.rejects(copy(()=>{ if (++checks === 4) throw Error('Lost ownership'); }),/final verification failed.*Lost ownership/);
+  assert.deepEqual(fs.readFileSync(filePath),Buffer.from(raw));
   assert.equal(fs.readFileSync(source,'utf8'),raw);
 });
 
