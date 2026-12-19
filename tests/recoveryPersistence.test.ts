@@ -138,7 +138,7 @@ for (const shared of [false, true]) {
   test(mode + ': unresolved saves survive copy cancellation and a failed copy check', async () => {
     const f = fixture(shared);
     f.hooks.write = async () => { throw new Error('Unavailable'); };
-    await assert.rejects(f.backend.saveChapter(chapter('A'), 0, 'test'), /Unavailable/);
+    await assert.rejects(f.backend.saveChapter(chapter('A'), 0, 'test'), /outcome unconfirmed.*Unavailable/);
     const pending = f.backend.recoveryContents();
     await saveDetachedCopy(f.backend, async () => ({ cancelled: true }));
     await assert.rejects(saveDetachedCopy(f.backend, async () => ({ cancelled: false, fileToken: 'copy', hash: 'wrong' })), /verified/);

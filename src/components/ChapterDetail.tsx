@@ -66,6 +66,8 @@ interface ChapterDetailProps {
   /** Email of the current user, used for recording submission metadata. */
   userEmail?: string;
   canEdit?: boolean;
+  onRecoverDraft?: () => void;
+  recoveryBusy?: boolean;
 }
 
 /**
@@ -85,6 +87,8 @@ export function ChapterDetail({
   onVoidStageRecord,
   userEmail,
   canEdit = true,
+  onRecoverDraft,
+  recoveryBusy,
 }: ChapterDetailProps) {
   const [formData, setFormData] = useState<Chapter | null>(null);
   const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
@@ -128,6 +132,16 @@ export function ChapterDetail({
     return current !== saved;
   }));
 
+  useEffect(() => {
+    if (!hasEditableChanges) return;
+    const protectDraft = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', protectDraft);
+    return () => window.removeEventListener('beforeunload', protectDraft);
+  }, [hasEditableChanges]);
+
   const closeDialog = () => {
     modalRef.current?.close();
     onClose();
@@ -135,7 +149,7 @@ export function ChapterDetail({
 
   const requestClose = () => {
     if (busy) return;
-    if (canEdit && hasEditableChanges) {
+    if (hasEditableChanges) {
       discardTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setConfirmingDiscard(true);
       return;
@@ -270,7 +284,7 @@ export function ChapterDetail({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData || !hasEditableChanges) return;
+    if (!canEdit || !formData || !hasEditableChanges) return;
     if (!formData.title.trim()) {
       setMessageIsError(true);
       setMessage("Nothing was changed. Enter a chapter title and try again.");
@@ -325,9 +339,8 @@ export function ChapterDetail({
         setConflict({ current: (error as any).current });
       } else {
         setMessageIsError(true);
-        setMessage(
-          "Nothing was changed. Check the chapter details and try again.",
-        );
+        setMessage(error instanceof Error && error.message
+          ? error.message : 'Save outcome unconfirmed. Check the original before retrying.');
       }
     } finally {
       setBusy(false);
@@ -521,6 +534,17 @@ export function ChapterDetail({
             {hasEditableChanges && <p className="basis-full text-sm text-gray-600">Save your chapter changes before adding a stage record.</p>}
           </div>}
           </div>
+          {!canEdit && hasEditableChanges && (
+            <div role="alert" className="mb-4 rounded border p-3">
+              <p>Editing stopped. Your unsaved draft is still here. Copy these changes before closing.</p>
+              <textarea readOnly aria-label="Unsaved chapter changes" className="w-full"
+                value={JSON.stringify(Object.fromEntries(editableKeys.filter(key =>
+                  JSON.stringify(formData[key as keyof Chapter]) !== JSON.stringify(lastSavedChapter?.[key as keyof Chapter])
+                ).map(key => [key, formData[key as keyof Chapter] ?? ''])), null, 2)} />
+              {onRecoverDraft && <button type="button" disabled={recoveryBusy} onClick={onRecoverDraft}
+                className="rounded border px-3 py-2">Save As conflict copy</button>}
+            </div>
+          )}
           <form
             id="chapter-form"
             onSubmit={handleSubmit}
@@ -1276,7 +1300,7 @@ function UnsavedChangesOverlay({
           Discard unsaved changes?
         </h2>
         <p id="unsaved-changes-desc" className="mt-2 text-sm text-gray-600">
-          You have unsaved edits in this chapter. Keep editing to save them, or discard your edits to return.
+          You have unsaved edits in this chapter. Return to the draft to keep them, or discard your edits.
         </p>
         <div className="mt-5 flex justify-end gap-3">
           <button

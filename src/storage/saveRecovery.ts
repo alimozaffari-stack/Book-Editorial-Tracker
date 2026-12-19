@@ -36,7 +36,7 @@ export async function saveCandidate(api: RecoveryApi, token: string, contents: s
         }
       } catch { /* The attempted edit remains available for recovery. */ }
     }
-    return { ok: false, code: 'unknown', message: result.message || 'Could not verify the result of the save.' };
+    return { ok: false, code: 'unknown', message: 'Save outcome unconfirmed. Check the original before retrying. ' + (result.message || '') };
   }
 }
 

@@ -143,7 +143,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       else nextFile.chapters.push(saved);
       await this.recordMutation(nextFile, actor, current ? 'chapter-updated' : 'chapter-created', current ? `Updated ${chapter.id}` : `Created ${chapter.id}`, { chapterId: chapter.id, changedFields: fields, revisionBefore: currentRevision, revisionAfter: saved.dataRevision });
       return { kind: 'ok', new: saved };
-    });
+    }, true);
   }
 
   async batchUpdateChapterFields(chapterIds: string[], field: keyof Chapter, value: string, actor: string): Promise<void> {
@@ -449,16 +449,16 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
     if (!this.canEdit) throw new Error(this.readOnlyMessage);
   }
 
-  private withMutation<T>(mutate: (nextFile: PortableProjectFile) => Promise<T> | T): Promise<T> {
-    const operation = this.mutationQueue.then(() => this.performMutation(mutate));
+  private withMutation<T>(mutate: (nextFile: PortableProjectFile) => Promise<T> | T, chapterDraft = false): Promise<T> {
+    const operation = this.mutationQueue.then(() => this.performMutation(mutate, chapterDraft));
     this.mutationQueue = operation.catch(() => undefined);
     return operation;
   }
 
-  private async performMutation<T>(mutate: (nextFile: PortableProjectFile) => Promise<T> | T): Promise<T> {
-    if (this.hasPendingRecovery()) throw new Error('Save a conflict copy before making further changes.');
+  private async performMutation<T>(mutate: (nextFile: PortableProjectFile) => Promise<T> | T, chapterDraft: boolean): Promise<T> {
     this.assertWritable();
-    await this.verifyOwnershipBeforeMutation();
+    if (this.hasPendingRecovery()) throw new Error('Save a conflict copy before making further changes.');
+    if (!chapterDraft) await this.verifyOwnershipBeforeMutation();
     if (this.file.projectRevision !== this.expectedRevision) {
       throw new Error(STALE_SAVE_MESSAGE);
     }
@@ -472,6 +472,17 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       }
       if (nextFile.projectRevision === priorFile.projectRevision) return result;
       const contents = serializePortableProjectFile(nextFile);
+      // A chapter edit is prepared only on the detached clone. Retain that
+      // validated draft even if ownership disappeared before the first write.
+      if (chapterDraft) {
+        try {
+          await this.verifyOwnershipBeforeMutation();
+          this.assertWritable();
+        } catch (error) {
+          this.pendingRecoveryContents = contents;
+          throw error;
+        }
+      }
       const expectedHash = priorHash ?? await hashPortableProjectContents(await this.currentContents());
       if (requiresNewerReader(nextFile) && !requiresNewerReader(priorFile)
           && !await this.fileApi.preservePriorProject?.(this.fileToken, expectedHash)) {
@@ -512,7 +523,13 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
   }
 
   private async verifyOwnershipBeforeMutation(): Promise<void> {
-    const result = await this.fileApi.verifySharedOwnership(this.fileToken, this.instanceId);
+    let result;
+    try {
+      result = await this.fileApi.verifySharedOwnership(this.fileToken, this.instanceId);
+    } catch (error) {
+      this.markOwnershipLost(OWNERSHIP_LOST_MESSAGE);
+      throw error;
+    }
     if (!result.ok) {
       const message = result.message || OWNERSHIP_LOST_MESSAGE;
       this.markOwnershipLost(message);

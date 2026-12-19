@@ -951,6 +951,9 @@ test('SharedFolderTrackerBackend becomes read-only after shared ownership loss a
   }, /No further shared saves are permitted/);
 
   const afterLoss = parsePortableProjectFile(storedContents);
+  assert.equal(backend.hasPendingRecovery(), true);
+  assert.equal(parsePortableProjectFile(backend.recoveryContents()).chapters[0].title, 'Updated title');
+  await assert.rejects(backend.close(), /conflict copy/);
   assert.equal(verificationCalls, 1);
   assert.equal(afterLoss.chapters[0].title, 'Title');
   assert.equal(snapshots.length, 1);

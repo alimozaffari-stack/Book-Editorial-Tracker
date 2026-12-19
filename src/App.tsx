@@ -1253,6 +1253,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           initialSection={editingChapterSection}
           closeLabel={editingCloseLabel}
           onClose={closeChapterDetail}
+          onRecoverDraft={recoveryMessage ? handleSaveAsAfterLocalStaleSave : undefined}
+          recoveryBusy={storageBusy}
           onSave={handleSaveChapter}
           onAppendStageRecord={handleAppendStageRecord}
           onVoidStageRecord={handleVoidStageRecord}
