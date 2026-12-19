@@ -113,6 +113,14 @@ export function ChapterDetail({
   const modalRef = useRef<HTMLDialogElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  function restoreConflictFocus() {
+    const trigger = conflictTriggerRef.current;
+    requestAnimationFrame(() => {
+      const target = trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length
+        ? trigger : headingRef.current;
+      target?.focus({preventScroll:true});
+    });
+  }
   const discardTriggerRef = useRef<HTMLElement | null>(null);
   const conflictTriggerRef = useRef<HTMLElement | null>(null);
   function beginChapterWrite() {
@@ -1213,6 +1221,7 @@ export function ChapterDetail({
       {/* Submission intake dialog */}
       {showSubmissionDialog && (
         <StageIntakeDialog
+          suspended={Boolean(conflict)}
           canEdit={canEdit}
           chapterId={chapter.id}
           onAdd={handleAddSubmission}
@@ -1237,15 +1246,11 @@ export function ChapterDetail({
             setMessage(
               "Latest chapter loaded. Your unsaved changes were not saved.",
             );
-            requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
+            restoreConflictFocus();
           }}
           onCancel={() => {
             setConflict(null);
-            const trigger = conflictTriggerRef.current;
-            requestAnimationFrame(() => {
-              const target = trigger?.isConnected && !trigger.matches(':disabled') ? trigger : headingRef.current;
-              target?.focus({ preventScroll: true });
-            });
+            restoreConflictFocus();
           }}
         />
       )}

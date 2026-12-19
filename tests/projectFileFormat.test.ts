@@ -102,6 +102,9 @@ test('insertion positions distinguish middle from end and remain directional', (
   assert.match(compareCopies(base,middle).groups[0].title,/Only in B · Position 2/);
   assert.match(compareCopies(portable({chapters:[a,b,x]}),base).groups[0].title,/Only in A · Position 3/);
   assert.equal(recordChanges({field:'submissions',left:[a,b],right:[a,x,b]})?.[0].differences[0].field,'Only in B · Position 2');
+  assert.equal(recordChanges({field:'materials',left:undefined,right:[x]})?.[0].differences[0].field,'Only in B · Position 1');
+  assert.equal(recordChanges({field:'recordLinks',left:[x],right:undefined})?.[0].differences[0].field,'Only in A · Position 1');
+  assert.equal(recordChanges({field:'materials',left:undefined,right:[]}),undefined);
 });
 
 test('nested comparison isolates a changed permission and an inserted figure by ID', () => {

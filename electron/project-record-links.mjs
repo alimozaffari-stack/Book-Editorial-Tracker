@@ -24,6 +24,12 @@ export function projectRecordReferenceKind(value) {
 }
 
 /** @param {unknown} value */
+export function validDispatchDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+}
+
+/** @param {unknown} value */
 export function validateProjectRecordLinks(value) {
   if (!Array.isArray(value) || value.length > MAX_PROJECT_RECORD_LINKS) throw new Error('Invalid proposal and contract records.');
   const ids = new Set();
@@ -41,9 +47,8 @@ export function validateProjectRecordLinks(value) {
     }
     const { chapterId, sentOn, confirmed, archived } = entry.dispatch ?? {};
     if (typeof chapterId !== 'string' || !chapterId.trim() || chapterId.trim().length >= 100 || /[\\/]/.test(chapterId)
-        || confirmed !== true || typeof archived !== 'boolean' || typeof sentOn !== 'string'
-        || !/^\d{4}-\d{2}-\d{2}$/.test(sentOn) || !Number.isFinite(Date.parse(sentOn))
-        || new Date(sentOn).toISOString().slice(0,10) !== sentOn) throw new Error('Invalid confirmed correspondence.');
+        || confirmed !== true || typeof archived !== 'boolean' || !validDispatchDate(sentOn))
+      throw new Error('Invalid confirmed correspondence.');
     return { ...link, dispatch: { chapterId, sentOn, confirmed, archived } };
   });
 }

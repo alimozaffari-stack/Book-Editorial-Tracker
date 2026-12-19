@@ -46,10 +46,10 @@ function fields(left: object, right: object) {
 
 // Align nested records by stable ID so that a single insertion does not
 // make every subsequent figure, proof or submission look edited.
-export function recordChanges({field,left,right}: Difference): ChangeGroup[] | undefined {
+export function recordChanges({field,left=[],right=[]}: Difference): ChangeGroup[] | undefined {
   if (!['materials','proofCycles','submissions','contributorDeclarations','recordLinks','publisherRequirements'].includes(field))
     return;
-  if (!Array.isArray(left) || !Array.isArray(right)) return;
+  if (!Array.isArray(left) || !Array.isArray(right) || (!left.length && !right.length)) return;
   type Row = {id:string;label?:string;contributor?:string;stage?:string;round?:number};
   const index = (rows: Row[]) => new Map(rows.map(row=>[row.id,row]));
   if (![...left,...right].every(row=>row && typeof row.id==='string' && row.id)) return;

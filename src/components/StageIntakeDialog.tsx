@@ -38,6 +38,7 @@ export function validateStageIntake(values: StageIntakeValues): { field?: 'round
 }
 
 interface Props {
+  suspended?: boolean;
   canEdit: boolean;
   chapterId: string;
   onAdd: (record: ChapterStageRecord) => Promise<{ ok: boolean; message?: string }>;
@@ -49,7 +50,7 @@ interface Props {
   initialFeedbackRound?: number;
 }
 
-export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recordedBy, feedbackOnly = false,
+export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recordedBy, feedbackOnly = false, suspended = false,
   initialFeedbackLink = '', initialFeedbackDate = '', initialFeedbackRound = 0 }: Props) {
   const [file, setFile] = useState<SelectedDocx | null>(null);
   const [inspection, setInspection] = useState<InspectionResult | null>(null);
@@ -79,7 +80,10 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
 
   useEffect(() => { (feedbackOnly ? dateRef.current : chooseRef.current)?.focus(); }, [feedbackOnly]);
 
-  useEffect(() => {
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (panel.current) panel.current.inert = suspended;
+    if (suspended) return;
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) clearAndClose(); };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -135,7 +139,7 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stage-intake-title">
+    <div ref={panel} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stage-intake-title">
       <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <header className="shrink-0 border-b border-gray-200 px-4 py-3 sm:px-6">
           <h2 id="stage-intake-title" className="text-lg font-semibold">{feedbackOnly ? 'Record feedback sent for' : 'Attach Word document to'} {chapterId}</h2>

@@ -25,12 +25,13 @@ export function EditorialTools(props: Props) {
   const [mode,setMode] = useState<'brief'|'letters'|undefined>(undefined);
   const trigger = useRef<HTMLButtonElement>(null);
   function show(action: 'brief'|'letters', element: HTMLButtonElement) {
+    element.focus({preventScroll:true});
     trigger.current = element;
     setMode(action);
   }
   function close() {
     setMode(undefined);
-    requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
+    trigger.current?.focus({preventScroll:true});
   }
   return <div className="flex flex-wrap gap-2">
     <button type="button" className={button} onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
@@ -47,9 +48,8 @@ function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,m
   const [message,setMessage] = useState('');
   const [dirty,setDirty] = useState(false);
   const [index,setIndex] = useState(0);
-  const [template,setTemplate] = useState(templates[0].text);
-  const [kind,setKind] = useState(0);
-  const [acceptance,setAcceptance] = useState(false);
+  const [selection,setSelection] = useState({kind:0,text:templates[0].text,acceptance:templates[0].acceptance});
+  const {kind,text:template,acceptance} = selection;
   const [due,setDue] = useState('');
   const [evidence,setEvidence] = useState('');
   const [subject,setSubject] = useState('');
@@ -65,7 +65,11 @@ function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,m
   const hasDetails = !!(reference || subject || sent || due || evidence || confirmed);
   const unsaved = dirty || hasDetails;
   const discard = () => !unsaved || window.confirm('Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.');
-  const dismiss = () => { if (!busy && discard()) close(); };
+  const dismiss = () => {
+    if (busy || !discard()) return;
+    dialog.current?.close();
+    close();
+  };
 
   useEffect(()=>{
     const el = dialog.current!;
@@ -99,7 +103,7 @@ function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,m
   function chooseTemplate(next: number) {
     if (next<0 || (dirty && !window.confirm('Replace your edited template?'))) return;
     setDirty(false); setMessage(''); setConfirmed(false);
-    setKind(next); setTemplate(templates[next].text); setAcceptance(templates[next].acceptance);
+    setSelection({kind:next,text:templates[next].text,acceptance:templates[next].acceptance});
   }
   let draft = '', problem = '';
   if (mode==='letters' && chapter) {
@@ -148,7 +152,7 @@ function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,m
           <label>Outstanding evidence supplied by editor<input className={field} value={evidence} onChange={e=>setEvidence(e.target.value)} /></label>
         </div>
         <label className="block font-semibold">Editable template
-          <textarea className={field} rows={6} maxLength={16000} value={template} onChange={e=>{setDirty(true);setTemplate(e.target.value);setMessage('');}} />
+          <textarea className={field} rows={6} maxLength={16000} value={template} onChange={e=>{setDirty(true);setSelection({...selection,text:e.target.value});setMessage('');}} />
         </label>
         <p>Use {'{chapter}, {contributor}, {due}, {evidence}'}. Only fields in the template appear in the draft. The template stays when you change chapters. Remove any personal wording before reuse.</p>
         <div className="flex flex-wrap items-center gap-3">
@@ -164,7 +168,7 @@ function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,m
             void run(async()=>{
               if (file.size>65000 || !/\.(md|txt)$/i.test(file.name)) throw Error('Choose a small Markdown or text template.');
               const loaded = loadTemplate(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
-              setTemplate(loaded.text); setAcceptance(loaded.acceptance); setKind(-1); setDirty(false); setConfirmed(false);
+              setSelection({kind:-1,...loaded}); setDirty(false); setConfirmed(false);
               return 'Template loaded. Review the draft before copying.';
             });
           }} /></label>

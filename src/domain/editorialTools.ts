@@ -1,6 +1,6 @@
 import type { Chapter, ProjectRecordLink, ProjectState } from '../types';
 import { productionStatus } from '../../electron/volume-production.mjs';
-import { validateProjectRecordLinks } from '../../electron/project-record-links.mjs';
+import { validDispatchDate, validateProjectRecordLinks } from '../../electron/project-record-links.mjs';
 import { currentProductionProof, currentProofApproval, proofStatus } from './proofProduction';
 import { permissionStatuses } from './chapterMaterials';
 import { projectOverview } from './projectOverview';
@@ -114,8 +114,7 @@ export function correspondenceFor(links: readonly ProjectRecordLink[], chapterId
 export function recordSent(links: readonly ProjectRecordLink[], chapterId: string, date: string,
   subject: string, reference: string, confirmed: boolean, today: string): ProjectRecordLink[] {
   if (!confirmed || !subject.trim() || !chapterId.trim()) throw Error('Confirm dispatch, chapter and subject.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0,10) !== date) throw Error('Enter a valid sent date no later than today.');
+  if (!validDispatchDate(date) || date > today) throw Error('Enter a valid sent date no later than today.');
   const label = line(subject);
   if (label.length > 160) throw Error('Shorten the subject to 160 characters.');
   if (correspondenceFor(links,chapterId).some(link => link.reference === reference.trim() && link.label === label && link.dispatch?.sentOn === date))
