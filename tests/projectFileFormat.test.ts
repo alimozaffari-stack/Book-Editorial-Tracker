@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Chapter, ProjectState } from '../src/types';
 import { ActivityViewEvent } from '../src/domain/activityView';
+import { compareCopies, readCopy } from '../src/domain/compareCopies';
 import {
   PortableProjectFile,
   assertPortableProjectRevision,
@@ -65,6 +66,46 @@ function portable(overrides: Partial<PortableProjectFile> = {}): PortableProject
     ...overrides,
   };
 }
+
+test('comparison matches IDs, separates revision metadata, detects reordered and one-sided chapters', () => {
+  const a = portable({chapters:[chapter('A'),chapter('B'),chapter('C')]});
+  const b = portable({projectRevision:2, savedBy:'Other', chapters:[chapter('C'),{...chapter('A'),title:'Revised'},chapter('D')]});
+  const before = JSON.stringify([a,b]);
+  const result = compareCopies(a,b);
+  assert.deepEqual([result.onlyA,result.onlyB,result.changed],[1,1,1]);
+  assert.ok(result.groups.some(g=>g.title==='Chapter order'));
+  assert.deepEqual(result.groups.find(g=>g.title.startsWith('A ·'))?.differences,
+    [{field:'title',left:'Chapter A',right:'Revised'}]);
+  assert.equal(JSON.stringify([a,b]),before);
+  assert.deepEqual(compareCopies(a,a).groups,[]);
+  assert.throws(()=>compareCopies(a,portable({chapters:[chapter('C'),chapter('C')]})),/duplicate/);
+  assert.throws(()=>compareCopies(a,portable({project:{...project,generationId:'other'}})),/generations/);
+});
+
+test('same-revision divergence includes rights, proofs, publisher decisions and activity', () => {
+  const a = portable(), b = portable();
+  b.chapters[0].materials = [{id:'plate',kind:'figure',label:'Plate',reference:'',credit:'',caption:'',
+    permissionStatus:'pending',permissionNotes:'',permissionReference:''}];
+  b.chapters[0].proofCycles = [{id:'proof',round:1,reviews:[],corrections:[]}];
+  b.chapters[0].publisherManuscriptAcceptance = 'accepted';
+  b.project = {...project,recordLinks:[{id:'letter',label:'Letter',kind:'correspondence',reference:'mail.eml'}]};
+  b.activity[0].summary = 'Another action';
+  const fields = compareCopies(a,b).groups.flatMap(g=>g.differences.map(d=>d.field));
+  for (const name of ['materials','proofCycles','publisherManuscriptAcceptance','recordLinks']) assert.ok(fields.includes(name));
+  assert.ok(fields.some(name=>name.startsWith('Records from position 1')));
+});
+
+test('comparison checks original bytes, rejects non-projects, malformed encoding and oversized files', async () => {
+  const raw = JSON.stringify(portable());
+  const a = await readCopy(new File([raw],'A.betp.json'));
+  const b = await readCopy(new File([' '+raw],'B.betp.json'));
+  assert.notEqual(a.hash,b.hash);
+  assert.deepEqual(compareCopies(a.file,b.file).groups,[]);
+  await assert.rejects(readCopy(new File([raw],'backup.json')),/betp/);
+  await assert.rejects(readCopy(new File(['{}'],'bad.betp.json')),/format/);
+  await assert.rejects(readCopy(new File([new Uint8Array([255])],'bad.betp.json')),/encoded|encoding/i);
+  await assert.rejects(readCopy({name:'huge.betp.json',size:26214401} as File),/25 MiB/);
+});
 
 test('portable project file validates and round-trips', () => {
   const contents = serializePortableProjectFile(portable());

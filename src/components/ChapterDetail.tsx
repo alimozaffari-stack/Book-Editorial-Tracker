@@ -15,12 +15,16 @@ import { publisherReviewState } from "../domain/publisherWorkflow";
 import { ChapterPublisherReview, type PublisherReviewAccess } from "./PublisherReview";
 import { ChapterProofReview, type ProofReviewAccess } from './ProofReview';
 
-export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'history' | 'abstract' | 'production' | 'publisher-review' | 'proofs';
+import { ChapterMaterialsSection } from './ChapterMaterialsSection';
+import { chapterMaterialsError, sameEditableChapterField } from '../domain/chapterMaterials';
+
+export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'history' | 'abstract' | 'production' | 'publisher-review' | 'proofs' | 'materials';
 
 type ChapterPanel = ChapterDetailSection | 'details';
 
 const SECTION_HEADING_IDS: Record<ChapterPanel, string> = {
   details: 'basic-information-heading',
+  materials: 'chapter-materials-title',
   history: 'stage-history-section',
   'editorial-work': 'editorial-work-heading',
   readiness: 'manuscript-ready-heading',
@@ -32,13 +36,15 @@ const SECTION_HEADING_IDS: Record<ChapterPanel, string> = {
 };
 
 const panelGroups: { label: string; panels: [ChapterPanel, string][] }[] = [
-  { label: 'Chapter record', panels: [['details', 'Chapter details'], ['abstract', 'Abstract & bio']] },
+  { label: 'Chapter record', panels: [['details', 'Chapter details'], ['abstract', 'Abstract & bio'], ['materials', 'Figures & permissions']] },
   { label: 'Editorial process', panels: [['editorial-work', 'Editorial work'], ['feedback', 'Feedback & revisions'], ['history', 'Stage history']] },
   { label: 'Publisher handoff', panels: [['production', 'Finalization'], ['readiness', 'Publisher readiness'], ['publisher-review', 'Publisher review'], ['proofs', 'Proofs']] },
 ];
 
 /** Props for the ChapterDetail component. */
 interface ChapterDetailProps {
+  onUpload?: () => Promise<string | undefined>;
+  onReveal?: (reference: string) => Promise<void>;
   requirements?: PublisherRequirement[];
   publisherReview?: PublisherReviewAccess;
   proofReview?: ProofReviewAccess;
@@ -76,6 +82,8 @@ interface ChapterDetailProps {
  * open the manual submission intake dialog.
  */
 export function ChapterDetail({
+  onUpload,
+  onReveal,
   chapter,
   requirements = [],
   publisherReview,
@@ -127,8 +135,9 @@ export function ChapterDetail({
   const editableKeys = formData ? Array.from(new Set([
     ...Object.keys(formData),
     ...Object.keys(lastSavedChapter ?? {}),
-  ])).filter(key => !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions', 'materials', 'contributorDeclarations'].includes(key)) : [];
+  ])).filter(key => !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions'].includes(key)) : [];
   const changedKeys = editableKeys.filter(key => {
+    if (key === 'materials' || key === 'contributorDeclarations') return !sameEditableChapterField(key, formData!, lastSavedChapter);
     const current = (formData as unknown as Record<string, unknown>)[key] ?? '';
     const saved = (lastSavedChapter as unknown as Record<string, unknown> | null)?.[key] ?? '';
     if (key === 'requirementChecks') return JSON.stringify(current || {}) !== JSON.stringify(saved || {});
@@ -293,6 +302,13 @@ export function ChapterDetail({
       setMessageIsError(true);
       setMessage("Nothing was changed. Enter a chapter title and try again.");
       openPanel('details', titleRef.current);
+      return;
+    }
+    const materialError = chapterMaterialsError(formData);
+    if (materialError) {
+      setMessageIsError(true);
+      setMessage(materialError);
+      openPanel('materials');
       return;
     }
     if (!isSafePublisherFile(formData)) {
@@ -576,6 +592,14 @@ export function ChapterDetail({
               </p>
             )}
             <fieldset ref={editableFields} className="min-w-0" disabled={!canEdit || busy}>
+            <div hidden={activePanel !== 'materials'}>
+              <ChapterMaterialsSection
+                materials={formData.materials ?? []} declarations={formData.contributorDeclarations ?? []}
+                editable={canEdit} disabled={busy} onUpload={onUpload} onReveal={onReveal} onFileBusy={setBusy}
+                onMaterials={materials => setFormData(current => current && { ...current, materials })}
+                onDeclarations={contributorDeclarations => setFormData(current => current && { ...current, contributorDeclarations })}
+              />
+            </div>
             <section hidden={activePanel !== 'editorial-work'} aria-labelledby="editorial-work-heading">
               <h3 id="editorial-work-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-2 focus-visible:outline-2 focus-visible:outline-focus">Editorial worklist</h3>
               <p className="mb-3 text-sm">Next action · {nextActionOwner(formData)}</p>
@@ -1201,7 +1225,7 @@ export function ChapterDetail({
           current={conflict.current}
           onReload={() => {
             setFormData(conflict.current);
-              setLastSavedChapter(conflict.current);
+            setLastSavedChapter(conflict.current);
             setConflict(null);
             setShowSubmissionDialog(false);
             setMessageIsError(false);
@@ -1210,7 +1234,10 @@ export function ChapterDetail({
             );
             requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
           }}
-          onCancel={onClose}
+          onCancel={() => {
+            setConflict(null);
+            requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
+          }}
         />
       )}
     </dialog>
@@ -1230,7 +1257,7 @@ function ConflictOverlay({
   const reloadRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    reloadRef.current?.focus();
+    cancelRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -1260,8 +1287,7 @@ function ConflictOverlay({
           Conflict Detected
         </h2>
         <p className="text-sm text-gray-600 mb-4">
-          This chapter changed after you opened it. Review the latest version
-          before saving again.
+          This chapter changed after you opened it. Return to review your draft or reload the saved chapter and discard your unsaved changes.
         </p>
         <div className="flex justify-end space-x-3">
           <button
@@ -1269,14 +1295,14 @@ function ConflictOverlay({
             onClick={onReload}
             className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
           >
-            Reload latest
+            Discard draft and reload
           </button>
           <button
             ref={cancelRef}
             onClick={onCancel}
             className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
           >
-            Cancel
+            Return to draft
           </button>
         </div>
       </div>

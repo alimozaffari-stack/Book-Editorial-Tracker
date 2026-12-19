@@ -1,3 +1,4 @@
+import { CompareCopies } from './CompareCopies';
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { restoreBackup } from '../storage/restoreBackup';
@@ -297,6 +298,7 @@ export function StorageModeChooser({
           </section>}
           {setupError && !error && <p role="alert" className="mt-3 text-sm text-red-700">{setupError}</p>}
         </form>
+        <CompareCopies />
         <p role="status" className={busyWithSetup || message ? 'mt-4 text-sm text-gray-700' : 'sr-only'}>{busy ? 'Working on your project…' : message}</p>
         {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
         </div>

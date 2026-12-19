@@ -228,6 +228,8 @@ The Word export uses the template's styles and page settings and skips its sampl
 
 ## Chapter detail and stage history
 
+Open **Figures & permissions** in the chapter record to edit figures, photos, tables, credits, permission evidence and contributor declarations. These are the same records shown in **Figures & Tables**, where you can still export the whole book. Change panels without losing the draft. **Save Changes** saves the chapter and its materials together. Granted permissions require a reference. Discarding a draft leaves uploaded file copies on disk.
+
 Opening a chapter displays its complete editable record when the project is writable. The panel groups information so that routine editorial work and historical evidence remain separate.
 
 ### Chapter metadata
@@ -340,6 +342,10 @@ The filters do not change the stored activity history.
 Select **Export activity CSV** to save the currently relevant activity report, then use **Open folder** to locate it. Use **Show all activity** to switch between the usual display and the complete activity list.
 
 ## Backups and intake
+
+**Compare project copies** is available here and on the opening screen. Choose two saved .betp.json files from the same project generation. Copy A and Copy B are neutral labels. Neither file is treated as the latest. Check the filenames, hashes, revisions, editors and save times before reviewing the changes. Chapter IDs determine matches. Changing an ID produces two one-sided entries. Expand a field to see both saved values. An absent field differs from an explicitly empty field.
+
+Comparison reads the selected snapshots without writing files, acquiring project locks, opening linked documents or merging changes. It excludes unsaved drafts. Select fresh copies after either file changes. Backup JSON and lock files are not comparison inputs. Use **Clear comparison** when finished.
 
 ### Working with editors using v0.6.2
 

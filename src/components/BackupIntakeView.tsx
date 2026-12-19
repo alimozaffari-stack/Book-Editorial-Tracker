@@ -1,3 +1,4 @@
+import { CompareCopies } from './CompareCopies';
 import { EditorialProposalIntake } from './EditorialProposalIntake';
 import { BackupSizeError } from '../utils/backupExport';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
@@ -358,6 +359,7 @@ export function BackupIntakeView({
 
   return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Backups & intake</h1>
+    <CompareCopies />
     <p className="mt-2 max-w-[72ch] text-sm text-gray-600">Exports use Save As. Imports preview first and never overwrite existing chapters or source documents.</p>
     <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold text-gray-900">Backup and chapter export</h2>

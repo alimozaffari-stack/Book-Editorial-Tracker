@@ -551,6 +551,20 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
+  const materialFiles = {
+    onUpload: window.editorialTracker?.uploadChapterMaterial && openedFileToken.current && canEdit ? async () => {
+      const result = await window.editorialTracker!.uploadChapterMaterial({
+        fileToken: openedFileToken.current, mode: isSharedMode ? 'shared' : 'local', instanceId: sharedInstanceId.current,
+      });
+      return result.reference;
+    } : undefined,
+    onReveal: window.editorialTracker?.revealChapterMaterial && openedFileToken.current ? async (reference: string) => {
+      await window.editorialTracker!.revealChapterMaterial({
+        fileToken: openedFileToken.current, mode: isSharedMode ? 'shared' : 'local', instanceId: sharedInstanceId.current, reference,
+      });
+    } : undefined,
+  };
+
   const saveLocalExport = async (filename: string, contents: string, mimeType: string): Promise<{ cancelled: boolean; filePath?: string }> => {
     if (window.editorialTracker?.saveLocalExport) {
       return window.editorialTracker.saveLocalExport(filename, contents);
@@ -1224,17 +1238,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             />}
             {activeTab === 'materials' && <ChapterMaterialsView chapters={chapters} onExport={saveLocalExport} editable={canEdit} onDirtyChange={setMaterialsDirty}
               onSave={chapter => handleSaveChapter(chapter, false)}
-              onUpload={window.editorialTracker?.uploadChapterMaterial && openedFileToken.current ? async () => {
-                const result = await window.editorialTracker!.uploadChapterMaterial({
-                  fileToken: openedFileToken.current, mode: isSharedMode ? 'shared' : 'local', instanceId: sharedInstanceId.current,
-                });
-                return result.reference;
-              } : undefined}
-              onReveal={window.editorialTracker?.revealChapterMaterial && openedFileToken.current ? async reference => {
-                await window.editorialTracker!.revealChapterMaterial({
-                  fileToken: openedFileToken.current, mode: isSharedMode ? 'shared' : 'local', instanceId: sharedInstanceId.current, reference,
-                });
-              } : undefined}
+              {...materialFiles}
             />}
             {activeTab === 'tasks' && (
               <TasksView
@@ -1300,6 +1304,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
       {editingChapter && (
         <ChapterDetail
+          {...materialFiles}
           requirements={project?.publisherRequirements}
           publisherReview={publisherReview}
           proofReview={{ ...proofReview, onOpenHandoff: action => openProductionHandoff(action, true) }}

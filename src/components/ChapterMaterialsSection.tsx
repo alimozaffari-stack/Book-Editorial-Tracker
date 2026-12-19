@@ -41,7 +41,7 @@ export function ChapterMaterialsSection({ materials, declarations, editable, dis
   const updateMaterial = (id: string, patch: Partial<ChapterMaterial>) =>
     onMaterials(materials.map(row => row.id === id ? { ...row, ...patch } : row));
   return <section className="mt-8" aria-labelledby="chapter-materials-title">
-    <h2 id="chapter-materials-title" className="mb-3 border-b pb-2 text-sm font-bold uppercase tracking-wider">Chapter materials</h2>
+    <h2 id="chapter-materials-title" tabIndex={-1} className="mb-3 border-b pb-2 text-sm font-bold uppercase tracking-wider">Chapter materials</h2>
     <p className="mb-3 text-sm text-gray-600">Uploading makes a copy in the “Tracker chapter materials” folder beside the project file. The original and its sharing settings are unchanged. Removing a record does not delete the file. You can also link to existing files.</p>
     {fileError && <p role="alert" className="mb-3 text-sm text-red-800">{fileError}</p>}
     <fieldset disabled={!editable || disabled} className="space-y-3">
