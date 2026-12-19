@@ -410,7 +410,7 @@ const { DOMParser } = require('@xmldom/xmldom');
 const revision = /^(?:ins|del|delText|delInstrText|moveFrom|moveTo|move(?:From|To)Range(?:Start|End)|customXml(?:Ins|Del|MoveFrom|MoveTo|ConflictInsertion|ConflictDeletion)Range(?:Start|End)|cellIns|cellDel|cellMerge|conflictIns|conflictDel|numberingChange|[a-zA-Z]+PrChange|tblGridChange|tblPrExChange)$/;
 const wordNamespaces = new Set([W, 'http://purl.oclc.org/ooxml/wordprocessingml/main']);
 
-async function inspectWordPackage(bytes, { template = false } = {}) {
+async function inspectWordPackage(bytes, { template = false, markdown = false } = {}) {
   let zip;
   try {
     zip = await JSZip.loadAsync(bytes);
@@ -455,6 +455,11 @@ async function inspectWordPackage(bytes, { template = false } = {}) {
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes.item(i);
       const tag = el.localName;
+      // Plain text cannot preserve Word visibility rules or select a supported fallback.
+      if (markdown && tag === 'AlternateContent') throw new Error('Resolve alternate Word content before exporting Markdown.');
+      if (markdown && wordNamespaces.has(el.namespaceURI) && ['vanish', 'webHidden', 'specVanish'].includes(tag)) {
+        throw new Error('Check hidden Word text and styles before exporting Markdown.');
+      }
       if (name === '[Content_Types].xml' && tag === 'Override' && el.getAttribute('PartName') === '/word/document.xml') {
         const type = el.getAttribute('ContentType');
         mainType = type === MAIN_TYPE || (template && type === MAIN_TYPE.replace('.document.', '.template.'));

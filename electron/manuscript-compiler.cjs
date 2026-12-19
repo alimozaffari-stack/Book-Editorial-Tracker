@@ -12,7 +12,7 @@ function escapeXml(value) {
 }
 
 async function extractDocxText(bytes) {
-  const document = await inspectWordPackage(bytes);
+  const document = await inspectWordPackage(bytes, { markdown: true });
   const namespace = document.namespaceURI;
   const fields = [];
   const output = [];

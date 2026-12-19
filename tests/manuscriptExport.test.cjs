@@ -14,6 +14,18 @@ const section = {
   abstractText: 'A short abstract.', paragraphs: ['First paragraph.', 'Second & final paragraph.'],
 };
 
+test('Markdown refuses inherited hidden styles and alternate Word representations', async () => {
+  for (const hidden of [true, false]) {
+    const zip = await JSZip.loadAsync(await buildDocx('Source', [section], {}));
+    const xml = await zip.file('word/document.xml').async('string');
+    const run = '<w:r><w:rPr><w:rStyle w:val="Private"/></w:rPr><w:t>Private note</w:t></w:r>';
+    if (hidden) zip.file('word/styles.xml', '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Private"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>');
+    const choice = '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice>' + run + '</mc:Choice><mc:Fallback>' + run + '</mc:Fallback></mc:AlternateContent>';
+    zip.file('word/document.xml', xml.replace('<w:body>', '<w:body><w:p>' + (hidden ? run : choice) + '</w:p>'));
+    await assert.rejects(extractDocxText(await zip.generateAsync({type:'nodebuffer'})), /hidden|alternate/i);
+  }
+});
+
 test('includes only selected biographies and keeps them separate from abstracts and source bytes', async () => {
   const raw = await buildDocx('Source', [section], {});
   const chapters = [{ ...section, bioText: 'Biography line one.\nSecond paragraph.' }, { ...section, id: 'CH02', bioText: '' }];
