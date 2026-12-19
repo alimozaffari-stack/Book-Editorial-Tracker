@@ -620,12 +620,13 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const handleSaveAsAfterLocalStaleSave = async () => {
     if (!backend) return;
     setStorageBusy(true);
+    setRuntimeError(null);
     try {
       const copy = await saveDetachedCopy(backend, async contents => {
         if (!window.editorialTracker?.saveProjectFileAs) throw new Error('Save As is unavailable.');
         return window.editorialTracker.saveProjectFileAs(contents);
       });
-      if (!copy) return;
+      if (!copy) return setRuntimeError('Copy cancelled. The pending edit is still available.');
       await openLocalProject(actorLabel, copy.contents, copy.fileToken, copy.hash);
       setSetupMessage('Conflict copy saved and opened as a local project.');
     } catch (error) {
@@ -1276,6 +1277,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           onClose={closeChapterDetail}
           onRecoverDraft={recoveryMessage ? handleSaveAsAfterLocalStaleSave : undefined}
           recoveryBusy={storageBusy}
+          recoveryStatus={runtimeError}
           onSave={handleSaveChapter}
           onAppendStageRecord={handleAppendStageRecord}
           onVoidStageRecord={handleVoidStageRecord}

@@ -68,6 +68,7 @@ interface ChapterDetailProps {
   canEdit?: boolean;
   onRecoverDraft?: () => void;
   recoveryBusy?: boolean;
+  recoveryStatus?: string | null;
 }
 
 /**
@@ -89,6 +90,7 @@ export function ChapterDetail({
   canEdit = true,
   onRecoverDraft,
   recoveryBusy,
+  recoveryStatus,
 }: ChapterDetailProps) {
   const [formData, setFormData] = useState<Chapter | null>(null);
   const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
@@ -125,12 +127,13 @@ export function ChapterDetail({
     ...Object.keys(formData),
     ...Object.keys(lastSavedChapter ?? {}),
   ])).filter(key => !['id', 'dataRevision', 'updatedAt', 'updatedBy', 'submissions', 'materials', 'contributorDeclarations'].includes(key)) : [];
-  const hasEditableChanges = Boolean(formData && editableKeys.some(key => {
+  const changedKeys = editableKeys.filter(key => {
     const current = (formData as unknown as Record<string, unknown>)[key] ?? '';
     const saved = (lastSavedChapter as unknown as Record<string, unknown> | null)?.[key] ?? '';
     if (key === 'requirementChecks') return JSON.stringify(current || {}) !== JSON.stringify(saved || {});
     return current !== saved;
-  }));
+  });
+  const hasEditableChanges = changedKeys.length > 0;
 
   useEffect(() => {
     if (!hasEditableChanges) return;
@@ -148,7 +151,7 @@ export function ChapterDetail({
   };
 
   const requestClose = () => {
-    if (busy) return;
+    if (busy || recoveryBusy) return;
     if (hasEditableChanges) {
       discardTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setConfirmingDiscard(true);
@@ -202,7 +205,7 @@ export function ChapterDetail({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [busy, showSubmissionDialog, conflict, confirmingDiscard, canEdit, hasEditableChanges, onClose]);
+  }, [busy, recoveryBusy, showSubmissionDialog, conflict, confirmingDiscard, canEdit, hasEditableChanges, onClose]);
 
   const hasFormData = Boolean(formData);
   useEffect(() => {
@@ -535,14 +538,15 @@ export function ChapterDetail({
           </div>}
           </div>
           {!canEdit && hasEditableChanges && (
-            <div role="alert" className="mb-4 rounded border p-3">
-              <p>Editing stopped. Your unsaved draft is still here. Copy these changes before closing.</p>
-              <textarea readOnly aria-label="Unsaved chapter changes" className="w-full"
-                value={JSON.stringify(Object.fromEntries(editableKeys.filter(key =>
-                  JSON.stringify(formData[key as keyof Chapter]) !== JSON.stringify(lastSavedChapter?.[key as keyof Chapter])
-                ).map(key => [key, formData[key as keyof Chapter] ?? ''])), null, 2)} />
+            <div role="alert" className="mb-4 rounded-lg border border-[var(--bet-border)] bg-[var(--bet-surface-subtle)] p-3 text-[var(--bet-ink)]">
+              <p>Editing stopped. Your unsaved draft is still here. {onRecoverDraft
+                ? 'Save As conflict copy opens the pending edit in a separate local project. Cancelling keeps the draft and the pending copy here.'
+                : 'No recovery copy is pending. Copy the text before discarding it.'}</p>
+              <textarea readOnly aria-label="Unsaved chapter changes" className="my-2 w-full rounded-lg border border-[var(--bet-field-border)] bg-[var(--bet-surface)] p-2"
+                value={JSON.stringify(Object.fromEntries(changedKeys.map(key => [key, formData[key as keyof Chapter] ?? ''])), null, 2)} />
               {onRecoverDraft && <button type="button" disabled={recoveryBusy} onClick={onRecoverDraft}
-                className="rounded border px-3 py-2">Save As conflict copy</button>}
+                className="rounded-lg border border-[var(--bet-border-strong)] bg-[var(--bet-surface)] px-3 py-2">Save As conflict copy</button>}
+              {onRecoverDraft && recoveryStatus && <p role="status">{recoveryStatus}</p>}
             </div>
           )}
           <form
@@ -1140,6 +1144,8 @@ export function ChapterDetail({
       {/* Unsaved changes confirmation */}
       {confirmingDiscard && (
         <UnsavedChangesOverlay
+          canEdit={canEdit}
+          pending={Boolean(onRecoverDraft)}
           onKeepEditing={() => {
             setConfirmingDiscard(false);
             const trigger = discardTriggerRef.current;
@@ -1259,9 +1265,13 @@ function ConflictOverlay({
 
 /** Confirmation dialog shown when closing ChapterDetail with unsaved field edits. */
 function UnsavedChangesOverlay({
+  canEdit,
+  pending,
   onKeepEditing,
   onDiscard,
 }: {
+  canEdit: boolean;
+  pending: boolean;
   onKeepEditing: () => void;
   onDiscard: () => void;
 }) {
@@ -1297,10 +1307,12 @@ function UnsavedChangesOverlay({
         className="mx-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl"
       >
         <h2 id="unsaved-changes-title" className="text-lg font-semibold text-gray-900">
-          Discard unsaved changes?
+          {pending ? 'Close the visible draft?' : 'Discard unsaved changes?'}
         </h2>
         <p id="unsaved-changes-desc" className="mt-2 text-sm text-gray-600">
-          You have unsaved edits in this chapter. Return to the draft to keep them, or discard your edits.
+          Escape returns to the draft and keeps your edits. {pending
+            ? 'Closing the draft hides it but keeps the pending edit in memory. Save a conflict copy before closing the project.'
+            : 'Discard changes removes the draft. No recovery copy will remain.'}
         </p>
         <div className="mt-5 flex justify-end gap-3">
           <button
@@ -1309,7 +1321,7 @@ function UnsavedChangesOverlay({
             onClick={onKeepEditing}
             className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            Keep editing
+            {canEdit ? 'Keep editing' : 'Return to draft'}
           </button>
           <button
             ref={discardRef}
@@ -1317,7 +1329,7 @@ function UnsavedChangesOverlay({
             onClick={onDiscard}
             className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
-            Discard changes
+            {pending ? 'Close draft and keep pending edit' : 'Discard changes'}
           </button>
         </div>
       </div>
