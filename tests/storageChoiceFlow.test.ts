@@ -48,6 +48,7 @@ test('storage chooser uses one labeled editor name for all project actions', () 
 
   assert.equal((html.match(/id="project-editor-name"/g) ?? []).length, 1);
   assert.match(html, /<label for="project-editor-name"[^>]*>Your name for the edit history<\/label>/);
+  assert.match(html, /id="project-editor-name"[^>]*maxlength="80"/i);
   assert.match(html, /aria-describedby="project-editor-help"/);
 });
 

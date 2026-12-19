@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { saveValidatedProject } = require('./project-file-policy.cjs');
+const { saveValidatedProject, writeProjectFileAtomically } = require('./project-file-policy.cjs');
 const { clearEditorialDeletionReceipts } = require('./editorial-save-transition.cjs');
 
 const LOCK_FORMAT = 'book-editorial-tracker-lock';
@@ -32,7 +32,8 @@ function parseLock(value) {
   }
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) throw new Error('Shared lock file is invalid.');
   if (candidate.format !== LOCK_FORMAT || candidate.version !== LOCK_VERSION) throw new Error('Shared lock format is unsupported.');
-  if (!isSafeText(candidate.editorLabel, 80)) throw new Error('Shared lock editor label is invalid.');
+  // Older writers allowed 120. Never mistake an existing owner for an abandoned lock.
+  if (!isSafeText(candidate.editorLabel, 120)) throw new Error('Shared lock editor label is invalid.');
   if (!isSafeText(candidate.instanceId, 80)) throw new Error('Shared lock instance id is invalid.');
   if (typeof candidate.acquiredAt !== 'string' || !candidate.acquiredAt) throw new Error('Shared lock acquired timestamp is invalid.');
   if (typeof candidate.heartbeatAt !== 'string' || !candidate.heartbeatAt) throw new Error('Shared lock heartbeat timestamp is invalid.');
@@ -46,7 +47,7 @@ function readLockFile(filePath) {
   try {
     return { ok: true, lock: parseLock(fs.readFileSync(sourcePath, 'utf8')) };
   } catch {
-    return { ok: false, message: 'Existing lock file is not readable.' };
+    return { ok: false, message: 'Existing lock file is not readable. Stay read-only. Verify all editors have closed Tracker and preserve the lock for manual recovery.' };
   }
 }
 
@@ -62,9 +63,30 @@ function createSharedProjectLockPolicy(options) {
     return filePath;
   };
 
-  const heartbeatPath = () => HEARTBEAT_INTERVAL_MS;
+  // Serialize short synchronous mutations across cooperating processes. A crash
+  // can leave the guard behind. Never expire it while another writer may exist.
+  const guarded = operation => async (fileToken, ...args) => {
+    const filePath = resolvePath(fileToken);
+    const guard = lockFilePath(filePath) + '.operation';
+    try {
+      fs.mkdirSync(guard);
+    } catch {
+      return { ok: false, code: 'lock-busy', message: 'Shared file operation unavailable. Stay read-only and check for an active editor or interrupted operation.' };
+    }
+    try {
+      return operation(fileToken, ...args);
+    } finally {
+      try { fs.rmdirSync(guard); } catch { /* Further mutations will be refused. */ }
+    }
+  };
 
-  async function acquireSharedProjectLock(fileToken, editorLabel, instanceId) {
+  function unchanged(filePath, observed) {
+    const latest = readLockFile(filePath);
+    return latest.ok && latest.lock && observed &&
+      ['instanceId', 'acquiredAt', 'heartbeatAt', 'editorLabel'].every(key => latest.lock[key] === observed[key]);
+  }
+
+  function acquireSharedProjectLock(fileToken, editorLabel, instanceId) {
     const filePath = resolvePath(fileToken);
     const lockPath = lockFilePath(filePath);
     const nowValue = now();
@@ -77,37 +99,21 @@ function createSharedProjectLockPolicy(options) {
       heartbeatAt: nowValue,
     };
     if (!isSafeText(details.instanceId, 80)) return { ok: false, message: 'Invalid lock owner.' };
-    if (!isSafeText(details.editorLabel, 120)) return { ok: false, message: 'Invalid editor label.' };
+    if (!isSafeText(details.editorLabel, 80)) return { ok: false, message: 'Invalid editor label.' };
 
-    let fd;
-    let caughtError = null;
     try {
-      fd = fs.openSync(lockPath, 'wx');
-      fs.writeFileSync(fd, JSON.stringify(details), 'utf8');
-      fs.fsyncSync(fd);
+      writeProjectFileAtomically(lockPath, JSON.stringify(details), { createNew: true });
       clearEditorialDeletionReceipts(filePath);
       return { ok: true, lock: details };
-    } catch (error) {
-      caughtError = error;
-      if (error?.code === 'EEXIST') {
-        const current = readLockFile(filePath);
-        if (!current.ok) return { ok: false, message: current.message };
-        return { ok: false, lock: current.lock, message: 'The shared project is currently in use.' };
-      }
-      return { ok: false, message: 'The shared lock could not be acquired.' };
-    } finally {
-      if (fd !== undefined) fs.closeSync(fd);
-      if (caughtError && caughtError?.code !== 'EEXIST') {
-        try {
-          fs.unlinkSync(lockPath);
-        } catch {
-          // Nothing to do on best-effort cleanup.
-        }
-      }
+    } catch {
+      const current = readLockFile(filePath);
+      if (!current.ok) return current;
+      return { ok: false, lock: current.lock, message: current.lock
+        ? 'The shared project is currently in use.' : 'The shared lock could not be acquired.' };
     }
   }
 
-  async function heartbeatSharedProjectLock(fileToken, instanceId) {
+  function heartbeatSharedProjectLock(fileToken, instanceId) {
     const filePath = resolvePath(fileToken);
     const lockPath = lockFilePath(filePath);
     const current = readLockFile(filePath);
@@ -115,14 +121,16 @@ function createSharedProjectLockPolicy(options) {
     if (!current.lock) return { ok: false, message: 'No lock exists for this project.' };
     if (current.lock.instanceId !== instanceId) return { ok: false, message: 'This instance does not own the lock.' };
     const nextLock = { ...current.lock, heartbeatAt: now() };
-    const fd = fs.openSync(lockPath, 'w');
     try {
-      fs.writeFileSync(fd, JSON.stringify(nextLock), 'utf8');
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
+      writeProjectFileAtomically(lockPath, JSON.stringify(nextLock), {
+        beforeReplace() {
+          if (!unchanged(filePath, current.lock)) throw new Error('Shared ownership changed.');
+        },
+      });
+      return { ok: true, lock: nextLock };
+    } catch {
+      return { ok: false, message: 'Shared heartbeat failed or ownership changed. Reopen the project.' };
     }
-    return { ok: true, lock: nextLock };
   }
 
   function verifySharedProjectLock(fileToken, instanceId) {
@@ -134,13 +142,14 @@ function createSharedProjectLockPolicy(options) {
     return { ok: true, lock: current.lock };
   }
 
-  async function releaseSharedProjectLock(fileToken, instanceId) {
+  function releaseSharedProjectLock(fileToken, instanceId) {
     const filePath = resolvePath(fileToken);
     const lockPath = lockFilePath(filePath);
     const current = readLockFile(filePath);
     if (!current.ok) return { ok: false, message: current.message };
     if (!current.lock) return { ok: false, message: 'No lock exists for this project.' };
     if (current.lock.instanceId !== instanceId) return { ok: false, message: 'This instance does not own the lock.' };
+    if (!unchanged(filePath, current.lock)) return { ok: false, message: 'Shared ownership changed.' };
     fs.unlinkSync(lockPath);
     clearEditorialDeletionReceipts(filePath);
     return { ok: true };
@@ -153,19 +162,27 @@ function createSharedProjectLockPolicy(options) {
     return { ok: true, lock: current.lock };
   }
 
-  async function forceUnlockSharedProjectLock(fileToken, instanceId, confirmationText) {
+  function forceUnlockSharedProjectLock(fileToken, instanceId, confirmationText, observed, confirmed) {
     const filePath = resolvePath(fileToken);
     const lockPath = lockFilePath(filePath);
     const current = readLockFile(filePath);
     if (!current.ok) return { ok: false, message: current.message };
     if (!current.lock) return { ok: false, message: 'No lock exists for this project.' };
     if (confirmationText !== 'FORCE UNLOCK') return { ok: false, message: 'Type FORCE UNLOCK to remove a stale lock.' };
-    fs.unlinkSync(lockPath);
+    if (confirmed !== true || !observed || current.lock.instanceId === instanceId) {
+      return { ok: false, message: 'Check with every editor before recovering a lock.' };
+    }
+    const age = Date.parse(now()) - Math.max(Date.parse(current.lock.acquiredAt), Date.parse(current.lock.heartbeatAt));
+    if (!Number.isFinite(age) || age < 5 * HEARTBEAT_INTERVAL_MS) {
+      return { ok: false, message: 'This lock is recent. Wait at least five minutes after the last heartbeat and check with the editor.' };
+    }
+    if (!unchanged(filePath, observed)) return { ok: false, message: 'The lock changed. Reopen read-only to inspect the current owner.' };
+    fs.renameSync(lockPath, lockPath + '.abandoned-' + crypto.randomUUID());
     clearEditorialDeletionReceipts(filePath);
     return { ok: true };
   }
 
-  async function saveSharedProjectFile(fileToken, instanceId, expectedHash, expectedProjectRevision, contents) {
+  function saveSharedProjectFile(fileToken, instanceId, expectedHash, expectedProjectRevision, contents) {
     if (!Number.isInteger(expectedProjectRevision) || expectedProjectRevision < 0) {
       return { ok: false, code: 'invalid', message: 'Invalid project revision.' };
     }
@@ -177,14 +194,14 @@ function createSharedProjectLockPolicy(options) {
   }
 
   return {
-    acquireSharedProjectLock,
-    heartbeatSharedProjectLock,
+    acquireSharedProjectLock: guarded(acquireSharedProjectLock),
+    heartbeatSharedProjectLock: guarded(heartbeatSharedProjectLock),
     verifySharedProjectLock,
-    releaseSharedProjectLock,
+    releaseSharedProjectLock: guarded(releaseSharedProjectLock),
     readSharedProjectLock,
-    forceUnlockSharedProjectLock,
-    saveSharedProjectFile,
-    heartbeatIntervalMs: heartbeatPath(),
+    forceUnlockSharedProjectLock: guarded(forceUnlockSharedProjectLock),
+    saveSharedProjectFile: guarded(saveSharedProjectFile),
+    heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
   };
 }
 

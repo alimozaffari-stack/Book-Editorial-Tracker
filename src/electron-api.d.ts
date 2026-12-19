@@ -108,7 +108,7 @@ interface Window {
     verifySharedProjectLock: (fileToken: string, instanceId: string) => Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock }>;
     releaseSharedProjectLock: (fileToken: string, instanceId: string) => Promise<{ ok: boolean; message?: string }>;
     readSharedProjectLock: (fileToken: string) => Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock }>;
-    forceUnlockSharedProjectLock: (fileToken: string, instanceId: string, confirmationText: string) => Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock }>;
+    forceUnlockSharedProjectLock: (fileToken: string, instanceId: string, confirmationText: string, observed: SharedProjectLock) => Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock }>;
     sharedProjectLockHeartbeatMs: number;
   };
 }

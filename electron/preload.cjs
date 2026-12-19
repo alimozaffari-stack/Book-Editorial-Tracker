@@ -38,6 +38,6 @@ contextBridge.exposeInMainWorld('editorialTracker', {
   verifySharedProjectLock: (fileToken, instanceId) => ipcRenderer.invoke('verify-shared-project-lock', fileToken, instanceId),
   releaseSharedProjectLock: (fileToken, instanceId) => ipcRenderer.invoke('release-shared-project-lock', fileToken, instanceId),
   readSharedProjectLock: (fileToken) => ipcRenderer.invoke('read-shared-project-lock', fileToken),
-  forceUnlockSharedProjectLock: (fileToken, instanceId, confirmationText) => ipcRenderer.invoke('force-unlock-shared-project-lock', fileToken, instanceId, confirmationText),
+  forceUnlockSharedProjectLock: (fileToken, instanceId, confirmationText, observed) => ipcRenderer.invoke('force-unlock-shared-project-lock', fileToken, instanceId, confirmationText, observed),
   sharedProjectLockHeartbeatMs: 60 * 1000,
 });

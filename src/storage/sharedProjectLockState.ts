@@ -1,3 +1,4 @@
+import { preparePortableProjectOpen } from './projectFileFormat';
 import { BackendKind } from './TrackerBackend';
 
 export type SharedProjectLockState = {
@@ -16,4 +17,24 @@ export function buildSharedProjectLockStateForPortableMode(
     return { canEdit: false, fileToken: '', lock: null };
   }
   return { canEdit, fileToken, lock: sharedLock };
+}
+
+// A picker or read-only snapshot may predate another editor's last save.
+export async function openUnderSharedLock<T>(
+  api: Pick<NonNullable<Window['editorialTracker']>, 'readCurrentProject' | 'verifySharedProjectLock' | 'releaseSharedProjectLock'>,
+  fileToken: string,
+  instanceId: string,
+  open: (contents: string, originalHash: string) => Promise<T>,
+): Promise<T> {
+  try {
+    const contents = await api.readCurrentProject(fileToken, instanceId);
+    const { originalHash } = await preparePortableProjectOpen(contents);
+    const ownership = await api.verifySharedProjectLock(fileToken, instanceId);
+    if (!ownership.ok) throw new Error(ownership.message || 'Shared ownership changed during opening.');
+    return await open(contents, originalHash);
+  } catch (error) {
+    // The main process only releases a matching owner under its operation guard.
+    await api.releaseSharedProjectLock(fileToken, instanceId).catch(() => undefined);
+    throw error;
+  }
 }

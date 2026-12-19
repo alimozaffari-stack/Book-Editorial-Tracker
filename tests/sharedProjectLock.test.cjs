@@ -174,7 +174,7 @@ test('stale lock inspection reads details and does not remove the lock automatic
   assert.equal(existsAfter.lock?.instanceId, 'stale-instance');
 });
 
-test('explicit FORCE UNLOCK removes lock with exact confirmation phrase', async () => {
+test('a fresh owner cannot be forced out even with the exact phrase', async () => {
   const root = tempRoot();
   const projectPath = path.join(root, 'shared-project.betp.json');
   createProjectFile(projectPath, 'Project');
@@ -188,10 +188,10 @@ test('explicit FORCE UNLOCK removes lock with exact confirmation phrase', async 
   assert.equal(rejected.ok, false);
 
   const forced = await lockPolicy.forceUnlockSharedProjectLock(token, 'instance-other', 'FORCE UNLOCK');
-  assert.equal(forced.ok, true);
+  assert.equal(forced.ok, false);
   const after = await lockPolicy.readSharedProjectLock(token);
   assert.equal(after.ok, true);
-  assert.equal(after.lock, null);
+  assert.equal(after.lock.instanceId, 'instance-owner');
 });
 
 test('two synthetic shared clients can rotate from first editor to second editor', async () => {
@@ -280,3 +280,88 @@ function validReplacementContents(name) {
     activity: [],
   });
 }
+
+test('new labels stop at 80 and historical locks through 120 remain occupied', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'book.betp.json');
+  const policy = createSharedProjectLockPolicy({ resolveFilePath: () => file });
+  for (const length of [81, 120, 121]) {
+    assert.equal((await policy.acquireSharedProjectLock('t', 'a'.repeat(length), 'one')).ok, false);
+    assert.equal(fs.existsSync(file + '.lock'), false);
+  }
+  const first = await policy.acquireSharedProjectLock('t', 'a'.repeat(80), 'one');
+  assert.equal(first.ok, true);
+  for (const length of [80, 81, 120, 121]) {
+    fs.writeFileSync(file + '.lock', JSON.stringify({ ...first.lock, editorLabel: 'a'.repeat(length) }));
+    assert.equal((await policy.readSharedProjectLock('t')).ok, length <= 120);
+    assert.equal((await policy.acquireSharedProjectLock('t', 'B', 'two')).ok, false);
+  }
+});
+
+test('heartbeat interruption and Windows replacement refusal preserve prior bytes or successor', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'book.betp.json');
+  const policy = createSharedProjectLockPolicy({ resolveFilePath: () => file });
+  const first = await policy.acquireSharedProjectLock('t', 'Owner', 'one');
+  const bytes = fs.readFileSync(file + '.lock');
+  for (const name of ['fsyncSync', 'renameSync']) {
+    const original = fs[name];
+    try {
+      fs[name] = () => { throw Object.assign(new Error('interrupted'), { code: 'EPERM' }); };
+      assert.equal((await policy.heartbeatSharedProjectLock('t', 'one')).ok, false);
+    } finally { fs[name] = original; }
+    assert.deepEqual(fs.readFileSync(file + '.lock'), bytes);
+  }
+  const original = fs.fsyncSync;
+  try {
+    fs.fsyncSync = fd => {
+      original(fd);
+      fs.writeFileSync(file + '.lock', JSON.stringify({ ...first.lock, instanceId: 'two' }));
+    };
+    assert.equal((await policy.heartbeatSharedProjectLock('t', 'one')).ok, false);
+  } finally { fs.fsyncSync = original; }
+  assert.equal((await policy.releaseSharedProjectLock('t', 'one')).ok, false);
+  assert.equal(policy.verifySharedProjectLock('t', 'two').ok, true);
+});
+
+test('recovery requires an unchanged stale observation, confirmation and preserved evidence', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'book.betp.json');
+  let clock = Date.now();
+  const policy = createSharedProjectLockPolicy({ resolveFilePath: () => file, now: () => new Date(clock).toISOString() });
+  const first = await policy.acquireSharedProjectLock('t', 'Editor', 'one');
+  const recover = (confirmed = true) => policy.forceUnlockSharedProjectLock('t', 'two', 'FORCE UNLOCK', first.lock, confirmed);
+  assert.equal((await recover()).ok, false);
+  clock += 600000;
+  assert.equal((await recover(false)).ok, false);
+  for (const invalid of ['', '{', JSON.stringify({ ...first.lock, instanceId: 'other' })]) {
+    fs.writeFileSync(file + '.lock', invalid);
+    assert.equal((await recover()).ok, false);
+    assert.equal(fs.readFileSync(file + '.lock', 'utf8'), invalid);
+  }
+  fs.writeFileSync(file + '.lock', JSON.stringify(first.lock));
+  assert.equal((await recover()).ok, true);
+  assert.equal(fs.existsSync(file + '.lock'), false);
+  const evidence = fs.readdirSync(root).filter(x => x.includes('.abandoned-'));
+  assert.equal(evidence.length, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, evidence[0]), 'utf8')), first.lock);
+});
+
+test('two policies refuse overlapping release, heartbeat and acquire operations, including an orphaned guard', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'book.betp.json');
+  const policies = [1, 2].map(() => createSharedProjectLockPolicy({ resolveFilePath: () => file }));
+  const [one, two] = policies;
+  const acquired = await Promise.all(policies.map((policy, i) => policy.acquireSharedProjectLock('t', 'Editor', String(i))));
+  assert.deepEqual(acquired.map(result => result.ok), [true, false]);
+  fs.mkdirSync(file + '.lock.operation');
+  assert.equal((await one.releaseSharedProjectLock('t', '0')).ok, false);
+  assert.equal((await one.heartbeatSharedProjectLock('t', '0')).ok, false);
+  assert.equal((await two.acquireSharedProjectLock('t', 'Other', '1')).ok, false);
+  assert.equal(one.verifySharedProjectLock('t', '0').ok, true);
+  assert.equal(fs.statSync(file + '.lock.operation').isDirectory(), true);
+});

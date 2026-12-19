@@ -1,3 +1,4 @@
+import { openUnderSharedLock } from './storage/sharedProjectLockState';
 import { allTasks, type TaskReportCategory } from './domain/remainingTasks';
 import React, { useRef, useState, useEffect } from 'react';
 import { Chapter, ChapterStageRecord, PublisherCommand, ProjectRecordLink, ProjectState } from './types';
@@ -113,11 +114,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const [chapterFolderError, setChapterFolderError] = useState<string | null>(null);
   const [chapterFolderRetryBusy, setChapterFolderRetryBusy] = useState(false);
   const [recoveryMessage, setRecoveryMessage] = useState('');
-  const [sharedProjectLock, setSharedProjectLock] = useState<{
-    editorLabel: string;
-    acquiredAt: string;
-    heartbeatAt: string;
-  } | null>(null);
+  const [sharedProjectLock, setSharedProjectLock] = useState<SharedProjectLock | null>(null);
   const [sharedProjectCanEdit, setSharedProjectCanEdit] = useState(false);
   const [sharedProjectFileToken, setSharedProjectFileToken] = useState('');
   const [sharedForceUnlockText, setSharedForceUnlockText] = useState('');
@@ -668,7 +665,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   };
 
   const handleForceUnlockSharedProject = async () => {
-    if (!sharedProjectFileToken) return;
+    if (!sharedProjectFileToken || !sharedProjectLock || sharedProjectCanEdit) return;
     setStorageBusy(true);
     setRuntimeError(null);
     try {
@@ -676,6 +673,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         sharedProjectFileToken,
         sharedInstanceId.current,
         sharedForceUnlockText,
+        sharedProjectLock,
       );
       if (!result?.ok) throw new Error(result?.message || 'Shared project lock could not be released.');
       if (!window.editorialTracker?.acquireSharedProjectLock) {
@@ -692,10 +690,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         setSharedProjectLock(fallback?.ok ? fallback.lock ?? null : lockResult.lock ?? null);
         throw new Error(lockResult.message || 'Another editor acquired the shared project lock.');
       }
-      const sharedBackend = backend as typeof backend & { setCanEdit?: (value: boolean, message?: string) => void };
-      sharedBackend?.setCanEdit?.(true);
-      setSharedProjectCanEdit(true);
-      setSharedProjectLock(lockResult.lock ?? null);
+      await openSharedWriter(actorLabel, sharedProjectFileToken, lockResult.lock ?? null);
 
       setSharedForceUnlockText('');
       setSetupMessage('Shared project unlocked and opened for editing.');
@@ -720,7 +715,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     initialHash?: string,
     sharedOpenState?: {
       canEdit: boolean;
-      sharedLock: { editorLabel: string; acquiredAt: string; heartbeatAt: string } | null;
+      sharedLock: SharedProjectLock | null;
       message?: string;
     },
   ) => {
@@ -728,31 +723,11 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     setStorageKind(mode);
     setLocalEditorLabel(editorLabel);
 
-    let canEditShared = true;
-    let sharedLock: { editorLabel: string; acquiredAt: string; heartbeatAt: string } | null = null;
-
+    const canEditShared = sharedOpenState?.canEdit ?? false;
     if (mode === 'shared-folder') {
-      if (sharedOpenState) {
-        canEditShared = sharedOpenState.canEdit;
-        sharedLock = sharedOpenState.sharedLock;
-        if (!sharedOpenState.canEdit && sharedOpenState.message) {
-          setRuntimeError(sharedOpenState.message);
-        }
-      } else {
-        if (!window.editorialTracker?.acquireSharedProjectLock) {
-          throw new Error('Shared project locking API is unavailable.');
-        }
-        const lockResult = await window.editorialTracker.acquireSharedProjectLock(fileToken, editorLabel, sharedInstanceId.current);
-        if (!lockResult.ok) {
-          canEditShared = false;
-          if (lockResult.lock) sharedLock = lockResult.lock;
-          setRuntimeError(lockResult.message || 'Shared project acquired in read-only mode.');
-        } else {
-          if (lockResult.lock) sharedLock = lockResult.lock;
-        }
-      }
+      if (!canEditShared && sharedOpenState?.message) setRuntimeError(sharedOpenState.message);
       setSharedProjectFileToken(fileToken);
-      setSharedProjectLock(sharedLock);
+      setSharedProjectLock(sharedOpenState?.sharedLock ?? null);
       setSharedProjectCanEdit(canEditShared);
     }
 
@@ -827,6 +802,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
     return configuredBackend;
   };
+
+  const openSharedWriter = (editorLabel: string, token: string, lock: SharedProjectLock | null) =>
+    openUnderSharedLock(window.editorialTracker!, token, sharedInstanceId.current, (contents, hash) =>
+      openPortableBackend('shared-folder', editorLabel, contents, token, hash, { canEdit: true, sharedLock: lock }));
 
   const openLocalProject = (editorLabel: string, contents: string, fileToken: string, initialHash: string) =>
     openPortableBackend('local-file', editorLabel, contents, fileToken, initialHash);
@@ -985,10 +964,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         setActiveTab('dashboard');
         return;
       }
-      await openPortableBackend('shared-folder', editorLabel, result.contents, result.fileToken, opened.originalHash, {
-        canEdit: true,
-        sharedLock: lockResult.lock ?? null,
-      });
+      await openSharedWriter(editorLabel, result.fileToken, lockResult.lock ?? null);
       if (forImport) handleProjectChoice('scan-existing-folder');
       else setActiveTab('dashboard');
       setSetupMessage('Shared project opened for editing.');
@@ -1108,7 +1084,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         {isSharedMode && !sharedProjectCanEdit && sharedProjectLock && (
           <div className="px-6 pt-3">
             <p className="text-sm text-amber-800">Current shared lock owner: {sharedProjectLock.editorLabel} (acquired {new Date(sharedProjectLock.acquiredAt).toLocaleString()})</p>
-            <p className="mt-2 text-xs text-amber-900">This editor mode is read-only. Use FORCE UNLOCK only for confirmed abandoned locks.</p>
+            <p className="mt-2 text-xs text-amber-900">Last heartbeat {new Date(sharedProjectLock.heartbeatAt).toLocaleString()}. Stay read-only unless all editors have confirmed closure, sync has finished and at least five minutes have passed. A sleeping device may still hold this book.</p>
             <label className="mt-2 block text-xs text-amber-900">
               Type FORCE UNLOCK
               <input

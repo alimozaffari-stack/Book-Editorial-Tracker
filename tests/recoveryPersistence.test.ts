@@ -1,3 +1,4 @@
+import { openUnderSharedLock } from '../src/storage/sharedProjectLockState';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LocalFileTrackerBackend } from '../src/storage/LocalFileTrackerBackend';
@@ -311,3 +312,41 @@ for (const shared of [false, true]) {
     assert.equal(f.disk().chapters[0].title, 'A');
   });
 }
+
+test('shared opening uses the revision saved between selection and acquisition, including after takeover', async () => {
+  const prior = fixture(true);
+  const picked = serializePortableProjectFile(prior.disk());
+  await prior.backend.saveChapter(chapter('concurrent'), 0, 'editor');
+  let latest = serializePortableProjectFile(prior.disk());
+  assert.notEqual(latest, picked);
+  let releases = 0;
+  let owned = true;
+  const api = {
+    readCurrentProject: async () => latest, verifySharedProjectLock: async () => ({ ok: owned }),
+    releaseSharedProjectLock: async () => { if (owned) releases++; return { ok: owned }; },
+  };
+  await openUnderSharedLock(api, 't', 'two', async (contents, initialHash) => {
+    const options = { contents, initialHash, fileToken: 't', canEdit: true, instanceId: 'two',
+      fileApi: { verifySharedOwnership: api.verifySharedProjectLock, saveSharedProjectFileAs: async () => ({ cancelled: true }),
+        saveSharedProjectFile: async (_token: string, _owner: string, hash: string, revision: number, next: string) => {
+          assert.equal(hash, await hashPortableProjectContents(latest));
+          assert.equal(revision, 1);
+          assert.deepEqual(parsePortableProjectFile(next).chapters.map(c => c.id).sort(), ['concurrent', 'mine']);
+          return { ok: true, hash: 'saved', message: 'Saved' };
+        } } };
+    for (const n of [81, 120, 121]) assert.throws(() => new SharedFolderTrackerBackend({ ...options, editorLabel: 'e'.repeat(n) }));
+    const backend = new SharedFolderTrackerBackend({ ...options, editorLabel: 'e'.repeat(80) });
+    await backend.saveChapter(chapter('mine'), 0, 'editor');
+  });
+  assert.equal(releases, 0);
+  owned = false;
+  let opened = false;
+  const attempt = () => openUnderSharedLock(api, 't', 'two', async () => { opened = true; });
+  await assert.rejects(attempt(), /ownership changed/);
+  assert.equal(releases, 0);
+  owned = true;
+  latest = '{';
+  await assert.rejects(attempt(), /valid JSON/);
+  assert.equal(opened, false);
+  assert.equal(releases, 1);
+});

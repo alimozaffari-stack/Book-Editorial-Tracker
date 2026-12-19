@@ -416,14 +416,14 @@ When the screen identifies a current shared lock owner, another editor is consid
 
 ### Force unlock
 
-Use **Force unlock shared project** only when you have confirmed that the named editor's application is closed or abandoned.
+Ask every editor to close the book, including on sleeping or disconnected devices. Wait for synchronisation and keep a separate backup. Five minutes without a heartbeat only makes recovery available. It cannot prove that an editor has stopped working.
 
-1. Confirm with the editor or check that their application is no longer running.
-2. Type `FORCE UNLOCK` exactly.
-3. Select **Force unlock shared project**.
-4. The repaired current build reacquires the lock for the current application and reports `Shared project unlocked and opened for editing.`
+1. Check the displayed owner and heartbeat. If anyone is unavailable, stay read-only.
+2. Type `FORCE UNLOCK`, select **Force unlock shared project** and confirm closure in the second prompt.
+3. Tracker checks the owner and timestamps again. If unchanged and old enough, it preserves the old lock under a unique `.abandoned-` name and attempts to acquire a new lock. Editing starts only after rereading and validating the current project. Reopen if another editor got there first.
+4. If a lock is unreadable or a `.lock.operation` directory persists after a crash, stay read-only. Have the project custodian verify closure everywhere, preserve the original files and investigate on a separate copy. Never clear a guard just because it is old.
 
-Do not use force unlock merely because you want to edit sooner. It is not a merge tool and cannot make two simultaneous edits safe.
+The automated checks cover cooperating clients on one Windows filesystem. Synced replicas can disagree about ownership. Use a coordinated handoff, with one editor at a time, and keep all editors on the same version.
 
 ### If a save is blocked
 

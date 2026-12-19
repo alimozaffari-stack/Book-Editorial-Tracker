@@ -228,7 +228,21 @@ ipcMain.handle('release-shared-project-lock', async (_event, fileToken, instance
   return result;
 });
 ipcMain.handle('read-shared-project-lock', async (_event, fileToken) => sharedProjectLockPolicy().readSharedProjectLock(fileToken));
-ipcMain.handle('force-unlock-shared-project-lock', async (_event, fileToken, instanceId, confirmationText) => sharedProjectLockPolicy().forceUnlockSharedProjectLock(fileToken, instanceId, confirmationText));
+ipcMain.handle('force-unlock-shared-project-lock', async (event, fileToken, instanceId, confirmationText, observed) => {
+  const active = activeProjectBySender.get(event.sender);
+  if (active?.storageMode !== 'shared' || active.fileToken !== fileToken || !observed || confirmationText !== 'FORCE UNLOCK') {
+    return { ok: false, message: 'Inspect the active shared project and type FORCE UNLOCK.' };
+  }
+  const answer = await dialog.showMessageBox({
+    type: 'warning', buttons: ['Stay read-only', 'All editors confirmed closure'], defaultId: 0, cancelId: 0,
+    message: 'Have you contacted every editor and confirmed this book is closed everywhere?',
+    detail: 'A delayed heartbeat may mean a sleeping or disconnected computer. Wait for synchronisation and preserve a copy before recovery. The old lock will be kept beside the book.',
+  });
+  if (answer.response !== 1 || activeProjectBySender.get(event.sender) !== active) {
+    return { ok: false, message: 'Recovery cancelled or the active book changed.' };
+  }
+  return sharedProjectLockPolicy().forceUnlockSharedProjectLock(fileToken, instanceId, confirmationText, observed, true);
+});
 ipcMain.handle('save-shared-project-file', async (_event, payload) => sharedProjectLockPolicy().saveSharedProjectFile(
   payload?.fileToken,
   payload?.instanceId,

@@ -89,7 +89,9 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
   private readOnlyMessage = READ_ONLY_MESSAGE;
 
   constructor(options: SharedFolderTrackerBackendOptions) {
-    if (!options.editorLabel.trim()) throw new Error('A shared editor label is required.');
+    if (!options.editorLabel.trim() || options.editorLabel.trim().length > 80 || /[\x00-\x1f\x7f]/.test(options.editorLabel.trim())) {
+      throw new Error('Enter a shared editor name of 1 to 80 characters.');
+    }
     if (!options.instanceId.trim()) throw new Error('A shared editor instance id is required.');
     this.fileToken = options.fileToken;
     this.editorLabel = options.editorLabel.trim();
