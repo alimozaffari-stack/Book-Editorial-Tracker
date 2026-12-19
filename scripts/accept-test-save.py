@@ -8,6 +8,9 @@ import time
 
 pid = int(sys.argv[1])
 target = Path(sys.argv[2])
+action = sys.argv[3] if len(sys.argv) > 3 else 'save'
+if action not in ('save', 'cancel', 'close'):
+    raise ValueError('Unknown window action')
 if not target.is_absolute() or target.exists() or not (target.parent / 'acceptance.log').is_file():
     raise ValueError('Supply a new file inside the acceptance output directory')
 logging.basicConfig(filename=target.parent / 'dialogs.log', level=logging.INFO, format='%(asctime)s %(message)s')
@@ -37,10 +40,13 @@ def kind(handle):
 def collect(handle, _):
     owner = wt.DWORD()
     user.GetWindowThreadProcessId(handle, ct.byref(owner))
-    if owner.value == pid and kind(handle) == '#32770' and user.IsWindowVisible(handle):
+    if action == 'close':
+        if owner.value == pid and kind(handle) == 'Chrome_WidgetWin_1' and user.IsWindowVisible(handle):
+            windows.append(handle)
+    elif owner.value == pid and kind(handle) == '#32770' and user.IsWindowVisible(handle):
         title = ct.create_unicode_buffer(256)
         user.SendMessageW(handle, 0x000D, len(title), title)
-        if title.value in {'Save Book Editorial Tracker project file', 'Save compiled manuscript',
+        if title.value in {'Save Book Editorial Tracker project file', 'Save compiled manuscript', 'Save verified project copy',
                            'Save Book Editorial Tracker export', 'Save a v0.6.2 recovery copy before changing this project'}:
             windows.append(handle)
     return True
@@ -60,6 +66,11 @@ for attempt in range(100):
     user.EnumWindows(collect, 0)
     if len(windows) == 1:
         dialog = windows[0]
+        if action in ('cancel', 'close'):
+            if not user.PostMessageW(dialog, 0x0010, 0, 0):
+                break
+            logging.info('action=%s WM_CLOSE processed=1 matched=1 failures=0', action)
+            sys.exit(0)
         user.EnumChildWindows(dialog, collect_edit, 0)
         button = user.GetDlgItem(dialog, 1)
         if button and len(edits) == 1:

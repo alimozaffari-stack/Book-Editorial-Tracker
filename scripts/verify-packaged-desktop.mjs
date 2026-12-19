@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { buildDocx } from '../electron/manuscript-compiler.cjs';
 import JSZip from 'jszip';
 
-const [exe, output, variant, revision, capacity] = process.argv.slice(2);
+const [exe, output, variant, revision, scenario] = process.argv.slice(2);
 if (!path.isAbsolute(exe) || !path.isAbsolute(output) || fs.existsSync(output)
     || !['public','team'].includes(variant) || !/^[a-f0-9]{40}$/.test(revision)
     || !fs.statSync(exe).isFile() || /[\\/]portable-exe/i.test(exe)) throw Error('Supply an unpacked Forge executable, fresh absolute output folder, variant and full SHA.');
@@ -39,17 +39,17 @@ async function waitFor(fn,label,ms=15000) {
   }
   throw Error('Timed out waiting for '+label);
 }
-async function launch(name) {
+async function launch(name, localFile=file) {
   const profile=path.join(output,name);
   fs.mkdirSync(profile);
   const local=randomUUID(), token=randomUUID(), publisher=randomUUID();
   writeNew(path.join(profile,'project-file-tokens.json'),JSON.stringify({
-    [local]:{filePath:file,mode:'local'}, [token]:{filePath:shared,mode:'shared'},
+    [local]:{filePath:localFile,mode:'local'}, [token]:{filePath:shared,mode:'shared'},
     [publisher]:{filePath:path.join(bookDir,'Publisher.betp.json'),mode:'local'},
   }));
   const launched=Date.now();
   const child=spawn(exe,['--user-data-dir='+profile,'--remote-debugging-port=0','--disable-single-instance'],{
-    cwd:profile,windowsHide:true,env:{...process.env,APPDATA:profile,LOCALAPPDATA:profile},
+    cwd:profile,windowsHide:!['heartbeat','ownership'].includes(scenario),env:{...process.env,APPDATA:profile,LOCALAPPDATA:profile},
     stdio:['ignore','ignore','pipe'],
   });
   children.push(child);
@@ -89,7 +89,7 @@ async function launch(name) {
     return result.result.value;
   }
   const api=(method,...args)=>evaluate('window.editorialTracker.'+method+'(...'+JSON.stringify(args)+')');
-  await waitFor(()=>evaluate("document.body?.innerText.includes('Synthetic.betp.json')"),'recent synthetic project');
+  await waitFor(()=>evaluate('document.body?.innerText.includes('+JSON.stringify(path.basename(localFile))+')'),'recent synthetic project');
   const version=JSON.parse(fs.readFileSync(path.join(import.meta.dirname,'..','package.json'),'utf8')).version;
   assert.equal(await evaluate("document.querySelector('meta[name=bet-renderer]').content"),variant+':'+version+':'+revision);
   assert.equal(await evaluate("typeof require + typeof process + typeof window.editorialTracker.invoke"),'undefinedundefinedundefined');
@@ -130,7 +130,7 @@ async function acceptance(a) {
 
 async function click(c,text) {
   const query = '[...document.querySelectorAll("button")].find(b=>!b.disabled && b.innerText.trim().startsWith('+JSON.stringify(text)+'))';
-  try { await waitFor(()=>c.evaluate('!!('+query+')'),text,capacity ? 30000 : 5000); }
+  try { await waitFor(()=>c.evaluate('!!('+query+')'),text,scenario ? 30000 : 5000); }
   catch (error) { log(await c.evaluate('document.body.innerText.slice(0,1200)')); throw error; }
   await c.evaluate('('+query+').click()');
 }
@@ -139,10 +139,13 @@ async function enter(c,selector,value) {
   await c.evaluate('document.querySelector('+JSON.stringify(selector)+').select()');
   await c.send('Input.insertText',{text:value});
 }
-async function saveDialog(c,target) {
-  const helper=spawnSync('rtk',['proxy','python',path.join(import.meta.dirname,'accept-test-save.py'),String(c.child.pid),target],
+function nativeAction(c,action,target=path.join(output,'unused.json')) {
+  const helper=spawnSync('rtk',['proxy','python',path.join(import.meta.dirname,'accept-test-save.py'),String(c.child.pid),target,action],
     {encoding:'utf8',timeout:15000,windowsHide:true});
   assert.equal(helper.status,0,helper.stderr);
+}
+async function saveDialog(c,target) {
+  nativeAction(c,'save',target);
   await waitFor(()=>fs.existsSync(target),'save '+target);
 }
 
@@ -311,7 +314,7 @@ async function lostOwnership() {
     const title='#chapter-form input[name=title]';
     await enter(a,title,'Retain my draft');
     const originalLock=fs.readFileSync(lock);
-    if(capacity==='heartbeat') {
+    if(scenario==='heartbeat') {
       // Hold only the disposable book operation guard across one real heartbeat.
       const guard=lock+'.operation';
       fs.mkdirSync(guard);
@@ -321,18 +324,35 @@ async function lostOwnership() {
     } else {
       fs.renameSync(lock,path.join(output,'prior-lock.json'));
       writeNew(lock,JSON.stringify({...JSON.parse(originalLock),instanceId:'successor',editorLabel:'Second'}));
-      await click(a,'Save Changes');
+      const frozen=await a.evaluate(`(async()=>{
+        document.querySelector('button[form="chapter-form"]').click();
+        await Promise.resolve();
+        const field=document.querySelector('#chapter-form input[name=title]');
+        field.focus();
+        return field.matches(':disabled') && document.activeElement!==field;
+      })()`);
+      assert.equal(frozen,true,'chapter fields must freeze during save');
     }
     await waitFor(()=>visible('Your unsaved draft is still here'),'retained draft');
+    assert.equal(await a.evaluate(`[...document.querySelectorAll('#chapter-form button')].some(b=>
+      b.textContent.includes('Choose approved Word file') && b.matches(':disabled'))`),true);
+    await a.send('Input.insertText',{text:'unwanted change'});
     assert.ok(await a.evaluate('document.querySelector(\'textarea[aria-label="Unsaved chapter changes"]\').value.includes("Retain my draft")'));
     assert.equal(await a.evaluate('!window.dispatchEvent(new Event("beforeunload",{cancelable:true}))'),true);
+    nativeAction(a,'close');
+    await delay(1600);
+    assert.equal(a.child.exitCode,null);
+    assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(title)+').value'),'Retain my draft');
+    pass('native WM_CLOSE retained dirty chapter after lock loss');
     await a.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-    await click(a,'Keep editing');
+    await click(a,'Return to draft');
     await click(a,'Back to Chapters');
-    await click(a,'Keep editing');
+    await waitFor(()=>visible('Escape returns to the draft'),'draft choices');
+    await a.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await waitFor(async()=>!await visible('Escape returns to the draft'),'escape keeps draft');
     assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(title)+').value'),'Retain my draft');
     pass('read-only draft retained through Escape, Close and cancellable beforeunload');
-    if(capacity==='heartbeat') {
+    if(scenario==='heartbeat') {
       await click(a,'Back to Chapters');
       await click(a,'Discard changes');
       await click(a,'Close project');
@@ -343,9 +363,15 @@ async function lostOwnership() {
       pass('same window regained editing after interrupted heartbeat and explicit discard');
     } else {
       const copy=path.join(output,'draft.betp.json');
-      await a.evaluate('document.querySelector(\'dialog[open] textarea[aria-label="Unsaved chapter changes"]\').parentElement.querySelector("button").click()');
+      await a.evaluate('[...document.querySelectorAll("dialog[open] button")].find(b=>b.innerText.trim()==="Save As conflict copy").click()');
+      nativeAction(a,'cancel');
+      await waitFor(()=>visible('Copy cancelled.'),'cancel preserves draft');
+      assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(title)+').value'),'Retain my draft');
+      await click(a,'Back to Chapters');
+      await click(a,'Close draft and keep pending edit');
+      await click(a,'Save As conflict copy');
       await saveDialog(a,copy);
-      await waitFor(()=>a.evaluate('!document.querySelector("dialog[open]")'),'conflict copy opened');
+      await waitFor(()=>visible('Conflict copy saved and opened'),'conflict copy opened');
       assert.equal(JSON.parse(fs.readFileSync(copy)).chapters[0].title,'Retain my draft');
       assert.equal(JSON.parse(fs.readFileSync(lock)).instanceId,'successor');
       pass('verified separate draft after pre-write ownership loss, successor lock retained');
@@ -357,11 +383,116 @@ async function lostOwnership() {
   }
 }
 
+async function repairChecks() {
+  if (scenario.startsWith('compact')) {
+    const event={id:'A',actorEmail:'Test',action:'chapter-updated',summary:'x'};
+    const obj={...original,activity:[event]};
+    const limit=25*1024*1024;
+    event.summary+='a'.repeat(limit-Buffer.byteLength(JSON.stringify(obj)));
+    const seed=JSON.stringify(obj);
+    assert.equal(Buffer.byteLength(seed),limit);
+    const source=scenario==='compact' ? file : shared;
+    writeNew(source,seed);
+    writeNew(source===file ? shared : file,JSON.stringify(original));
+    const linked=path.join(bookDir,'preserve.docx');
+    const bytes=await buildDocx('Preserve this manuscript',[],{});
+    writeNew(linked,bytes);
+    const a=await launch('alpha');
+    const visible=text=>a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')');
+    await enter(a,'#project-editor-name','Reviewer'.repeat(9));
+    await click(a,path.basename(source));
+    await click(a,'Backups & intake');
+    await click(a,'Save JSON backup');
+    await waitFor(()=>visible('26,214,485 bytes'),'specific size refusal');
+    const copy=path.join(output,'verified.betp.json');
+    await click(a,'Save verified project copy');
+    nativeAction(a,'cancel');
+    await waitFor(()=>visible('Copy cancelled.'),'cancel');
+    assert.equal(fs.existsSync(copy),false);
+    await click(a,'Save verified project copy');
+    await saveDialog(a,copy);
+    await waitFor(()=>visible('Verified project copy saved'),'verified copy');
+    assert.ok(fs.readFileSync(copy,'utf8')===seed);
+    const b=await launch('beta',copy);
+    await enter(b,'#project-editor-name','Verifier');
+    await click(b,path.basename(copy));
+    await waitFor(()=>b.evaluate("document.body.innerText.includes('Project & Help')"),'reopened project');
+    assert.ok(fs.readFileSync(copy,'utf8')===seed);
+    pass('exact compact backup overflow, cancellation, byte copy and separate reopen');
+    if(source===shared) {
+      const lock=shared+'.lock';
+      const before=JSON.parse(fs.readFileSync(lock));
+      fs.renameSync(lock,path.join(output,'held-lock.json'));
+      writeNew(lock,JSON.stringify({...before,instanceId:'successor',editorLabel:'Second'}));
+      await click(a,'Save verified project copy');
+      await waitFor(()=>visible('Copy not verified'),'shared ownership refusal');
+      assert.equal(JSON.parse(fs.readFileSync(lock)).instanceId,'successor');
+    } else {
+      fs.renameSync(file,path.join(output,'prior.betp.json'));
+      writeNew(file,JSON.stringify(original));
+      await click(a,'Save verified project copy');
+      await waitFor(()=>visible('saved project changed'),'stale refusal');
+      assert.equal(fs.readFileSync(file,'utf8'),JSON.stringify(original));
+    }
+    assert.deepEqual(fs.readFileSync(linked),bytes);
+    await click(a,'Close project');
+    await waitFor(()=>visible('Book projects'),'closed source');
+    pass('changed source or successor lock blocked another copy');
+    return;
+  }
+  writeNew(file,JSON.stringify(original));
+  writeNew(shared,JSON.stringify(original));
+  const chapters=[];
+  for(const id of ['CH01','CH02']) {
+    const name=id+'.docx';
+    let bytes;
+    if(scenario==='word') {
+      const dir=process.argv[7];
+      assert.ok(path.isAbsolute(dir),'Supply the synthetic Word fixture directory');
+      bytes=fs.readFileSync(path.join(dir,'source-'+Number(id.slice(2))+'.docx'));
+    } else {
+      const zip=await JSZip.loadAsync(await buildDocx('Source '+id,[],{}));
+      if(id==='CH02') {
+        const xml=await zip.file('word/document.xml').async('string');
+        const choice='<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><mc:Choice Requires="m"><w:r><w:t>Private note</w:t></w:r></mc:Choice><mc:Fallback><w:r><w:t>Public version</w:t></w:r></mc:Fallback></mc:AlternateContent>';
+        zip.file('word/document.xml',xml.replace('<w:body>','<w:body><w:p>'+choice+'</w:p>'));
+      }
+      bytes=await zip.generateAsync({type:'nodebuffer'});
+    }
+    writeNew(path.join(bookDir,name),bytes);
+    chapters.push({id,title:'Synthetic chapter '+Number(id.slice(2)),publisherManuscriptAcceptance:'accepted',
+      editorialWorkScope:'contributor',editorialWorkStatus:'settled',manuscriptReadyFile:name,manuscriptReadyFileSha256:hash(bytes)});
+  }
+  const raw=JSON.stringify({...original,chapters});
+  writeNew(path.join(bookDir,'Publisher.betp.json'),raw);
+  const a=await launch('alpha');
+  await a.api('openRecentProject',a.publisher,'local');
+  for(const mode of scenario==='word' ? ['publisher'] : ['publisher','stages']) {
+    const request={mode,publisherHandoffConfirmed:true,format:scenario==='word'?'docx':'md',projectName:'Word evidence',
+      projectContext:{fileToken:a.publisher,storageMode:'local',expectedProjectRevision:0,expectedProjectHash:hash(raw)},
+      chapters:chapters.map(c=>({id:c.id,title:c.title,source:{stage:mode==='publisher'?'publisher-ready-file':'final-manuscript',sourceRelativePath:c.manuscriptReadyFile,sourceSha256:c.manuscriptReadyFileSha256}}))};
+    const before=fs.readdirSync(output);
+    const pending=a.api('compileManuscript',request);
+    if(scenario==='word') {
+      await Promise.all([pending,delay(600).then(()=>saveDialog(a,path.join(output,'compiled.docx')))]);
+      pass('two-chapter Word handoff');
+    } else {
+      await assert.rejects(pending,/CH02: Resolve alternate Word content/i);
+      assert.deepEqual(fs.readdirSync(output),before);
+      pass(mode+' named CH02 and refused conflicting Word alternatives');
+    }
+    for(const c of chapters) assert.equal(hash(fs.readFileSync(path.join(bookDir,c.manuscriptReadyFile))),c.manuscriptReadyFileSha256);
+  }
+}
+
 try {
-  log('input='+exe+' output='+output+' revision='+revision+' profile='+(capacity || 'acceptance'));
-  if (capacity==='heartbeat' || capacity==='ownership') {
+  log('input='+exe+' output='+output+' revision='+revision+' profile='+(scenario || 'acceptance'));
+  if (scenario==='heartbeat' || scenario==='ownership') {
     await lostOwnership();
-  } else if (capacity) {
+  } else if (['compact','compact-shared','markdown','word'].includes(scenario)) {
+    await repairChecks();
+  } else if (scenario) {
+    const capacity=scenario;
     writeNew(shared,JSON.stringify(original));
     const {volume,measure}=await import('./desktop-capacity.mjs');
     const seed=volume(original,capacity);
