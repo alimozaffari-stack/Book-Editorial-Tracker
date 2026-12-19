@@ -22,7 +22,9 @@ export const PORTABLE_PROJECT_VERSION = 1;
 export const MAX_PORTABLE_PROJECT_BYTES = 25 * 1024 * 1024;
 export const MAX_PORTABLE_CHAPTERS = 50;
 export const MAX_PORTABLE_STAGE_RECORDS_PER_CHAPTER = 100;
-export const MAX_PORTABLE_ACTIVITY_RECORDS = 5000;
+// The old reader rejected 5,001 events regardless of their size. The limit
+// on current files is the UTF-8 byte budget shared with the main process.
+const LEGACY_ACTIVITY_LIMIT = 5000;
 
 function isIsoTimestamp(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(value) && !Number.isNaN(Date.parse(value));
@@ -61,7 +63,8 @@ const eventProse = new Set(['summary']);
 const projectProse = new Set(['name']);
 
 export function requiresNewerReader(file: PortableProjectFile): boolean {
-  return hasUnsafeReference(file.project.name)
+  return file.activity.length > LEGACY_ACTIVITY_LIMIT
+    || hasUnsafeReference(file.project.name)
     || file.chapters.some(ch => [...chapterProse].some(key => {
       const value = ch[key];
       return typeof value === 'string' && hasUnsafeReference(value);
@@ -132,7 +135,6 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
   if (!Array.isArray(file.chapters)) throw new Error('Invalid chapter records.');
   if (file.chapters.length > MAX_PORTABLE_CHAPTERS) throw new Error('A portable project file may contain at most 50 chapters.');
   if (!Array.isArray(file.activity)) throw new Error('Invalid activity records.');
-  if (file.activity.length > MAX_PORTABLE_ACTIVITY_RECORDS) throw new Error('A portable project file may contain at most 5000 activity records.');
   const chapters = file.chapters.map(validateChapter);
   if (project.publisherEvents?.length) {
     const review = publisherReviewState(project.publisherEvents);

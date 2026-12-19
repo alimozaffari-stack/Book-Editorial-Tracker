@@ -149,7 +149,23 @@ test('portable project file enforces all stated count limits', () => {
     summary: `Updated ${index}`,
     clientAt: '2026-01-01T00:00:00.000Z',
   }));
-  assert.throws(() => validatePortableProjectFile(portable({ activity })), /at most 5000 activity records/);
+  assert.deepEqual(parsePortableProjectFile(serializePortableProjectFile(portable({ activity }))).activity, activity);
+});
+
+test('the 25 MiB boundary counts UTF-8 bytes, including multibyte summaries', () => {
+  const file = portable({ chapters: [] });
+  file.activity[0].summary = '編集';
+  const limit = 25 * 1024 * 1024;
+  const original = serializePortableProjectFile(file);
+  file.activity[0].summary += 'x'.repeat(limit - Buffer.byteLength(original) - 1);
+  assert.equal(Buffer.byteLength(serializePortableProjectFile(file)), limit - 1);
+  file.activity[0].summary += 'y';
+  const exact = serializePortableProjectFile(file);
+  assert.equal(Buffer.byteLength(exact), limit);
+  assert.equal(parsePortableProjectFile(exact).activity[0].summary, file.activity[0].summary);
+  assert.throws(() => parsePortableProjectFile(exact + ' '), /25 MiB/);
+  file.activity[0].summary += 'z';
+  assert.throws(() => serializePortableProjectFile(file), /25 MiB/);
 });
 
 test('portable project file enforces the serialized size limit', () => {

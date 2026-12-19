@@ -1,4 +1,5 @@
 import { ProjectState } from '../types';
+import { MAX_PORTABLE_PROJECT_BYTES } from '../storage/projectFileFormat';
 
 export type ExportDocument = Record<string, unknown>;
 
@@ -24,6 +25,19 @@ export function buildProjectBackup(input: BackupInput) {
       auditEvents: input.auditEvents,
     },
   };
+}
+
+// The v2 collections wrapper indents each event further than the project file.
+// Keep a near-limit backup readable by the restore path without dropping events.
+export function serializeProjectBackup(backup: ReturnType<typeof buildProjectBackup>): string {
+  const pretty = JSON.stringify(backup, null, 2) + '\n';
+  const encoder = new TextEncoder();
+  if (encoder.encode(pretty).byteLength <= MAX_PORTABLE_PROJECT_BYTES) return pretty;
+  const compact = JSON.stringify(backup);
+  if (encoder.encode(compact).byteLength > MAX_PORTABLE_PROJECT_BYTES) {
+    throw new Error('The backup exceeds 25 MiB. Keep a separate copy of the project file and its linked documents.');
+  }
+  return compact;
 }
 
 function escapeCsv(value: unknown): string {

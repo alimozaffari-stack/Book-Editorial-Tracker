@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildProjectBackup, chaptersToCsv, timestampedBackupFilename } from '../src/utils/backupExport';
+import { buildProjectBackup, chaptersToCsv, serializeProjectBackup, timestampedBackupFilename } from '../src/utils/backupExport';
+import { restoreBackup } from '../src/storage/restoreBackup';
+import { MAX_PORTABLE_PROJECT_BYTES, serializePortableProjectFile } from '../src/storage/projectFileFormat';
+
+test('near-limit v2 backup drops only formatting and restores all events', () => {
+  const at = '2026-01-01T00:00:00.000Z';
+  const project = { name: 'Book', generationId: 'g1', startedAt: at, startedBy: 'A', updatedAt: at };
+  const auditEvents = Array.from({ length: 6000 }, (_, i) => ({ id: String(i), actorEmail: 'A', action: 'edit', summary: 'edit' }));
+  const backup = buildProjectBackup({ project, chapters: [], users: [], auditEvents, exportedAt: at, exportedBy: 'A' });
+  auditEvents[0].summary += 'x'.repeat(MAX_PORTABLE_PROJECT_BYTES - Buffer.byteLength(JSON.stringify(backup, null, 2)) + 1);
+  const restored = restoreBackup(serializeProjectBackup(backup));
+  assert.deepEqual(restored.activity, auditEvents);
+  assert.ok(Buffer.byteLength(serializePortableProjectFile(restored)) <= MAX_PORTABLE_PROJECT_BYTES);
+  auditEvents[0].summary += 'x'.repeat(1024 * 1024);
+  assert.throws(() => serializeProjectBackup(backup), /exceeds 25 MiB/);
+});
 
 test('builds a versioned project backup with document ids and metadata', () => {
   const backup = buildProjectBackup({

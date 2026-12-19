@@ -337,6 +337,8 @@ Select **Export activity CSV** to save the currently relevant activity report, t
 
 ### Working with editors using v0.6.2
 
+The project keeps its entire activity history in one file. The first save crossing 5,000 events also requires a recovery copy because v0.6.2 rejects longer histories. The 25 MiB file limit still applies. At 20 MiB, save a fresh JSON backup and preserve a copy of the project and linked documents. A near-limit JSON backup may use compact formatting. This changes no records.
+
 Before saving literal paths, backslashes or leading slashes in editorial prose, update every editor's copy of Tracker. Version 0.6.2 can reject that text even in an unchanged project format. At the first incompatible edit Tracker asks you to save a separate copy of the previous project. Choose a new filename outside your working book. Cancelling leaves the original file unchanged.
 
 Keep the newer file and all linked documents. To return to v0.6.2, work from a duplicate of the earlier copy with the matching document tree. It excludes the triggering edit and subsequent work. Use the newer Tracker to recover those later records. Never overwrite either version during recovery.

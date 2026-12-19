@@ -62,6 +62,7 @@ export class LocalFileTrackerBackend implements TrackerBackend {
   readonly supportsConcurrentEditing = false;
   private file: PortableProjectFile;
   private currentHash?: string;
+  private fileBytes: number;
   private pendingRecoveryContents?: string;
   private mutationQueue: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(snapshot: TrackerSnapshot) => void>();
@@ -76,6 +77,7 @@ export class LocalFileTrackerBackend implements TrackerBackend {
     this.fileApi = options.fileApi;
     this.currentHash = options.initialHash;
     this.file = parsePortableProjectFile(options.contents);
+    this.fileBytes = new TextEncoder().encode(options.contents).byteLength;
   }
 
   subscribe(listener: (snapshot: TrackerSnapshot) => void, _onError: (message: string) => void): Unsubscribe {
@@ -454,6 +456,7 @@ export class LocalFileTrackerBackend implements TrackerBackend {
       this.file = structuredClone(nextFile);
       this.pendingRecoveryContents = undefined;
       this.currentHash = saveResult.hash;
+      this.fileBytes = new TextEncoder().encode(contents).byteLength;
       this.emit();
       return result;
     } catch (error) {
@@ -469,6 +472,7 @@ export class LocalFileTrackerBackend implements TrackerBackend {
       project, chapters, activity,
       revision: this.file.projectRevision,
       fileHash: this.currentHash,
+      fileBytes: this.fileBytes,
     };
   }
 

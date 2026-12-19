@@ -11,6 +11,7 @@ export interface TrackerSnapshot {
   activity: ActivityViewEvent[];
   revision: number;
   fileHash?: string;
+  fileBytes?: number;
 }
 
 export interface TrackerBackend {

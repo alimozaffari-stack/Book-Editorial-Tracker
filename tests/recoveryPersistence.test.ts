@@ -9,13 +9,16 @@ import { TrackerBackend, TrackerSnapshot } from '../src/storage/TrackerBackend';
 import { Chapter } from '../src/types';
 import { buildProjectBackup } from '../src/utils/backupExport';
 import { restoreBackup } from '../src/storage/restoreBackup';
+import { activityEventsToCsv, filterActivityEvents } from '../src/domain/activityView';
 
-function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => {}, verifyScannedFile: () => Promise<boolean> = async () => true) {
+function fixture(shared: boolean, beforeSave: () => Promise<void> = async () => {}, verifyScannedFile: () => Promise<boolean> = async () => true, eventCount = 0) {
   const initial: PortableProjectFile = {
     format: 'book-editorial-tracker-project', version: 1, projectRevision: 0,
     savedAt: '2026-01-01T00:00:00.000Z', savedBy: 'test',
     project: { name: 'Original', generationId: 'g1', startedAt: '2026-01-01T00:00:00.000Z', startedBy: 'test', updatedAt: '2026-01-01T00:00:00.000Z' },
-    chapters: [], activity: [],
+    chapters: [], activity: Array.from({ length: eventCount }, (_, i) => ({
+      id: 'historical-' + i, summary: 'فصل ' + i, actorEmail: 'test', action: 'chapter-updated',
+    })),
   };
   let disk = serializePortableProjectFile(initial);
   let hash = 'initial';
@@ -60,6 +63,33 @@ const chapter = (id: string): Chapter => ({
 
 for (const shared of [false, true]) {
   const mode = shared ? 'shared' : 'local';
+  test(mode + ': real appends beyond 5000 preserve history in order across reopen, activity CSV and restore', async () => {
+    for (const count of [4999, 5999]) {
+      const f = fixture(shared, undefined, undefined, count);
+      const history = f.disk().activity;
+      await f.backend.saveChapter(chapter('A'), 0, 'test');
+      if (count === 4999) {
+        assert.equal(f.disk().activity.length, 5000);
+        assert.equal(f.copies.length, 0);
+        await f.backend.saveChapter(chapter('B'), 0, 'test');
+        assert.equal(parsePortableProjectFile(f.copies[0]).activity.length, 5000);
+      }
+      const saved = f.disk();
+      assert.equal(saved.projectRevision, f.writes());
+      assert.equal(saved.activity.length, count + f.writes());
+      assert.deepEqual(saved.activity.slice(f.writes()), history);
+      assert.equal(new Set(saved.activity.map(event => event.id)).size, saved.activity.length);
+      const visible = filterActivityEvents(saved.activity, { action: '', chapter: '', person: '' });
+      assert.equal(activityEventsToCsv(visible).split('\r\n').length, saved.activity.length + 1);
+      const backup = buildProjectBackup({ project: saved.project, chapters: saved.chapters.map(c => ({ ...c })),
+        users: [], auditEvents: saved.activity.map(e => ({ ...e })), exportedAt: saved.savedAt, exportedBy: saved.savedBy });
+      assert.deepEqual(restoreBackup(JSON.stringify(backup)).activity, saved.activity);
+      f.reject();
+      await assert.rejects(f.backend.saveChapter(chapter('C'), 0, 'test'), /changed on disk/);
+      assert.deepEqual(parsePortableProjectFile(f.backend.recoveryContents()).activity.slice(1), saved.activity);
+      assert.deepEqual(f.disk(), saved);
+    }
+  });
   test(mode + ': rejected editorial decisions remain correctable without a conflict copy', async () => {
     const f = fixture(shared);
     const save = f.hooks.write;

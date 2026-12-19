@@ -17,12 +17,12 @@ import { BackupIntakeView } from './components/BackupIntakeView';
 import { saveDetachedCopy } from './storage/saveRecovery';
 import { BackendKind, TrackerBackend } from './storage/TrackerBackend';
 import { createBackend } from './storage/backendFactory';
-import { buildProjectBackup, chaptersToCsv, timestampedBackupFilename } from './utils/backupExport';
+import { buildProjectBackup, chaptersToCsv, serializeProjectBackup, timestampedBackupFilename } from './utils/backupExport';
 import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPlan';
 import { ActivityViewEvent } from './domain/activityView';
 import { ProjectHelpView } from './components/ProjectHelpView';
 import CompileManuscriptModal from './components/CompileManuscriptModal';
-import { hashPortableProjectContents, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
+import { hashPortableProjectContents, MAX_PORTABLE_PROJECT_BYTES, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
 import { LocalFileTrackerBackend } from './storage/LocalFileTrackerBackend';
 import { saveAppearance, type Appearance } from './appearance';
@@ -103,6 +103,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
   const [projectRevision, setProjectRevision] = useState(0);
   const [projectFileHash, setProjectFileHash] = useState('');
+  const [projectBytes, setProjectBytes] = useState(0);
   const [deletions, setDeletions] = useState<{ generationId: string; entries: { chapter: Chapter; index: number }[] }[]>([]);
   const deletion = deletions[deletions.length - 1];
   const [undoBusy, setUndoBusy] = useState(false);
@@ -225,6 +226,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       setChapters(snapshot.chapters);
       setActivity(snapshot.activity);
       setProjectRevision(snapshot.revision);
+      setProjectBytes(snapshot.fileBytes ?? 0);
       const refreshedChapter = publisherChapterToRefresh.current && snapshot.chapters.find(chapter => chapter.id === publisherChapterToRefresh.current);
       if (refreshedChapter) setEditingChapter(chapter => chapter?.id === refreshedChapter.id ? refreshedChapter : chapter);
       if (snapshot.fileHash) setProjectFileHash(snapshot.fileHash);
@@ -569,7 +571,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         exportedAt,
         ...(project ? { project } : {}),
       } as any);
-      contents = `${JSON.stringify(backup, null, 2)}\n`;
+      contents = serializeProjectBackup(backup);
       mimeType = 'application/json;charset=utf-8';
     } else {
       contents = chaptersToCsv(chapters as any);
@@ -1091,6 +1093,12 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             }}>{undoBusy ? 'Restoring…' : 'Undo deletion'}</button>
           <span className="text-xs text-gray-600">{deletions.length > 1 ? `${deletions.length} deletions can be undone, latest first.` : 'Undo is available while this project is open.'}</span>
         </div>}
+        {projectBytes >= MAX_PORTABLE_PROJECT_BYTES * 0.8 && (
+          <p role="status" className="mx-6 mt-3 rounded border border-amber-400 p-3">
+            This project uses {(projectBytes / 1024 / 1024).toFixed(1)} of 25 MiB. Save a JSON backup in Backups &amp; intake now.
+            New edits cannot be saved once they exceed the limit. All activity is retained.
+          </p>
+        )}
         {recoveryMessage && (
           <div className="px-6 pt-3">
             <p className="text-sm text-red-700">{recoveryMessage} Save a separate local copy to keep this edit without replacing the original.</p>

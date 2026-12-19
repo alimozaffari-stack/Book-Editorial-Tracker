@@ -75,6 +75,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
   readonly supportsConcurrentEditing = false;
   private file: PortableProjectFile;
   private currentHash?: string;
+  private fileBytes: number;
   private pendingRecoveryContents?: string;
   private mutationQueue: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(snapshot: TrackerSnapshot) => void>();
@@ -98,6 +99,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
     this.onOwnershipLost = options.onOwnershipLost;
     this.currentHash = options.initialHash;
     this.file = parsePortableProjectFile(options.contents);
+    this.fileBytes = new TextEncoder().encode(options.contents).byteLength;
     this.expectedRevision = this.file.projectRevision;
   }
 
@@ -485,6 +487,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       this.file = structuredClone(nextFile);
       this.pendingRecoveryContents = undefined;
       this.currentHash = saveResult.hash;
+      this.fileBytes = new TextEncoder().encode(contents).byteLength;
       this.expectedRevision = this.file.projectRevision;
       this.emit();
       return result;
@@ -527,6 +530,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       project, chapters, activity,
       revision: this.file.projectRevision,
       fileHash: this.currentHash,
+      fileBytes: this.fileBytes,
     };
   }
 
