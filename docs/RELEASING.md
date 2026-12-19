@@ -14,7 +14,9 @@ npm run build:public
 git diff --check
 ```
 
-The default test command includes every source test file. The archive test is a separate post-package gate because it requires the exact new artifact.
+Register each source test under `tests/` exactly once in the explicit `npm test` list, including nested `.test.*` and `.spec.*` files. Keep helpers outside those naming patterns. The archive test stays in `npm run test:package` because it requires the exact new artifact.
+
+The Windows pull-request workflow checks the test list independently, runs the source checks and builds with a synthetic Gemini key. It verifies the public version and PR merge revision in the renderer and scans the full output for that synthetic value. It does not package the app or produce release receipts. Repeat the checks on the clean release commit and complete the gates below.
 
 ## Package checks
 

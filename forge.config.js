@@ -69,7 +69,7 @@ function checkSquirrelArchiver() {
 function shouldIgnorePath(resourcePath) {
   const normalizedPath = String(resourcePath).replaceAll('\\', '/');
   if (/^\/scripts(?:\/|$)/i.test(normalizedPath) || /^\/\.tmp_[^/]+$/i.test(normalizedPath) || /^\/\.env\.example$/i.test(normalizedPath)) return true;
-  if (/(^|\/)\.(agents|codex|codex-remote-attachments|kilo)(\/|$)/i.test(normalizedPath)) return true;
+  if (/(^|\/)\.(agents|codex|codex-remote-attachments|github|kilo)(\/|$)/i.test(normalizedPath)) return true;
   if (/(^|\/)(src|tests|docs|coverage|evidence)(\/|$)/i.test(normalizedPath)) return true;
   if (/(^|\/)(\.git|out|graphify-index-app|graphify-index-manuscript|graphify-out|\.code-review-graph)(\/|$)/i.test(normalizedPath)) return true;
   if (/(^|\/)\.vscode(\/|$)/i.test(normalizedPath)) return true;

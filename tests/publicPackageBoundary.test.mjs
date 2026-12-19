@@ -20,6 +20,11 @@ function assertNoSecretTokens(textSource, token, description) {
 
 const ROOT = new URL('..', import.meta.url);
 
+test('Vite never defines a Gemini credential for the renderer', () => {
+  const config = readText(new URL('vite.config.ts', ROOT));
+  assertNoSecretTokens(config, 'GEMINI_API_KEY', 'a renderer Gemini key replacement');
+});
+
 test('public package boundary rejects owner project identity and secrets in public packaging artifacts', () => {
   const packageJson = JSON.parse(readFileSync(new URL('package.json', ROOT), 'utf8'));
   const forgeConfig = readFileSync(new URL('forge.config.js', ROOT), 'utf8');

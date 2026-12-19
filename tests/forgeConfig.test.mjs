@@ -94,6 +94,8 @@ test('findElectronZipDir locates electron archive in nested cache directory', as
 test('shouldIgnorePath applies variant and workspace boundary rules consistently', async () => {
   const loaded = await import('../forge.config.js');
   const { shouldIgnorePath } = loaded;
+  assert.equal(shouldIgnorePath('/.github/workflows/windows.yml'), true);
+  assert.equal(shouldIgnorePath('\\.github\\workflows\\windows.yml'), true);
   assert.equal(shouldIgnorePath('/.kilo/node_modules/example/package.json'), true);
   assert.equal(shouldIgnorePath('/src/App.tsx'), true);
   assert.equal(shouldIgnorePath('/dist/index.html'), false);

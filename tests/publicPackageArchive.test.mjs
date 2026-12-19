@@ -13,7 +13,7 @@ test('explicit public app.asar contains runtime files without private configurat
   assert.equal(files.some(file => /^[\\/]scripts(?:[\\/]|$)/i.test(file) || /^[\\/]\.tmp_[^\\/]+$/i.test(file) || /^[\\/]\.env\.example$/i.test(file)), false, 'Package contains a development helper or temporary file.');
   const hasConfig = files.some(f => f.includes('firebase-applet-config.json'));
   assert.equal(hasConfig, false, 'Public app.asar still contains firebase-applet-config.json as a packaged file.');
-  const hasResidue = files.some(file => /(^|[\\/])(?:\.git|\.codex|\.codex-remote-attachments|\.kilo|user-data|tests|src)(?:[\\/]|$)/i.test(file)
+  const hasResidue = files.some(file => /(^|[\\/])(?:\.git|\.github|\.codex|\.codex-remote-attachments|\.kilo|user-data|tests|src)(?:[\\/]|$)/i.test(file)
     && !/^[\\/]node_modules[\\/]/i.test(file));
   assert.equal(hasResidue, false, 'Package contains development or user-data residue.');
   assert.equal(files.some(file => /(?:project-file-tokens\.json|\.betp\.json|\.env(?:\.local)?)$/i.test(file)), false);

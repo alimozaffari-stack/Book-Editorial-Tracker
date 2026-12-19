@@ -108,7 +108,6 @@ export default defineConfig(() => {
       },
     ],
     define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(process.env.GEMINI_API_KEY),
       'import.meta.env.VITE_APP_VARIANT': JSON.stringify(appVariant),
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
       'import.meta.env.VITE_TEAM_FIREBASE_PROFILE': JSON.stringify(teamProfile),

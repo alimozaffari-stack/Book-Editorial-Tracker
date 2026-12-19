@@ -1,0 +1,52 @@
+name: Windows source checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check changes against the first parent of the PR merge
+        run: git diff --check HEAD^1 HEAD
+      - run: npm ci
+      - run: npm run lint
+      # Run independently so removing the guard from npm test also fails CI.
+      - run: node --test tests/testRegistration.test.mjs
+      - run: npm test
+      - name: Build and verify the public renderer
+        env:
+          GEMINI_API_KEY: BET_R05A_SYNTHETIC_ONLY_45ee7cb4f10b
+        run: |
+          $dist = Join-Path $env:GITHUB_WORKSPACE 'dist'
+          $log = Join-Path $env:RUNNER_TEMP 'public-renderer.log'
+          if (Test-Path -LiteralPath $dist) { throw 'Expected a fresh build directory' }
+          npm run build:public
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content -Raw -LiteralPath 'package.json' | ConvertFrom-Json).version
+          $expected = "public:${version}:$env:GITHUB_SHA"
+          $html = Get-Content -Raw -LiteralPath (Join-Path $dist 'index.html')
+          $markers = [regex]::Matches($html, '<meta name="bet-renderer" content="([^"]+)">')
+          $valid = $markers.Count -eq 1 -and $markers[0].Groups[1].Value -ceq $expected
+          $files = @(Get-ChildItem -LiteralPath $dist -File -Recurse -Force)
+          $hits = @($files | Where-Object { [IO.File]::ReadAllText($_.FullName).Contains($env:GEMINI_API_KEY) })
+          "input=$dist files=$($files.Count) sentinelMatches=$($hits.Count) expected=$expected markerValid=$valid" |
+            Tee-Object -FilePath $log
+          if (!$valid -or $hits.Count) { throw 'Public renderer failed revision or sentinel verification' }
+      - name: Check the source tree after the build
+        run: |
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $changes = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -ne 0 -or $changes) { throw 'Expected a clean checkout' }
