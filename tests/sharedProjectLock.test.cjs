@@ -66,6 +66,29 @@ test('an unreadable lock or a replacement owner prevents the final shared write'
   assert.equal(fs.readFileSync(file, 'utf8'), original);
 });
 
+test('Drive EISDIR on hard links still permits exclusive lock creation without replacing an owner', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const folder = path.join(root, 'My Drive');
+  fs.mkdirSync(folder);
+  const file = path.join(folder, 'shared.betp.json');
+  createProjectFile(file, 'Drive');
+  const { filePolicy, lockPolicy } = prepareSharedPolicy(root);
+  const token = filePolicy.rememberSharedProjectFileForTest(file);
+  t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('Drive link refused'), { code: 'EISDIR' }); });
+  assert.equal((await lockPolicy.acquireSharedProjectLock(token, 'First', 'one')).ok, true);
+  const original = fs.readFileSync(file + '.lock');
+  const other = await lockPolicy.acquireSharedProjectLock(token, 'Second', 'two');
+  assert.equal(other.ok, false);
+  assert.equal(other.lock.instanceId, 'one');
+  assert.deepEqual(fs.readFileSync(file + '.lock'), original);
+  assert.equal((await lockPolicy.heartbeatSharedProjectLock(token, 'one')).ok, true);
+  assert.equal((await lockPolicy.releaseSharedProjectLock(token, 'one')).ok, true);
+  fs.mkdirSync(file + '.lock');
+  assert.equal((await lockPolicy.acquireSharedProjectLock(token, 'Third', 'three')).ok, false);
+  assert.ok(fs.statSync(file + '.lock').isDirectory());
+});
+
 test('shared lock acquisition is exclusive and provides existing lock details', async () => {
   const root = tempRoot();
   const projectPath = path.join(root, 'shared-project.betp.json');

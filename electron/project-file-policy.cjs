@@ -60,7 +60,10 @@ function publishNewProjectFile(temporaryPath, filePath) {
       fs.linkSync(temporaryPath, filePath);
     } catch (error) {
       // Some shared-folder providers do not support hard links. Keep exclusive creation there too.
-      if (!['EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(error.code)) throw error;
+      // Drive for desktop on Windows reports EISDIR for a regular file in My Drive.
+      const driveLinkRefused = error.code === 'EISDIR' && isGoogleDrivePath(filePath)
+        && fs.lstatSync(temporaryPath).isFile();
+      if (!driveLinkRefused && !['EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'].includes(error.code)) throw error;
       fs.copyFileSync(temporaryPath, filePath, fs.constants.COPYFILE_EXCL);
       const copy = fs.openSync(filePath, 'r+');
       try {
