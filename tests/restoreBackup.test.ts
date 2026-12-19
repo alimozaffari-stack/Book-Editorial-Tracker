@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildProjectBackup } from '../src/utils/backupExport';
+import { buildProjectBackup, serializeProjectBackup } from '../src/utils/backupExport';
+import { MAX_PORTABLE_PROJECT_BYTES, parsePortableProjectFile, serializePortableProjectFile } from '../src/storage/projectFileFormat';
 import { restoreBackup } from '../src/storage/restoreBackup';
 import { createChapter } from '../src/utils/chapterImport';
 import { ProjectState } from '../src/types';
@@ -30,6 +31,21 @@ const base = buildProjectBackup({
   project: { ...project, publisherEvents: undefined },
   chapters: [], users: [], auditEvents: [],
   exportedAt: project.updatedAt, exportedBy: project.startedBy,
+});
+
+test('a full project restores with a longer multibyte exporter without changing attribution or history', () => {
+  const backup = structuredClone(base);
+  backup.exportedBy = 'Test';
+  const event = { id:'event', actorEmail:'Test', action:'chapter-updated', summary:'A' };
+  backup.collections.auditEvents.push(event);
+  const seed = restoreBackup(JSON.stringify(backup));
+  event.summary += 'x'.repeat(MAX_PORTABLE_PROJECT_BYTES - Buffer.byteLength(serializePortableProjectFile(seed)));
+  assert.equal(Buffer.byteLength(serializePortableProjectFile(restoreBackup(JSON.stringify(backup)))), MAX_PORTABLE_PROJECT_BYTES);
+  backup.exportedBy = 'Reviewer فصل';
+  const restored = restoreBackup(serializeProjectBackup(backup));
+  const result = parsePortableProjectFile(serializePortableProjectFile(restored, { compactIfNeeded:true }));
+  assert.equal(result.savedBy, backup.exportedBy);
+  assert.ok(result.activity[0].summary === event.summary);
 });
 
 test('restores a valid v2 backup as a revision-zero portable project without losing history', () => {

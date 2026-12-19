@@ -19,6 +19,7 @@ import { saveDetachedCopy } from './storage/saveRecovery';
 import { BackendKind, TrackerBackend } from './storage/TrackerBackend';
 import { createBackend } from './storage/backendFactory';
 import { buildProjectBackup, chaptersToCsv, serializeProjectBackup, timestampedBackupFilename } from './utils/backupExport';
+import { restoreBackup } from './storage/restoreBackup';
 import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPlan';
 import { ActivityViewEvent } from './domain/activityView';
 import { ProjectHelpView } from './components/ProjectHelpView';
@@ -572,6 +573,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         ...(project ? { project } : {}),
       } as any);
       contents = serializeProjectBackup(backup);
+      // Check the exact restore representation before offering a recovery file.
+      serializePortableProjectFile(restoreBackup(contents), { compactIfNeeded: true });
       mimeType = 'application/json;charset=utf-8';
     } else {
       contents = chaptersToCsv(chapters as any);
@@ -889,7 +892,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     setSetupMessage('');
     try {
       if (!window.editorialTracker?.saveProjectFileAs) throw new Error('Restore is available in the desktop app.');
-      const contents = serializePortableProjectFile(file);
+      const contents = serializePortableProjectFile(file, { compactIfNeeded: true });
       const result = await window.editorialTracker.saveProjectFileAs(contents);
       if (result.cancelled) {
         setSetupMessage('Restore cancelled. No copy was saved.');

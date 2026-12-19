@@ -64,7 +64,9 @@ def readback(name, row):
     copy = folder / "restored.betp.json"
     if not copy.exists() and "refuseRestore" in times and size > limit:
         return "restore refused"
-    require("failures=0" in log and json.loads(copy.read_bytes()) == candidate, "restore payload")
+    row["restoredBytes"] = copy.stat().st_size
+    require(row["restoredBytes"] <= limit and "failures=0" in log
+            and json.loads(copy.read_bytes()) == candidate, "restore payload")
     return "restored"
 
 

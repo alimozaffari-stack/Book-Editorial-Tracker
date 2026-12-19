@@ -176,13 +176,18 @@ export async function preparePortableProjectOpen(contents: string): Promise<{ fi
   return { file, originalHash };
 }
 
-export function serializePortableProjectFile(file: PortableProjectFile): string {
-  const rawContents = `${JSON.stringify(file, null, 2)}\n`;
-  if (serializedSize(rawContents) > MAX_PORTABLE_PROJECT_BYTES) throw new Error('The portable project file is larger than 25 MiB.');
-  const validated = validatePortableProjectFile(file);
-  const contents = `${JSON.stringify(validated, null, 2)}\n`;
-  if (serializedSize(contents) > MAX_PORTABLE_PROJECT_BYTES) throw new Error('The portable project file is larger than 25 MiB.');
-  return contents;
+export function serializePortableProjectFile(file: PortableProjectFile, { compactIfNeeded = false } = {}): string {
+  function encode(value: PortableProjectFile) {
+    const pretty = JSON.stringify(value, null, 2) + '\n';
+    if (serializedSize(pretty) <= MAX_PORTABLE_PROJECT_BYTES) return pretty;
+    if (compactIfNeeded) {
+      const compact = JSON.stringify(value);
+      if (serializedSize(compact) <= MAX_PORTABLE_PROJECT_BYTES) return compact;
+    }
+    throw new Error('The portable project file is larger than 25 MiB.');
+  }
+  encode(file);
+  return encode(validatePortableProjectFile(file));
 }
 
 export function assertPortableProjectRevision(file: PortableProjectFile, expectedRevision: number): void {
