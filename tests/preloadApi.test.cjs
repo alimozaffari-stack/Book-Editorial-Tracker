@@ -109,3 +109,12 @@ test('the proposal and contract picker and opening IPCs are scoped to the active
   await exposed.api.closeProjectRecordContext(context.fileToken);
   assert.deepEqual(calls, [['pick-project-record-file', context], ['open-project-record', entry], ['close-project-record-context', context.fileToken]]);
 });
+
+test('preload exposes only named operations and forwards lock observations unchanged', async () => {
+  const { exposed, calls } = loadPreloadApi();
+  assert.equal(exposed.name, 'editorialTracker');
+  assert.deepEqual(Object.keys(exposed.api).filter(key => /firebase|^(invoke|on|send|ipcRenderer|require)$/i.test(key)), []);
+  const observed = { instanceId: 'other', heartbeatAt: '2026-12-19T00:00:00Z' };
+  await exposed.api.forceUnlockSharedProjectLock('token','this','FORCE UNLOCK',observed);
+  assert.deepEqual(calls, [['force-unlock-shared-project-lock','token','this','FORCE UNLOCK',observed]]);
+});

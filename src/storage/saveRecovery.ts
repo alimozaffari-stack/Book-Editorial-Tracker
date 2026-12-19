@@ -5,7 +5,7 @@ export interface SaveResult {
   ok: boolean;
   hash?: string;
   message: string;
-  code?: 'editorial-policy' | 'invalid' | 'stale-disk' | 'missing-file' | 'lock-lost' | 'lock-corrupt' | 'transient-io' | 'unknown';
+  code?: 'editorial-policy' | 'invalid' | 'stale-disk' | 'missing-file' | 'lock-lost' | 'lock-busy' | 'lock-corrupt' | 'transient-io' | 'unknown';
 }
 
 export interface RecoveryApi {

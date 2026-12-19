@@ -14,6 +14,7 @@ interface Props {
   sharedFolderMessage: string;
   projectRevision: number;
   canEditRecords: boolean;
+  onRequirementsDirty?: (dirty: boolean) => void;
   onSaveRequirements?: (requirements: NonNullable<ProjectState['publisherRequirements']>, revision:number) => Promise<void>;
   onSaveRecordLinks: (links: readonly ProjectRecordLink[], expectedRevision: number) => Promise<void>;
   onPickRecordFile?: () => Promise<string | undefined>;
@@ -32,6 +33,7 @@ export function ProjectHelpView({
   sharedFolderMessage,
   projectRevision,
   canEditRecords,
+  onRequirementsDirty,
   onSaveRequirements,
   onSaveRecordLinks,
   onPickRecordFile,
@@ -92,7 +94,7 @@ export function ProjectHelpView({
         {sharedFolderMessage && <p className="mt-1 text-xs">{sharedFolderMessage}</p>}
       </section>
     )}
-    {project && onSaveRequirements && <ProjectRequirements key={`requirements-${project.generationId}`} requirements={project.publisherRequirements ?? []} revision={projectRevision} editable={canEditRecords} save={onSaveRequirements} />}
+    {project && onSaveRequirements && <ProjectRequirements onDirtyChange={onRequirementsDirty} key={`requirements-${project.generationId}`} requirements={project.publisherRequirements ?? []} revision={projectRevision} editable={canEditRecords} save={onSaveRequirements} />}
     {project && <ProjectRecordLinks key={project.generationId} links={project.recordLinks ?? []} revision={projectRevision}
       editable={canEditRecords} onSave={onSaveRecordLinks} onPick={onPickRecordFile} onOpen={onOpenRecord} />}
     <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">

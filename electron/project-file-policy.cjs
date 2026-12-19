@@ -117,6 +117,29 @@ function writeProjectFileAtomically(filePath, contents, { createNew = false, bef
   }
 }
 
+// All cooperating writers share this short synchronous critical section.
+// Do not expire a guard automatically. It may belong to another process.
+function withProjectOperation(filePath, action) {
+  const guard = filePath + '.lock.operation';
+  try {
+    fs.mkdirSync(guard);
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ok: false, code: 'missing-file', message: 'The project folder is missing.' };
+    return { ok: false, code: 'lock-busy', message: 'Project operation unavailable. Check for an active editor or interrupted operation.' };
+  }
+  try {
+    return action();
+  } finally {
+    try { fs.rmdirSync(guard); } catch { /* Further mutations will be refused. */ }
+  }
+}
+
+function checkLocalAccess(filePath) {
+  try { fs.lstatSync(filePath + '.lock'); }
+  catch (error) { if (error.code === 'ENOENT') return { ok: true }; }
+  return { ok: false, code: 'lock-busy', message: 'A shared lock is present or unreadable. Open this book in shared mode.' };
+}
+
 // Both storage modes revalidate the exact original bytes just before replacement.
 function saveValidatedProject({ filePath, owner, expectedHash, expectedRevision, contents, checkOwner }) {
   const next = parseProjectFileContents(contents);
@@ -289,7 +312,10 @@ function createProjectFilePolicy(options) {
   }
 
   async function saveProjectFile(fileToken, expectedHash, contents) {
-    return saveValidatedProject({ filePath: resolveToken(fileToken, LOCAL_MODE), owner: fileToken, expectedHash, contents });
+    const filePath = resolveToken(fileToken, LOCAL_MODE);
+    return withProjectOperation(filePath, () => saveValidatedProject({
+      filePath, owner: fileToken, expectedHash, contents, checkOwner: () => checkLocalAccess(filePath),
+    }));
   }
 
   async function saveProjectFileAs(contents) {
@@ -372,6 +398,7 @@ function createProjectFilePolicy(options) {
 }
 
 module.exports = {
+  withProjectOperation,
   saveValidatedProject,
   createProjectFilePolicy,
   hashProjectFileContents,

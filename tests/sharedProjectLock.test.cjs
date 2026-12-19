@@ -365,3 +365,21 @@ test('two policies refuse overlapping release, heartbeat and acquire operations,
   assert.equal(one.verifySharedProjectLock('t', '0').ok, true);
   assert.equal(fs.statSync(file + '.lock.operation').isDirectory(), true);
 });
+
+test('a local token for the same file cannot bypass a shared owner or an interrupted guard', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const file = path.join(root, 'mixed.betp.json');
+  createProjectFile(file,'Unchanged');
+  const prior = fs.readFileSync(file,'utf8');
+  const {filePolicy,lockPolicy} = prepareSharedPolicy(root);
+  const local = filePolicy.rememberProjectFileForTest(file);
+  const shared = filePolicy.rememberSharedProjectFileForTest(file);
+  const save = () => filePolicy.saveProjectFile(local,hashProjectFileContents(prior),validReplacementContents('Changed'));
+  assert.equal((await lockPolicy.acquireSharedProjectLock(shared,'Editor','owner')).ok,true);
+  assert.equal((await save()).ok,false);
+  assert.equal((await lockPolicy.releaseSharedProjectLock(shared,'owner')).ok,true);
+  fs.mkdirSync(file+'.lock.operation');
+  assert.equal((await save()).ok,false);
+  assert.equal(fs.readFileSync(file,'utf8'),prior);
+});

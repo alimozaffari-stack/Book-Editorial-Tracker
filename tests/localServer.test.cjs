@@ -46,3 +46,24 @@ test('fails to start when the stable port is already in use', async (t) => {
   assert.ok(messages.some((m) => m.includes('local_server_error')));
   occupied.close();
 });
+
+test('assigned loopback server checks the host, request target and active content policy', async t => {
+  const http = require('node:http');
+  const server = await startLocalAppServer(path.resolve(__dirname, '..', 'index.html'), undefined, 0);
+  t.after(() => server.server.close());
+  const url = new URL(server.url);
+  const response = await fetch(server.url);
+  const policy = response.headers.get('content-security-policy');
+  assert.match(policy, /default-src 'none'/);
+  assert.match(policy, /frame-ancestors 'none'/);
+  assert.doesNotMatch(policy.split(';').find(x => x.includes('script-src')), /unsafe-inline|unsafe-eval/);
+  const request = (host, target) => new Promise((resolve, reject) => {
+    http.get({ hostname: '127.0.0.1', port: url.port, path: target, headers: { host } }, res => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error', reject);
+  });
+  assert.equal(await request('unrelated.invalid', '/'), 403);
+  assert.equal(await request(url.host, 'http://unrelated.invalid/'), 404);
+  assert.equal(await request(url.host, '/index.html?tab=chapters'), 200);
+});

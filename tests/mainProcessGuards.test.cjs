@@ -214,36 +214,9 @@ test('proposal and contract records open only saved HTTPS links or documents ins
   assert.equal(fs.readFileSync(filename, 'utf8'), 'Synthetic contract');
 });
 
-test('isSafeText / save-firebase-profile accepts realistic mixed-case/digit fields and rejects control chars', async (t) => {
-  const harness = loadMainHarness(t);
-  const saveHandler = harness.ipcHandlers.get('save-firebase-profile');
-  const loadHandler = harness.ipcHandlers.get('load-firebase-profile');
-
-  const validProfile = {
-    apiKey: 'TestKey_AbC0123456789-XyZ',
-    authDomain: 'MyBook2026.firebaseapp.com',
-    projectId: 'MyBook-Project-2026',
-    appId: '1:987654321012:web:Ab12Cd34Ef56',
-    firestoreDatabaseId: 'MainDb-2026',
-  };
-
-  const saved = await saveHandler({}, validProfile);
-  assert.equal(saved.ok, true);
-  assert.deepEqual(saved.profile, {
-    ...validProfile,
-    authDomain: 'https://mybook2026.firebaseapp.com',
-  });
-  const loaded = await loadHandler();
-  assert.equal(loaded.ok, true);
-  assert.deepEqual(loaded.profile, saved.profile);
-
-  for (const badChar of ['\u0000', '\u001F', '\u007F', '\n']) {
-    const rejected = await saveHandler({}, {
-      ...validProfile,
-      authDomain: `MyBook2026${badChar}.firebaseapp.com`,
-    });
-    assert.deepEqual(rejected, { ok: false, message: 'Invalid Firebase profile.' });
-  }
+test('neither variant registers unused Firebase profile handlers', t => {
+  const h = loadMainHarness(t);
+  for (const action of ['save','load','clear']) assert.equal(h.ipcHandlers.has(action + '-firebase-profile'), false);
 });
 
 test('will-navigate fails closed before localAppServer is ready and enforces exact origin match', async (t) => {
@@ -263,10 +236,7 @@ test('will-navigate fails closed before localAppServer is ready and enforces exa
   // Before localAppServer is ready, all navigations must be prevented (fail closed).
   assert.equal(emitNavigate('http://localhost:43119/'), true);
   assert.equal(emitNavigate('https://example.com/docs'), true);
-  assert.deepEqual(harness.openExternalCalls, [
-    'http://localhost:43119/',
-    'https://example.com/docs',
-  ]);
+  assert.deepEqual(harness.openExternalCalls, []);
   harness.openExternalCalls.length = 0;
 
   await harness.resolveServer('http://localhost:43119');
@@ -282,11 +252,9 @@ test('will-navigate fails closed before localAppServer is ready and enforces exa
   assert.equal(emitNavigate('file:///C:/Windows/win.ini'), true);
   assert.equal(emitNavigate('not a valid url'), true);
 
-  assert.deepEqual(harness.openExternalCalls, [
-    'http://localhost:431199/',
-    'http://localhost:43119.evil.example/',
-    'https://localhost:43119/',
-  ]);
+  assert.equal(emitNavigate('https://user:password@example.com/'), true);
+  assert.equal(emitNavigate('https://example.com/docs'), true);
+  assert.deepEqual(harness.openExternalCalls, ['https://localhost:43119/', 'https://example.com/docs']);
 });
 
 test('scan-project-folder only updates and persists selectedProjectRoot after scanning succeeds', async (t) => {
@@ -781,8 +749,14 @@ test('managed scans and source associations stay with the saved book across A to
     await assert.rejects(report(dir), /outside/);
     assert.equal(fs.existsSync(path.join(dir, 'report.csv')), false);
   }
-  assert.equal((await report(h.userDataDir)).cancelled, false);
+  const exported = await report(h.userDataDir);
+  assert.equal(exported.cancelled, false);
+  const reveal = h.ipcHandlers.get('open-folder-for-file');
+  assert.equal((await reveal(event, exported.filePath)).ok, true);
+  assert.equal((await reveal({ sender: {} }, exported.filePath)).ok, false);
+  assert.equal((await reveal(event, a.source)).ok, false);
   await choose(a.file, 'choose-project-file');
+  assert.equal((await reveal(event, exported.filePath)).ok, false);
   assert.deepEqual((await run('resume-project-folder')).chapterFolders, fromChapters.chapterFolders);
   assert.equal((await run('inspect-project-docx', relative)).sha256, first.sha256);
   assert.equal((await check()).unavailableSources.length, 0);
@@ -839,4 +813,24 @@ test('publisher routes inspect verified Word bytes before showing Save As and pr
       assert.deepEqual(fs.readFileSync(file), bytes);
     }
   }
+});
+
+test('observing a shared owner does not grant its write, heartbeat or release rights to another window', async t => {
+  const h = loadMainHarness(t);
+  const file = path.join(h.userDataDir, 'book.betp.json');
+  const contents = JSON.stringify({format:'book-editorial-tracker-project',version:1,projectRevision:0,project:{generationId:'one'},chapters:[],activity:[]});
+  fs.writeFileSync(file, contents);
+  const a = {sender:{}}, b = {sender:{}};
+  h.setOpenDialogResult({canceled:false, filePaths:[file]});
+  const run = (name,...args) => h.ipcHandlers.get(name)(...args);
+  const {fileToken} = await run('choose-shared-project-file',a);
+  await run('open-recent-project',b,fileToken,'shared');
+  const owner = 'reader-visible';
+  assert.equal((await run('acquire-shared-project-lock',a,fileToken,'A',owner)).ok,true);
+  for (const action of ['verify','heartbeat','release']) {
+    assert.equal((await run(action+'-shared-project-lock',b,fileToken,owner)).ok,false);
+  }
+  assert.equal((await run('save-shared-project-file',b,{fileToken,instanceId:owner,contents})).code,'lock-lost');
+  assert.equal((await run('release-shared-project-lock',a,fileToken,owner)).ok,true);
+  assert.equal(fs.readFileSync(file,'utf8'),contents);
 });

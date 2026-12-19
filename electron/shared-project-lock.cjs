@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { saveValidatedProject, writeProjectFileAtomically } = require('./project-file-policy.cjs');
+const { saveValidatedProject, writeProjectFileAtomically, withProjectOperation } = require('./project-file-policy.cjs');
 const { clearEditorialDeletionReceipts } = require('./editorial-save-transition.cjs');
 
 const LOCK_FORMAT = 'book-editorial-tracker-lock';
@@ -63,22 +63,8 @@ function createSharedProjectLockPolicy(options) {
     return filePath;
   };
 
-  // Serialize short synchronous mutations across cooperating processes. A crash
-  // can leave the guard behind. Never expire it while another writer may exist.
-  const guarded = operation => async (fileToken, ...args) => {
-    const filePath = resolvePath(fileToken);
-    const guard = lockFilePath(filePath) + '.operation';
-    try {
-      fs.mkdirSync(guard);
-    } catch {
-      return { ok: false, code: 'lock-busy', message: 'Shared file operation unavailable. Stay read-only and check for an active editor or interrupted operation.' };
-    }
-    try {
-      return operation(fileToken, ...args);
-    } finally {
-      try { fs.rmdirSync(guard); } catch { /* Further mutations will be refused. */ }
-    }
-  };
+  const guarded = operation => async (fileToken, ...args) =>
+    withProjectOperation(resolvePath(fileToken), () => operation(fileToken, ...args));
 
   function unchanged(filePath, observed) {
     const latest = readLockFile(filePath);

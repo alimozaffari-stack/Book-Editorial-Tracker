@@ -23,6 +23,7 @@ test('explicit public app.asar contains runtime files without private configurat
   assert.ok(files.some(file => file.replaceAll('\\', '/') === '/dist/index.html'));
   assert.ok(files.some(file => file.replaceAll('\\', '/') === '/electron/main.cjs'));
   assert.ok(files.some(file => file.replaceAll('\\', '/') === '/node_modules/jszip/package.json'), 'JSZip runtime dependency is required');
+  assert.ok(files.some(file => file.replaceAll('\\', '/') === '/node_modules/@xmldom/xmldom/package.json'), 'Word inspection requires the XML parser');
   for (const runtimeFile of ['dist/index.html', 'electron/main.cjs']) {
     const contents = extractFile(asarPath, runtimeFile).toString('utf8');
     assert.equal(/AIza[0-9A-Za-z_-]{35}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/.test(contents), false, 'Runtime contains a restricted credential pattern.');

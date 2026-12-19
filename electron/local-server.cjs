@@ -1,3 +1,17 @@
+const { createHash } = require('node:crypto');
+
+function contentPolicy(contents) {
+  // Vite emits a single HTML file. Only its exact inline scripts may run.
+  const html = contents.toString('utf8').replace(/\r\n?/g, '\n');
+  const hashes = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi),
+    match => "'sha256-" + createHash('sha256').update(match[1]).digest('base64') + "'");
+  return [
+    "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
+    "script-src " + (hashes.join(' ') || "'none'"), "style-src 'unsafe-inline'",
+    "img-src 'self' data: blob:", "font-src data:", "connect-src 'self'",
+  ].join('; ');
+}
+
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -22,7 +36,12 @@ function startLocalAppServer(inputPath, log = () => {}, port = 43119) {
   let failures = 0;
   const server = http.createServer((request, response) => {
     requests += 1;
-    const requestPath = new URL(request.url || '/', 'http://localhost').pathname;
+    const port = server.address()?.port;
+    if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(request.headers.host)) {
+      response.writeHead(403).end();
+      return;
+    }
+    const requestPath = (request.url || '').split('?', 1)[0];
     if (request.method !== 'GET' || !['/', '/index.html'].includes(requestPath)) {
       response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       response.end('Not found');
@@ -40,6 +59,9 @@ function startLocalAppServer(inputPath, log = () => {}, port = 43119) {
 
       response.writeHead(200, {
         'Cache-Control': 'no-store',
+        'Content-Security-Policy': contentPolicy(contents),
+        'Referrer-Policy': 'no-referrer',
+        'Cross-Origin-Resource-Policy': 'same-origin',
         'Content-Type': 'text/html; charset=utf-8',
         'X-Content-Type-Options': 'nosniff',
       });

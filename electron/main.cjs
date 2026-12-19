@@ -33,112 +33,6 @@ const {
   validatePublisherCompileRequest,
 } = require('./publisher-compile-policy.cjs');
 
-function firebaseProfilePath() {
-  return path.join(app.getPath('userData'), 'firebase-profile.json');
-}
-
-function packagedFirebaseProfilePath() {
-  const profileFileName = ['firebase', 'applet', 'config.json'].join('-');
-  return path.join(__dirname, '..', profileFileName);
-}
-
-function isSafeText(value, maxLength = 256) {
-  return typeof value === 'string' && value.length > 0 && value.length <= maxLength && !/[\u0000-\u001F\u007F]/.test(value);
-}
-
-function normalizeHttpsAuthDomain(value) {
-  if (!isSafeText(value, 256)) return null;
-  const trimmed = value.trim();
-  const candidate = trimmed.startsWith('https://')
-    ? trimmed
-    : trimmed.startsWith('http://')
-      ? `https://${trimmed.slice('http://'.length)}`
-      : `https://${trimmed}`;
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash || !parsed.hostname || parsed.hostname.includes(':')) return null;
-    return `${parsed.protocol}//${parsed.hostname}`;
-  } catch {
-    return null;
-  }
-}
-
-function looksLikeHttpsAuthDomain(value) {
-  return Boolean(normalizeHttpsAuthDomain(value));
-}
-
-function parseFirebaseProfileCandidate(rawProfile) {
-  if (!rawProfile || typeof rawProfile !== 'object' || Array.isArray(rawProfile)) return null;
-  const profile = rawProfile;
-  const required = ['apiKey', 'authDomain', 'projectId', 'appId'];
-  for (const key of required) {
-    if (!(key in profile) || !isSafeText(profile[key])) return null;
-  }
-  const normalizedAuthDomain = normalizeHttpsAuthDomain(profile.authDomain);
-  if (!normalizedAuthDomain) return null;
-  if (!/^[A-Za-z0-9_-]{6,128}$/.test(profile.projectId)) return null;
-  if (!/^1:[0-9]+:(web|android|ios):[A-Za-z0-9]+$/i.test(profile.appId)) return null;
-  if (!/^[A-Za-z0-9_-]+$/.test(profile.apiKey) || profile.apiKey.length > 256) return null;
-  if (profile.firestoreDatabaseId !== undefined && !/^[A-Za-z0-9-]{6,128}$/.test(profile.firestoreDatabaseId)) return null;
-  const keys = Object.keys(profile);
-  if (!keys.every((key) => ['apiKey', 'authDomain', 'projectId', 'appId', 'firestoreDatabaseId'].includes(key))) return null;
-
-  return {
-    apiKey: profile.apiKey.trim(),
-    authDomain: normalizedAuthDomain,
-    projectId: profile.projectId.trim(),
-    appId: profile.appId.trim(),
-    ...(profile.firestoreDatabaseId ? { firestoreDatabaseId: String(profile.firestoreDatabaseId).trim() } : {}),
-  };
-}
-
-function readFirebaseProfile() {
-  try {
-    const filePath = firebaseProfilePath();
-    if (!fs.existsSync(filePath)) return null;
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    return parseFirebaseProfileCandidate(parsed);
-  } catch {
-    return null;
-  }
-}
-
-function readPackagedTeamFirebaseProfile() {
-  try {
-    const filePath = packagedFirebaseProfilePath();
-    if (!fs.existsSync(filePath)) return null;
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    return parseFirebaseProfileCandidate(parsed);
-  } catch {
-    return null;
-  }
-}
-
-
-ipcMain.handle('load-firebase-profile', async () => {
-  return { ok: true, profile: readFirebaseProfile() };
-});
-
-ipcMain.handle('save-firebase-profile', async (_event, profile) => {
-  const parsed = parseFirebaseProfileCandidate(profile);
-  if (!parsed) {
-    return { ok: false, message: 'Invalid Firebase profile.' };
-  }
-  const filePath = firebaseProfilePath();
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(parsed), 'utf8');
-  return { ok: true, profile: parsed };
-});
-
-ipcMain.handle('clear-firebase-profile', async () => {
-  try {
-    fs.unlinkSync(firebaseProfilePath());
-  } catch (error) {
-    if (error?.code !== 'ENOENT') return { ok: false, message: 'Could not clear Firebase profile.' };
-  }
-  return { ok: true };
-});
-
 function projectFilePolicy() {
   return createProjectFilePolicy({
     userDataPath: app.getPath('userData'),
@@ -180,6 +74,7 @@ ipcMain.handle('read-current-project', (event, fileToken, instanceId) => {
   const active = activeProjectBySender.get(event.sender);
   if (!active || active.fileToken !== fileToken) throw new Error('The active project changed.');
   if (active.storageMode === 'shared') {
+    if (!ownsLock(event, fileToken, instanceId)) throw new Error(deniedLock.message);
     const ownership = sharedProjectLockPolicy().verifySharedProjectLock(fileToken, instanceId);
     if (!ownership.ok) throw new Error(ownership.message);
   }
@@ -192,7 +87,13 @@ ipcMain.handle('preserve-prior-project', (event, fileToken, expectedHash) => {
   if (!active || active.fileToken !== fileToken) throw new Error('Reopen the active project before making a recovery copy.');
   return projectFilePolicy().preservePriorProject(fileToken, active.storageMode, expectedHash);
 });
-ipcMain.handle('save-project-file', async (_event, payload) => projectFilePolicy().saveProjectFile(payload?.fileToken, payload?.expectedHash, payload?.contents));
+ipcMain.handle('save-project-file', async (event, payload) => {
+  const active = activeProjectBySender.get(event.sender);
+  if (active?.storageMode !== 'local' || active.fileToken !== payload?.fileToken) {
+    return { ok: false, code: 'stale-disk', message: 'Reopen the active local project before saving.' };
+  }
+  return projectFilePolicy().saveProjectFile(payload.fileToken, payload.expectedHash, payload.contents);
+});
 ipcMain.handle('save-project-file-as', async (event, contents) => {
   const result = await projectFilePolicy().saveProjectFileAs(contents);
   if (result && !result.cancelled && result.fileToken) rememberActiveProject(event, result.fileToken, 'local');
@@ -217,16 +118,26 @@ ipcMain.handle('save-shared-project-file-as', async (event, contents) => {
   return result;
 });
 const acquiredSharedLocks = new Map();
-ipcMain.handle('acquire-shared-project-lock', async (_event, fileToken, editorLabel, instanceId) => {
+const deniedLock = { ok: false, code: 'lock-lost', message: 'This window does not own the shared project lock.' };
+function ownsLock(event, fileToken, instanceId) {
+  return !!event.sender && acquiredSharedLocks.get(fileToken + ':' + instanceId)?.sender === event.sender;
+}
+
+ipcMain.handle('acquire-shared-project-lock', async (event, fileToken, editorLabel, instanceId) => {
+  const active = activeProjectBySender.get(event.sender);
+  if (active?.storageMode !== 'shared' || active.fileToken !== fileToken) return deniedLock;
   const result = await sharedProjectLockPolicy().acquireSharedProjectLock(fileToken, editorLabel, instanceId);
-  if (result.ok) acquiredSharedLocks.set(`${fileToken}:${instanceId}`, { fileToken, instanceId });
+  if (result.ok) acquiredSharedLocks.set(fileToken + ':' + instanceId, { fileToken, instanceId, sender: event.sender });
   return result;
 });
-ipcMain.handle('heartbeat-shared-project-lock', async (_event, fileToken, instanceId) => sharedProjectLockPolicy().heartbeatSharedProjectLock(fileToken, instanceId));
-ipcMain.handle('verify-shared-project-lock', async (_event, fileToken, instanceId) => sharedProjectLockPolicy().verifySharedProjectLock(fileToken, instanceId));
-ipcMain.handle('release-shared-project-lock', async (_event, fileToken, instanceId) => {
+ipcMain.handle('heartbeat-shared-project-lock', async (event, fileToken, instanceId) =>
+  ownsLock(event, fileToken, instanceId) ? sharedProjectLockPolicy().heartbeatSharedProjectLock(fileToken, instanceId) : deniedLock);
+ipcMain.handle('verify-shared-project-lock', async (event, fileToken, instanceId) =>
+  ownsLock(event, fileToken, instanceId) ? sharedProjectLockPolicy().verifySharedProjectLock(fileToken, instanceId) : deniedLock);
+ipcMain.handle('release-shared-project-lock', async (event, fileToken, instanceId) => {
+  if (!ownsLock(event, fileToken, instanceId)) return deniedLock;
   const result = await sharedProjectLockPolicy().releaseSharedProjectLock(fileToken, instanceId);
-  if (result.ok) acquiredSharedLocks.delete(`${fileToken}:${instanceId}`);
+  if (result.ok) acquiredSharedLocks.delete(fileToken + ':' + instanceId);
   return result;
 });
 ipcMain.handle('read-shared-project-lock', async (_event, fileToken) => sharedProjectLockPolicy().readSharedProjectLock(fileToken));
@@ -245,13 +156,12 @@ ipcMain.handle('force-unlock-shared-project-lock', async (event, fileToken, inst
   }
   return sharedProjectLockPolicy().forceUnlockSharedProjectLock(fileToken, instanceId, confirmationText, observed, true);
 });
-ipcMain.handle('save-shared-project-file', async (_event, payload) => sharedProjectLockPolicy().saveSharedProjectFile(
-  payload?.fileToken,
-  payload?.instanceId,
-  payload?.expectedHash,
-  payload?.expectedProjectRevision,
-  payload?.contents,
-));
+ipcMain.handle('save-shared-project-file', async (event, payload) =>
+  !ownsLock(event, payload?.fileToken, payload?.instanceId) || activeProjectBySender.get(event.sender)?.fileToken !== payload?.fileToken
+    ? deniedLock
+    : sharedProjectLockPolicy().saveSharedProjectFile(
+      payload.fileToken, payload.instanceId, payload.expectedHash, payload.expectedProjectRevision, payload.contents,
+    ));
 
 function chapterMaterialProjectFile(request) {
   const { fileToken, mode } = request ?? {};
@@ -260,8 +170,9 @@ function chapterMaterialProjectFile(request) {
   throw new Error('Open a local or shared tracker project first.');
 }
 
-async function requireMaterialUploadAccess(request) {
+async function requireMaterialUploadAccess(event, request) {
   if (request.mode === 'shared') {
+    if (!ownsLock(event, request.fileToken, request.instanceId)) throw new Error(deniedLock.message);
     const lock = await sharedProjectLockPolicy().verifySharedProjectLock(request.fileToken, request.instanceId);
     if (!lock.ok) throw new Error('Acquire shared editing access before uploading a file.');
   }
@@ -269,13 +180,13 @@ async function requireMaterialUploadAccess(request) {
 
 ipcMain.handle('upload-chapter-material', async (event, request) => {
   const projectFile = chapterMaterialProjectFile(request);
-  await requireMaterialUploadAccess(request);
+  await requireMaterialUploadAccess(event, request);
   const options = { title: 'Upload a separate photo, figure or table', properties: ['openFile'],
     filters: [{ name: 'Images, PDFs and table documents', extensions: CHAPTER_MATERIAL_EXTENSIONS }] };
   const parent = BrowserWindow.fromWebContents(event.sender);
   const selected = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
   if (selected.canceled || !selected.filePaths?.[0]) return {};
-  await requireMaterialUploadAccess(request);
+  await requireMaterialUploadAccess(event, request);
   return { reference: copyChapterMaterial(projectFile, selected.filePaths[0]) };
 });
 
@@ -382,16 +293,25 @@ ipcMain.handle('save-local-export', async (event, payload) => {
   if (result.canceled || !result.filePath) return { cancelled: true };
   guardExport(event, scope, result.filePath);
   fs.writeFileSync(result.filePath, contents, 'utf8');
+  rememberExport(scope, result.filePath);
   log(`local_export_saved file=${result.filePath} bytes=${Buffer.byteLength(contents, 'utf8')}`);
   return { cancelled: false, filePath: result.filePath };
 });
 
-ipcMain.handle('open-folder-for-file', async (_event, filePath) => {
-  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) {
-    throw new Error('Invalid local file path.');
-  }
+function rememberExport(scope, filePath) {
+  const exports = scope.active.exports ??= new Map();
+  exports.set(filePath, fs.realpathSync(filePath));
+  if (exports.size > 100) exports.delete(exports.keys().next().value);
+}
+
+ipcMain.handle('open-folder-for-file', async (event, filePath) => {
+  const saved = activeProjectBySender.get(event.sender)?.exports?.get(filePath);
+  if (!saved) return { ok: false, error: 'Choose a file exported from the active book.' };
   try {
-    shell.showItemInFolder(filePath);
+    if (hasLink(filePath) || !fs.lstatSync(filePath).isFile() || fs.realpathSync(filePath) !== saved) {
+      return { ok: false, error: 'The export moved or changed.' };
+    }
+    shell.showItemInFolder(saved);
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Could not open folder.' };
@@ -736,6 +656,7 @@ async function processManuscript(event, request, checkOnly) {
       if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
       guardExport(event, scope, result.filePath, legacyRoot);
       fs.writeFileSync(result.filePath, output);
+      rememberExport(scope, result.filePath);
       return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
     }
 
@@ -829,6 +750,7 @@ async function processManuscript(event, request, checkOnly) {
     if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
     guardExport(event, scope, result.filePath, legacyRoot);
     fs.writeFileSync(result.filePath, output);
+    rememberExport(scope, result.filePath);
     return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
   } catch (error) {
     console.error('Manuscript compilation failed:', error?.message || error);
@@ -867,6 +789,15 @@ async function processManuscript(event, request, checkOnly) {
   fs.appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`, 'utf8');
 }
 
+function openWebLink(value) {
+  if (!localAppServer || typeof value !== 'string' || !/^https?:\/\//i.test(value)) return;
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.origin === new URL(localAppServer.url).origin) return;
+    void shell.openExternal(url.href).catch(() => log('external_link_failed'));
+  } catch { /* Invalid destinations remain blocked. */ }
+}
+
   async function createWindow() {
   const inputPath = path.join(__dirname, '..', 'dist', 'index.html');
   if (!fs.existsSync(inputPath)) {
@@ -894,7 +825,7 @@ async function processManuscript(event, request, checkOnly) {
     },
   });
     window.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    openWebLink(url);
     return { action: 'deny' };
   });
     window.webContents.on('did-finish-load', () => {
@@ -925,7 +856,7 @@ async function processManuscript(event, request, checkOnly) {
     }
     if (!isSameOrigin) {
       event.preventDefault();
-      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+      openWebLink(url);
     }
   });
     if (!localAppServer) {
@@ -966,7 +897,7 @@ if (!handleSquirrelEvent()) {
   });
 }
 
-app.on('before-quit', () => {
+app.on('will-quit', () => {
   if (localAppServer) localAppServer.server.close();
 });
 

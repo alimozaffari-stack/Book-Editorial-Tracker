@@ -327,3 +327,32 @@ describe('stageSourcePolicy', () => {
     });
   });
 });
+
+it('indexed documents must be regular, bounded, unlinked Word files before hashing', async t => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bet-index-'));
+  const index = path.join(root,'index.json');
+  const sha = 'f'.repeat(64);
+  let reads = 0;
+  t.after(() => {
+    setTestDependencies(mockRealpathSync, mockLstatSync, mockCreateReadStream);
+    fs.rmSync(root, { recursive:true, force:true });
+  });
+  setTestDependencies(fs.realpathSync, fs.lstatSync, file => { reads++; return fs.createReadStream(file); });
+  const regular = path.join(root,'..draft.docx');
+  fs.writeFileSync(regular,'draft');
+  const large = path.join(root,'large.docx');
+  fs.writeFileSync(large,'');
+  fs.truncateSync(large,25*1024*1024+1);
+  const directory = path.join(root,'folder.docx');
+  fs.mkdirSync(directory);
+  const junction = path.join(root,'link');
+  fs.symlinkSync(directory,junction,'junction');
+  fs.writeFileSync(path.join(directory,'linked.docx'),'synthetic');
+  for (const file of [index, large, directory, path.join(junction,'linked.docx')]) {
+    fs.writeFileSync(index, JSON.stringify({entries:{[sha]:file}}));
+    assert.equal((await resolveIndexedStageFile(sha,index)).ok,false);
+    assert.equal(reads,0);
+  }
+  assert.equal(resolveProjectStageFile('..draft.docx',root).ok,true);
+  assert.equal(resolveProjectStageFile('link/linked.docx',root).ok,false);
+});

@@ -76,7 +76,7 @@ interface Window {
     saveLocalExport: (filename: string, contents: string) => Promise<{ cancelled: boolean; filePath?: string }>;
     compileManuscript: (request: CompileManuscriptRequest) => Promise<CompileManuscriptResult>;
     locateCompilerSource: (request: Pick<CompileManuscriptSource, 'sourceRelativePath' | 'sourceSha256'>) => Promise<LocateCompilerSourceResult>;
-    openFolderForFile: (filePath: string) => Promise<void>;
+    openFolderForFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>;
     uploadChapterMaterial: (request: ChapterMaterialFileRequest) => Promise<{ reference?: string }>;
     revealChapterMaterial: (request: ChapterMaterialFileRequest & { reference: string }) => Promise<void>;
     pickProjectRecordFile: (request: ProjectRecordContext) => Promise<{ reference?: string }>;
@@ -134,14 +134,6 @@ interface SelectedDocx {
   filesystemCreatedAt?: string;
   filesystemModifiedAt: string;
   bytes: Uint8Array;
-}
-
-interface UserFirebaseProfile {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  appId: string;
-  firestoreDatabaseId?: string;
 }
 
 interface SharedProjectLock {

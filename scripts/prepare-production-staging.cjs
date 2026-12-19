@@ -49,6 +49,7 @@ const summary = {
   checks: {
     nodeModulesPresent: false,
     jszipPresent: false,
+    xmlParserPresent: false,
   },
 };
 
@@ -132,7 +133,8 @@ function verifyRuntimeBoundary() {
   const nodeModulesRoot = path.join(destinationResolved, 'node_modules');
   summary.checks.nodeModulesPresent = fs.existsSync(nodeModulesRoot);
   summary.checks.jszipPresent = fs.existsSync(path.join(nodeModulesRoot, 'jszip', 'package.json'));
-  return summary.checks.nodeModulesPresent && summary.checks.jszipPresent;
+  summary.checks.xmlParserPresent = fs.existsSync(path.join(nodeModulesRoot, '@xmldom', 'xmldom', 'package.json'));
+  return summary.checks.nodeModulesPresent && summary.checks.jszipPresent && summary.checks.xmlParserPresent;
 }
 
 function printSummary() {
@@ -193,7 +195,7 @@ function run() {
   runNpmInstall();
   const runtimeReady = verifyRuntimeBoundary();
   if (!runtimeReady && !skipInstall) {
-    throw new Error('Staged output does not contain runtime dependency module jszip.');
+    throw new Error('Staged output requires both jszip and @xmldom/xmldom.');
   }
   printSummary();
   if (summary.npm.exitCode === null && skipInstall) {
