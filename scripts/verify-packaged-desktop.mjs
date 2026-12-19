@@ -49,7 +49,7 @@ async function launch(name, localFile=file) {
   }));
   const launched=Date.now();
   const child=spawn(exe,['--user-data-dir='+profile,'--remote-debugging-port=0','--disable-single-instance'],{
-    cwd:profile,windowsHide:!['heartbeat','ownership'].includes(scenario),env:{...process.env,APPDATA:profile,LOCALAPPDATA:profile},
+    cwd:profile,windowsHide:!['heartbeat','ownership','intake'].includes(scenario),env:{...process.env,APPDATA:profile,LOCALAPPDATA:profile},
     stdio:['ignore','ignore','pipe'],
   });
   children.push(child);
@@ -330,6 +330,9 @@ async function lostOwnership() {
       const prior=fs.readFileSync(lock);
       fs.mkdirSync(lock+'.operation');
       await waitFor(()=>visible('Editing stopped. Review these values'),'read-only intake',85000);
+      nativeAction(a,'close');
+      await delay(1600);
+      assert.equal(a.child.exitCode,null);
       assert.ok(await a.evaluate(`(()=>{
         const input=document.querySelector('${link}');
         return input.matches(':disabled') && input.value==='https://example.org/message' &&
@@ -340,7 +343,7 @@ async function lostOwnership() {
       await waitFor(()=>a.evaluate('!document.querySelector("#stage-intake-title")'),'cancel intake');
       assert.deepEqual(fs.readFileSync(lock),prior);
       assert.equal(fs.readFileSync(shared,'utf8'),seed);
-      pass('interrupted heartbeat froze stage intake, retained text and allowed cancellation');
+      pass('interrupted heartbeat froze stage intake, retained text through WM_CLOSE and allowed cancellation');
       return;
     }
     await click(a,'Mark as entered by mistake');

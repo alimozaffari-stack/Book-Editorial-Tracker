@@ -137,14 +137,14 @@ export function ChapterDetail({
   const hasEditableChanges = changedKeys.length > 0;
 
   useEffect(() => {
-    if (!hasEditableChanges) return;
+    if (!hasEditableChanges && !showSubmissionDialog) return;
     const protectDraft = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', protectDraft);
     return () => window.removeEventListener('beforeunload', protectDraft);
-  }, [hasEditableChanges]);
+  }, [hasEditableChanges, showSubmissionDialog]);
 
   const closeDialog = () => {
     modalRef.current?.close();

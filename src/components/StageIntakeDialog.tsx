@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChapterStage, ChapterStageRecord } from '../types';
 import { inspectDocx, InspectionResult } from '../utils/docxInspection';
 import { createFeedbackRecord, createSubmissionRecord } from '../utils/submissionUtils';
@@ -64,6 +64,11 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
   const roundRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
   const wordsRef = useRef<HTMLInputElement>(null);
+  const inspectionAllowed = useRef(canEdit);
+  useLayoutEffect(() => {
+    inspectionAllowed.current = canEdit;
+    return () => { inspectionAllowed.current = false; };
+  }, [canEdit]);
 
   const clearAndClose = () => {
     if (busy) return;
@@ -86,8 +91,9 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
     setBusy(true); setError(''); setFile(null); setInspection(null);
     try {
       const selected = await window.editorialTracker.selectDocx();
-      if (!selected) return;
+      if (!selected || !inspectionAllowed.current) return;
       const result = await inspectDocx(selected.bytes);
+      if (!inspectionAllowed.current) return;
       if (!result.valid) { setError(`Nothing was saved. ${result.errors.join(' ')}`); return; }
       const inferred = inferStageFromFileName(selected.fileName);
       setFile(selected); setInspection(result); setStage(inferred.stage); setRound(inferred.round === undefined ? '' : String(inferred.round));
