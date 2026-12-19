@@ -84,9 +84,23 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
   useLayoutEffect(() => {
     if (panel.current) panel.current.inert = suspended;
     if (suspended) return;
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) clearAndClose(); };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape' && !busy) clearAndClose();
+      if (event.key !== 'Tab' || !panel.current) return;
+      const controls = Array.from(panel.current.querySelectorAll<HTMLElement>(
+        'button,input,textarea,select,summary,a[href],[tabindex]'
+      )).filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !panel.current.contains(document.activeElement) ||
+          document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
   });
 
   const choose = async () => {

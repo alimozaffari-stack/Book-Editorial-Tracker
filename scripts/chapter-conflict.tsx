@@ -37,12 +37,22 @@ async function probe() {
   enter(intake+' input[type=date]','2026-01-01');
   const email=enter(intake+' input[type=url]','https://example.org/retained');
   const save=button('Save stage record')!;
+  const checkTabLoop=()=>{
+    save.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',cancelable:true}));
+    const first=document.activeElement;
+    if (!(first instanceof HTMLElement) || first===save || !find(intake)?.contains(first)) throw Error('Tab escaped intake');
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,cancelable:true}));
+    if (document.activeElement!==save) throw Error('Shift+Tab escaped intake');
+  };
+  checkTabLoop();
   save.focus();
   save.click();
   await until(()=>find('#conflict-title') && find(intake)?.inert,'conflict suspends intake');
   window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}));
   await until(()=>!find('#conflict-title') && document.activeElement===save,'Escape restores intake focus');
   if (!email.isConnected || email.value!=='https://example.org/retained' || find(intake)?.inert) throw Error('intake lost');
+  checkTabLoop();
   find(intake+' footer button')!.click();
   await until(()=>!find(intake),'explicit cancel');
   button('Chapter details')!.click();
