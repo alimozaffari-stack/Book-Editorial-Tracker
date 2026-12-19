@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatStageEffectiveDate } from '../domain/chapterStageHistory';
 import type { ProofCorrectionInput, ProofReviewInput, TypesetProofInput } from '../domain/proofProduction';
-import type { Chapter, ChapterProofApproval, ChapterProofCycle, ProductionDecisionDetails, ProductionDecisionKind, ProductionRecord, ProofReviewerRole, ProofReviewStatus } from '../types';
+import type { Chapter, ChapterProofApproval, ChapterProofCycle, ProductionDecisionDetails, ProductionDecisionKind, ProofReviewerRole, ProofReviewStatus } from '../types';
+import { latestReview, currentProductionProof, proofStatus } from '../domain/proofProduction';
 import { currentProofApproval, proofApprovalBlocker } from '../../electron/proof-approval.mjs';
 import type { ChapterDetailSection } from './ChapterDetail';
 import { handoffActionLabel, ProductionHandoff, type ProductionHandoffAccess, type ReturnToChapterProofs } from './ProductionHandoff';
@@ -106,27 +107,6 @@ function ProofEntry({ label, revision, onSave, disabledReason, referenceLabel, o
       }}>Cancel entry</button>
     </div>
   </fieldset>;
-}
-
-function latestReview(cycle: ChapterProofCycle, role: ProofReviewerRole) {
-  return [...cycle.reviews].reverse().find(review => review.role === role);
-}
-
-function currentProductionProof(chapter: Chapter, production: ProductionRecord | undefined) {
-  const latest = chapter.proofCycles?.at(-1);
-  return production?.supersededProofs?.some(proof => proof.chapterId === chapter.id && proof.cycleId === latest?.id) ? undefined : latest;
-}
-
-function proofStatus(cycle: ChapterProofCycle | undefined, approved: boolean, hasHistory: boolean) {
-  if (!cycle) return hasHistory ? 'Awaiting revised proof · Publisher' : 'Awaiting typeset proof · Publisher';
-  if (approved) return 'Final proof approved';
-  if (cycle.finalApproval) return 'Recorded proof approval requires review';
-  if (cycle.corrections.length) return 'Awaiting revised proof · Publisher';
-  const editor = latestReview(cycle, 'editor');
-  const author = latestReview(cycle, 'author');
-  if (!editor || !author) return `Review due · ${!editor && !author ? 'Editor and contributor' : !editor ? 'Editor' : 'Contributor'}`;
-  if (cycle.reviews.some(review => review.status === 'corrections-requested')) return 'Return corrections · Editor';
-  return 'Final approval due · Editor';
 }
 
 function ProofHistory({ cycles }: { cycles: readonly ChapterProofCycle[] }) {

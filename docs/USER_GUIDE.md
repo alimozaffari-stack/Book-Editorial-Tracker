@@ -291,6 +291,12 @@ The record remains visible as voided, together with the reason. This preserves a
 
 ## Tasks & reports
 
+**Project status brief** previews the whole saved revision, even when you have filtered a report. Save Markdown or choose the Word-compatible .doc option (HTML for Word). The brief includes internal editorial notes. Review it before sharing. Evidence gaps describe absent records, including items marked inapplicable. They are not necessarily tasks. Check files separately in the compiler.
+
+**Correspondence** lets you choose a chapter and edit one of six templates. The first line can serve as your subject. Use `{chapter}`, `{contributor}`, `{due}` and `{evidence}` where needed. Supply dates and evidence yourself. Check the preview, copy it and send through your email application. Save reusable wording as a local Markdown file and load it again later. Switching chapters retains the template, including anything typed into it.
+
+After sending, enter the actual subject, date and a project-relative message file or HTTPS reference. Confirm dispatch and choose **Record sent message**. Only the reference and labelled details are stored. No email is sent, no chapter stage advances and no linked file is copied. These links share the 50-record limit in Project & Help. Keep the bracketed chapter ID at the start of the label when editing there. A read-only snapshot allows drafting but cannot record dispatch.
+
 Use **Next actions** for current editorial work. The introduction is listed separately from contributor chapters.
 
 Select **Find a report**, choose a report group and report, and search by chapter or contributor. A finding above the table applies to all listed chapters. **Save report as CSV** exports the filtered results. Changing the search or report clears the previous save confirmation.

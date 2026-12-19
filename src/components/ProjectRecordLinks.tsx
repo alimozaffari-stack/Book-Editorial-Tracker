@@ -6,7 +6,7 @@ const kindNames: Record<ProjectRecordLink['kind'], string> = {
   proposal: 'Proposal',
   contract: 'Contract',
   amendment: 'Amendment',
-  correspondence: 'Publisher correspondence',
+  correspondence: 'Correspondence',
 };
 
 interface Props {

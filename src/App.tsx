@@ -1238,6 +1238,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             />}
             {activeTab === 'tasks' && (
               <TasksView
+                editorial={project ? {project,revision:projectRevision,editable:canEdit,save:handleSaveProjectRecordLinks,
+                  pick:window.editorialTracker?.pickProjectRecordFile ? pickProjectRecordFile : undefined,exportFile:saveLocalExport} : undefined}
                 chapters={chapters}
                 productionHandoff={productionHandoff}
                 category={taskCategory}

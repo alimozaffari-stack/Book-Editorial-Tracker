@@ -1,3 +1,4 @@
+import { EditorialTools, type EditorialAccess } from './EditorialTools';
 import React, { useState } from 'react';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { Chapter } from '../types';
@@ -32,6 +33,7 @@ export const reportGroups: { label: string; categories: readonly TaskReportCateg
 ];
 
 export interface TasksViewProps {
+  editorial?: EditorialAccess;
   chapters: Chapter[];
   productionHandoff?: ProductionHandoffAccess;
   initialCategory?: TaskReportCategory;
@@ -92,6 +94,7 @@ function taskButtonLabel(task: { category: TaskReportCategory; action: string })
 }
 
 export function TasksView({
+  editorial,
   chapters,
   productionHandoff,
   initialCategory = allTasks,
@@ -201,6 +204,7 @@ export function TasksView({
         </button>
       </header>
 
+      {editorial && <EditorialTools {...editorial} chapters={chapters} />}
       {/* 1. NEXT ACTIONS FIRST */}
       <section aria-labelledby="next-actions-heading" className="rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-4">

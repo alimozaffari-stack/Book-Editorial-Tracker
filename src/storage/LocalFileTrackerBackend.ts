@@ -253,7 +253,7 @@ export class LocalFileTrackerBackend implements TrackerBackend {
     return this.withMutation(async nextFile => {
       if (nextFile.projectRevision !== expectedRevision) throw new Error('The project changed while you were editing. Cancel and review the current records.');
       nextFile.project = validateProjectState({ ...nextFile.project, recordLinks: links });
-      await this.recordMutation(nextFile, actor, 'project-record-links-updated', 'Updated proposal and contract records');
+      await this.recordMutation(nextFile, actor, 'project-record-links-updated', 'Updated project record links');
     });
   }
 

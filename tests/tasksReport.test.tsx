@@ -6,6 +6,8 @@ import type { Chapter, ChapterStageRecord } from '../src/types';
 import { TasksView, taskDestinationSection, reportGroups } from '../src/components/TasksView';
 import { chapterTasks, allTasks, filterTaskReport, evidenceMetrics, openContributors, unclassifiedContributors, reportCategories, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
 import { createChapter, parseRows } from '../src/utils/chapterImport';
+import { correspondenceFor, fillTemplate, projectBrief, recordSent, renderBrief, templates } from '../src/domain/editorialTools';
+import { projectOverview } from '../src/domain/projectOverview';
 
 function chapter(id: string, extra: Partial<Chapter> = {}): Chapter {
   return { ...createChapter({ id, title: 'Example ' + id, contributorName: 'Writer ' + id }), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled', ...extra };
@@ -244,4 +246,52 @@ test('actionable tasks screen puts Next actions first, separates Introduction, m
   assert.equal(taskDestinationSection('Abstracts'), 'abstract');
   assert.equal(taskDestinationSection('Production Requirements to Check'), 'production');
   assert.equal(taskDestinationSection(allTasks), undefined);
+});
+
+test('editorial brief follows the whole saved project, task gaps and dashboard counts', () => {
+  const project = {name:'Research & <script>',generationId:'book',startedBy:'Ed',startedAt:'2026-01-01',updatedAt:'2026-04-01'};
+  const book = [chapter('A',{publisherManuscriptAcceptance:'accepted'}),chapter('B',{editorialWorkStatus:'open',
+    editorialNextAction:'revision',editorialActionNote:'Fix [link](danger)\n# forged heading',contributorEmail:'private@example.org'})];
+  const before = JSON.stringify(book);
+  const report = projectBrief(project,book,9);
+  assert.equal(report.length,4);
+  assert.ok(report[0].rows.includes('Under revision · '+projectOverview(book).underRevision.length));
+  assert.ok(report[0].rows.includes('Accepted for publisher manuscript · 1'));
+  assert.ok(report[0].rows.includes('Approved file references missing · 1'));
+  for (const m of evidenceMetrics) assert.ok(report[1].rows.includes(m.missing+' · '+filterTaskReport(book,m.missing).length));
+  const md = renderBrief(report,'md');
+  assert.match(md,/Saved revision 9/);
+  assert.ok(md.includes('Fix') && !md.includes('[link]') && !md.includes('\n# forged'));
+  const doc = renderBrief(report,'doc');
+  assert.ok(doc.includes('Research &amp; &lt;script&gt;'));
+  assert.doesNotMatch(doc,/<script>|private@example.org/);
+  assert.equal(JSON.stringify(book),before);
+  assert.equal(projectBrief(project,[],0).length,2);
+});
+
+test('templates substitute once, require requested facts and never infer deadlines', () => {
+  const c = chapter('C',{contributorName:'A $& {due}',followUpDate:'2025-01-01'});
+  assert.equal(fillTemplate('{contributor} / {due}',c,'2026-03-02',''),'A $& {due} / 2026-03-02');
+  assert.throws(()=>fillTemplate('{due}',c,'',''),/Supply/);
+  assert.throws(()=>fillTemplate('{send}',c,'',''),/Unknown/);
+  assert.throws(()=>fillTemplate('{evidence}',c,'',''),/Supply/);
+  assert.throws(()=>fillTemplate('{chapter',c,'',''),/braces/);
+  assert.equal(templates.length,6);
+  for (const t of templates) assert.ok(fillTemplate(t.text,c,'','Plate 1').includes('C · Example C'));
+});
+
+test('dispatch requires confirmed evidence, guards dates, preserves other links and separates IDs', () => {
+  const links = [{id:'proposal',kind:'proposal' as const,label:'Book',reference:'proposal.pdf'}];
+  const sent = (confirmed=true,ref='mail/message.eml',date='2026-02-01')=>
+    recordSent(links,'C1',date,'Revisions',ref,confirmed,'2026-03-01');
+  assert.throws(()=>sent(false),/Confirm/);
+  assert.throws(()=>sent(true,'../message.eml'),/HTTPS/);
+  assert.throws(()=>sent(true,'file.eml','2026-02-30'),/date/);
+  assert.throws(()=>sent(true,'file.eml','2027-01-01'),/date/);
+  const next = sent();
+  assert.equal(links.length,1);
+  assert.deepEqual(next[0],links[0]);
+  assert.equal(correspondenceFor(next,'C1').length,1);
+  assert.equal(correspondenceFor(next,'C10').length,0);
+  assert.throws(()=>recordSent(next,'C1','2026-02-01','Revisions','mail/message.eml',true,'2026-03-01'),/already/);
 });

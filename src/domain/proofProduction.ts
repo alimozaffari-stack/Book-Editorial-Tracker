@@ -1,4 +1,4 @@
-import type { Chapter, ChapterProofApproval, ChapterProofCorrection, ChapterProofReview, ProofReviewStatus, ProofReviewerRole } from '../types';
+import type { Chapter, ChapterProofApproval, ChapterProofCorrection, ChapterProofReview, ProofReviewStatus, ProofReviewerRole, ChapterProofCycle, ProductionRecord } from '../types';
 import {
   currentProofApproval,
   proofApprovalBlocker,
@@ -9,6 +9,27 @@ import {
   validProofText as text,
   validateProofCycles,
 } from '../../electron/proof-approval.mjs';
+
+export function latestReview(cycle: ChapterProofCycle, role: ProofReviewerRole) {
+  return [...cycle.reviews].reverse().find(review => review.role === role);
+}
+
+export function currentProductionProof(chapter: Chapter, production: ProductionRecord | undefined) {
+  const latest = chapter.proofCycles?.at(-1);
+  return production?.supersededProofs?.some(proof => proof.chapterId === chapter.id && proof.cycleId === latest?.id) ? undefined : latest;
+}
+
+export function proofStatus(cycle: ChapterProofCycle | undefined, approved: boolean, hasHistory: boolean) {
+  if (!cycle) return hasHistory ? 'Awaiting revised proof · Publisher' : 'Awaiting typeset proof · Publisher';
+  if (approved) return 'Final proof approved';
+  if (cycle.finalApproval) return 'Recorded proof approval requires review';
+  if (cycle.corrections.length) return 'Awaiting revised proof · Publisher';
+  const editor = latestReview(cycle, 'editor');
+  const author = latestReview(cycle, 'author');
+  if (!editor || !author) return `Review due · ${!editor && !author ? 'Editor and contributor' : !editor ? 'Editor' : 'Contributor'}`;
+  if (cycle.reviews.some(review => review.status === 'corrections-requested')) return 'Return corrections · Editor';
+  return 'Final approval due · Editor';
+}
 
 export { currentProofApproval, proofApprovalBlocker, validateProofCycles };
 
