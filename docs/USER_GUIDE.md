@@ -375,7 +375,8 @@ This flow adds new chapters and supported stage records from the JSON export whi
 This is the workflow shown in the screenshot accompanying this guide.
 
 1. Select **Choose project folder**.
-2. Choose one project root folder.
+2. Choose the book folder or its **02 Chapters** folder. Legacy chapter folders still work. Confirm the stage of each submission. Working drafts and figures stay out of stage intake. Feedback and approval folders alone establish neither dispatch nor acceptance.
+   Tracker remembers the folder and located documents separately for each saved book on this device. After moving a book or upgrading from an unbound folder preference, choose the folder again. Save exports outside the book and its associated sources.
 3. The initial scan reads filenames, relative locations, sizes, and dates only. It does not open document contents or alter the folder.
 4. Review each proposed entry in the scan table.
 5. Select only the files that should be considered.

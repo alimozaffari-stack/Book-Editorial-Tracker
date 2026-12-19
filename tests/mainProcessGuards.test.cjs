@@ -293,7 +293,13 @@ test('scan-project-folder only updates and persists selectedProjectRoot after sc
   const harness = loadMainHarness(t);
   const scanHandler = harness.ipcHandlers.get('scan-project-folder');
   const inspectHandler = harness.ipcHandlers.get('inspect-project-docx');
-  const prefsPath = path.join(harness.userDataDir, 'project-folder-preferences.json');
+  const event = { sender: {} };
+  const prefs = () => fs.readdirSync(harness.userDataDir).filter(name => /^project-folder-preferences-/.test(name));
+  const file = path.join(harness.userDataDir, 'scan.betp.json');
+  fs.writeFileSync(file, JSON.stringify({ format: 'book-editorial-tracker-project', version: 1, projectRevision: 1,
+    project: { generationId: 'scan' }, chapters: [], activity: [] }));
+  harness.setOpenDialogResult({ canceled: false, filePaths: [file] });
+  await harness.ipcHandlers.get('choose-project-file')(event);
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bet-scan-root-'));
   t.after(() => fs.rmSync(workDir, { recursive: true, force: true }));
@@ -302,9 +308,9 @@ test('scan-project-folder only updates and persists selectedProjectRoot after sc
 
   // Initial failed scan must not persist preferences or assign selectedProjectRoot.
   harness.setOpenDialogResult({ canceled: false, filePaths: [notADir] });
-  await assert.rejects(() => scanHandler(), /regular project folder/i);
-  assert.equal(fs.existsSync(prefsPath), false);
-  await assert.rejects(() => inspectHandler({}, 'CH01/Drafts/file.docx'), /Choose the project folder again/);
+  await assert.rejects(() => scanHandler(event), /regular project folder/i);
+  assert.equal(prefs().length, 0);
+  await assert.rejects(() => inspectHandler(event, 'CH01/Drafts/file.docx'), /Choose the project folder again/);
 
   // Valid scan succeeds and persists selectedProjectRoot.
   const validRoot = path.join(workDir, 'BookRoot');
@@ -312,21 +318,23 @@ test('scan-project-folder only updates and persists selectedProjectRoot after sc
   fs.mkdirSync(chapterDir, { recursive: true });
   fs.writeFileSync(path.join(validRoot, '..draft.docx'), 'docx-bytes', 'utf8');
   harness.setOpenDialogResult({ canceled: false, filePaths: [validRoot] });
-  const scanResult = await scanHandler();
+  const scanResult = await scanHandler(event);
+  assert.equal(prefs().length, 1);
+  const prefsPath = path.join(harness.userDataDir, prefs()[0]);
   assert.equal(scanResult.displayLabel.endsWith('BookRoot'), true);
   assert.deepEqual(JSON.parse(fs.readFileSync(prefsPath, 'utf8')), { selectedProjectRoot: validRoot });
 
   // A later failing scan must preserve the previously selected root and preferences file.
   harness.setOpenDialogResult({ canceled: false, filePaths: [notADir] });
-  await assert.rejects(() => scanHandler(), /regular project folder/i);
+  await assert.rejects(() => scanHandler(event), /regular project folder/i);
   assert.deepEqual(JSON.parse(fs.readFileSync(prefsPath, 'utf8')), { selectedProjectRoot: validRoot });
 
   // inspect-project-docx accepts filenames starting with '..' inside selectedProjectRoot,
   // while still rejecting parent traversal ('..' and '../outside.docx').
-  const inspected = await inspectHandler({}, '..draft.docx');
+  const inspected = await inspectHandler(event, '..draft.docx');
   assert.equal(inspected.fileName, '..draft.docx');
-  await assert.rejects(() => inspectHandler({}, '..'), /Invalid project-relative Word document/);
-  await assert.rejects(() => inspectHandler({}, '../outside.docx'), /Invalid project-relative Word document/);
+  await assert.rejects(() => inspectHandler(event, '..'), /Invalid project-relative Word document/);
+  await assert.rejects(() => inspectHandler(event, '../outside.docx'), /Invalid project-relative Word document/);
 });
 
 test('publisher export independently checks reopened chapters against saved sign-off history', () => {
@@ -424,7 +432,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
     expectedProjectHash: initialHash,
   };
 
-  const outZip = path.join(workDir, 'out', 'publisher-handoff.zip');
+  const outZip = path.join(harness.userDataDir, 'out', 'publisher-handoff.zip');
   fs.mkdirSync(path.dirname(outZip), { recursive: true });
   harness.setSaveDialogResult({ canceled: false, filePath: outZip });
 
@@ -584,7 +592,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   harness.setOpenDialogResult({ canceled: false, filePaths: [pendingPath] });
   const pendingOpened = await chooseProject(event);
   harness.resetSaveDialogCalls();
-  const pendingOut = path.join(workDir, 'out', 'pending.zip');
+  const pendingOut = path.join(harness.userDataDir, 'out', 'pending.zip');
   harness.setSaveDialogResult({ canceled: false, filePath: pendingOut });
   await assert.rejects(
     () => compileHandler(event, {
@@ -605,7 +613,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
     }),
     /production-stage mode/i,
   );
-  const partialZip = path.join(workDir, 'out', 'stages-partial.zip');
+  const partialZip = path.join(harness.userDataDir, 'out', 'stages-partial.zip');
   harness.setSaveDialogResult({ canceled: false, filePath: partialZip });
   const partialResult = await compileHandler(event, {
     mode: 'stages', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
@@ -616,11 +624,8 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   });
   // Remember CH01 in index so stages mode resolves it
   assert.equal(partialResult.unavailableSource?.chapterId, 'CH01');
-  fs.writeFileSync(
-    path.join(harness.userDataDir, 'stage-document-index.json'),
-    JSON.stringify({ version: 1, entries: { [sha256(docx1Bytes)]: path.join(workDir, docx1Rel) } }),
-    'utf8',
-  );
+  harness.setOpenDialogResult({ canceled: false, filePaths: [path.join(workDir, docx1Rel)] });
+  await harness.ipcHandlers.get('select-docx')(event);
   const partialOk = await compileHandler(event, {
     mode: 'stages', format: 'zip', projectName: 'Boundary Book', includeAbstracts: false, includeMetadata: true,
     chapters: [{
@@ -647,7 +652,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   };
   const preflight = await harness.ipcHandlers.get('check-compiler-sources')(event, relativeDraft);
   assert.equal(preflight.unavailableSource, undefined);
-  const relativeZip = path.join(workDir, 'out', 'relative-draft.zip');
+  const relativeZip = path.join(harness.userDataDir, 'out', 'relative-draft.zip');
   harness.setSaveDialogResult({ canceled: false, filePath: relativeZip });
   assert.equal((await compileHandler(event, relativeDraft)).includedChapters, 1);
   assert.equal(fs.existsSync(relativeZip), true);
@@ -667,7 +672,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   };
   const chooserPreflight = harness.ipcHandlers.get('check-compiler-sources');
   assert.equal((await chooserPreflight(event, chosenDraft)).unavailableSource, undefined);
-  const chosenZip = path.join(workDir, 'out', 'chosen-draft.zip');
+  const chosenZip = path.join(harness.userDataDir, 'out', 'chosen-draft.zip');
   harness.setSaveDialogResult({ canceled: false, filePath: chosenZip });
   await assert.rejects(() => compileHandler(event, { ...chosenDraft, mode: undefined }), /working draft mode/i);
   assert.equal(fs.existsSync(chosenZip), false);
@@ -685,7 +690,7 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   fs.writeFileSync(confirmedFile, confirmedContents);
   harness.setOpenDialogResult({canceled:false,filePaths:[confirmedFile]});
   const confirmedOpened = await chooseProject(event);
-  const confirmedOutput = path.join(workDir, 'out', 'confirmed-historical-roster.zip');
+  const confirmedOutput = path.join(harness.userDataDir, 'out', 'confirmed-historical-roster.zip');
   harness.resetSaveDialogCalls();
   harness.setSaveDialogResult({canceled:false,filePath:confirmedOutput});
   const confirmedRequest = {...orderedRequest,projectContext:{fileToken:confirmedOpened.fileToken,storageMode:'local',
@@ -707,4 +712,81 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   await assert.rejects(()=>compileHandler(event,{...confirmedRequest,chapters:[ch02Req],projectContext:{...confirmedRequest.projectContext,
     fileToken:unacceptedOpened.fileToken,expectedProjectHash:sha256(unacceptedContents)}}),/accepted chapters differ/i);
   assert.equal(harness.getSaveDialogCalls(),0);
+});
+
+test('managed scans and source associations stay with the saved book across A to B to A', async t => {
+  const h = loadMainHarness(t);
+  const event = { sender: {} };
+  const run = (name, ...args) => h.ipcHandlers.get(name)(event, ...args);
+  const choose = (file, name) => {
+    h.setOpenDialogResult({ canceled: false, filePaths: [file] });
+    return run(name);
+  };
+  const relative = 'CH01/01 Submissions/same.docx';
+  const books = ['A','B'].map(name => {
+    const dir = path.join(h.userDataDir, name);
+    const root = path.join(h.userDataDir, 'sources-' + name);
+    const chapters = path.join(root, '02 Chapters');
+    const source = path.join(chapters, relative);
+    const file = path.join(dir, 'book.betp.json');
+    fs.mkdirSync(dir);
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.writeFileSync(source, 'identical');
+    fs.writeFileSync(file, JSON.stringify({ format: 'book-editorial-tracker-project', version: 1, projectRevision: 0,
+      project: { generationId:'copied' }, activity: [], chapters: [] }));
+    for (const folder of ['01 Editorial/Templates', '03 Manuscript/02 Compiled drafts']) {
+      fs.mkdirSync(path.join(root, folder), { recursive: true });
+      fs.writeFileSync(path.join(root, folder, 'excluded.docx'), 'excluded');
+    }
+    return { dir, file, root, chapters, source };
+  });
+  const [a, b] = books;
+  fs.writeFileSync(path.join(h.userDataDir, 'project-folder-preferences.json'), JSON.stringify({ selectedProjectRoot:a.root }));
+  await choose(a.file, 'choose-project-file');
+  assert.equal(await run('resume-project-folder'), null);
+  const fromBook = await choose(a.root, 'scan-project-folder');
+  const fromChapters = await choose(a.chapters, 'scan-project-folder');
+  assert.deepEqual(fromBook.chapterFolders, fromChapters.chapterFolders);
+  assert.deepEqual(fromBook.chapterFolders.map(x => x.name), ['CH01']);
+  assert.equal(fromBook.chapterFolders[0].stageFolders[0].files[0].relativePath, relative);
+  const first = await run('inspect-project-docx', relative);
+  await choose(b.file, 'choose-project-file');
+  assert.equal(await run('resume-project-folder'), null);
+  await assert.rejects(run('inspect-project-docx', relative), /Choose the project folder/);
+  const request = { action: 'reveal', sourceSha256: first.sha256, sourceRelativePath: relative };
+  assert.equal((await run('open-stage-source', request)).ok, false);
+  const check = () => run('check-compiler-sources', { format: 'zip', mode: 'stages',
+    chapters: [{ id: 'CH01', title: 'One', source: { stage: 'abstract', sourceSha256: first.sha256, sourceRelativePath: relative } }] });
+  assert.equal((await check()).unavailableSources.length, 1);
+  await choose(b.root, 'scan-project-folder');
+  assert.equal((await check()).unavailableSources.length, 0);
+  const alias = path.join(b.chapters, 'alias');
+  fs.symlinkSync(a.chapters, alias, 'junction');
+  await assert.rejects(run('inspect-project-docx', 'alias/' + relative), /Invalid project-relative/);
+  assert.equal((await run('resume-project-folder')).chapterFolders.length, 1);
+  const protectedZip = path.join(b.dir, 'inside.zip');
+  h.setSaveDialogResult({ canceled: false, filePath: protectedZip });
+  await assert.rejects(run('compile-manuscript', { format: 'zip', mode: 'stages',
+    chapters: [{ id: 'CH01', title: 'One', source: { stage: 'abstract', sourceSha256: first.sha256, sourceRelativePath: relative } }] }), /outside/);
+  assert.equal(fs.existsSync(protectedZip), false);
+  fs.writeFileSync(b.source, 'different');
+  assert.equal((await check()).unavailableSources.length, 1);
+  assert.notEqual((await run('inspect-project-docx', relative)).sha256, first.sha256);
+  const report = dir => {
+    h.setSaveDialogResult({ canceled:false, filePath:path.join(dir, 'report.csv') });
+    return run('save-local-export', { filename:'report.csv', contents:'synthetic' });
+  };
+  for (const dir of [b.dir, b.root, b.chapters]) {
+    await assert.rejects(report(dir), /outside/);
+    assert.equal(fs.existsSync(path.join(dir, 'report.csv')), false);
+  }
+  assert.equal((await report(h.userDataDir)).cancelled, false);
+  await choose(a.file, 'choose-project-file');
+  assert.deepEqual((await run('resume-project-folder')).chapterFolders, fromChapters.chapterFolders);
+  assert.equal((await run('inspect-project-docx', relative)).sha256, first.sha256);
+  assert.equal((await check()).unavailableSources.length, 0);
+  fs.renameSync(a.source, a.source + '.moved');
+  assert.equal((await check()).unavailableSources.length, 1);
+  await choose(b.file, 'choose-project-file');
+  assert.equal((await run('inspect-project-docx', relative)).fileName, 'same.docx');
 });

@@ -18,3 +18,9 @@ test('blocks a Save As destination whose resolved parent aliases the selected ro
   const realpath = target => aliases.get(path.resolve(target)) ?? target;
   assert.equal(isPathInsideResolvedRoot(root, path.resolve(String.raw`C:\AliasIntoBook\report.csv`), realpath), true);
 });
+
+test('two-dot prefixes inside a book remain protected without matching a sibling', () => {
+  const root = path.resolve('book');
+  assert.equal(isPathInsideRoot(root, path.join(root, '..notes', 'draft.docx')), true);
+  assert.equal(isPathInsideRoot(root, path.resolve('book-other', 'draft.docx')), false);
+});

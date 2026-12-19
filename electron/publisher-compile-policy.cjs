@@ -165,7 +165,7 @@ async function validatePublisherCompileRequest({
   }
 
   const verifiedFilesById = new Map();
-  const rootCandidates = [selectedProjectRoot, projectDir].filter(Boolean);
+  const rootCandidates = [projectDir, selectedProjectRoot].filter(Boolean);
 
   for (const savedChapter of authorisedRoster) {
     const id = normalizeChapterId(savedChapter.id);
@@ -190,34 +190,13 @@ async function validatePublisherCompileRequest({
       continue;
     }
 
-    let resolved = null;
-    for (const candidateRoot of rootCandidates) {
-      const attempt = await resolveSourceFile({
-        sourceRelativePath: savedDoc.sourceRelativePath,
-        sourceSha256: savedDoc.sourceSha256,
-        selectedProjectRoot: candidateRoot,
-        indexPath,
-        failOnRelativeHashMismatch: true,
-      });
-      if (attempt.ok) {
-        resolved = attempt;
-        break;
-      }
-      if (attempt.changedOnDisk) {
-        resolved = attempt;
-        break;
-      }
-      resolved = attempt;
-    }
-    if (!resolved) {
-      resolved = await resolveSourceFile({
-        sourceRelativePath: savedDoc.sourceRelativePath,
-        sourceSha256: savedDoc.sourceSha256,
-        selectedProjectRoot: undefined,
-        indexPath,
-        failOnRelativeHashMismatch: true,
-      });
-    }
+    const resolved = await resolveSourceFile({
+      sourceRelativePath: savedDoc.sourceRelativePath,
+      sourceSha256: savedDoc.sourceSha256,
+      roots: rootCandidates,
+      indexPath,
+      failOnRelativeHashMismatch: true,
+    });
 
     if (!resolved.ok) {
       addIssue(id, resolved.changedOnDisk ? `changed file on disk (${resolved.message})` : `missing or unreadable approved file (${resolved.message})`);

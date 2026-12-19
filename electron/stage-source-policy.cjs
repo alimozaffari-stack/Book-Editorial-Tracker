@@ -54,7 +54,7 @@ async function verifyLocatedStageFile(filePath, expectedHash) {
 
   try {
     const stat = fsLstatSync(filePath);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 25 * 1024 * 1024) {
+    if (!stat.isFile() || hasLink(filePath) || stat.size > 25 * 1024 * 1024) {
       return { ok: false, message: 'Choose a regular .docx file up to 25 MiB.' };
     }
     const resolvedPath = fsRealpathSync(filePath);
@@ -67,6 +67,13 @@ async function verifyLocatedStageFile(filePath, expectedHash) {
   }
 }
 
+function hasLink(filePath) {
+  for (let part = filePath; part !== path.dirname(part); part = path.dirname(part)) {
+    if (fsLstatSync(part).isSymbolicLink()) return true;
+  }
+  return false;
+}
+
 function isPathSafe(relativePath) {
   if (!relativePath || typeof relativePath !== 'string') return false;
   
@@ -76,8 +83,7 @@ function isPathSafe(relativePath) {
       relativePath.startsWith('\\\\') || 
       relativePath.startsWith('//') || 
       relativePath.startsWith('file:') ||
-      relativePath.includes('../') ||
-      relativePath.includes('..\\')) {
+      relativePath.includes(':') || relativePath.split(/[\\/]/).includes('..')) {
     return false;
   }
   
@@ -96,13 +102,14 @@ function resolveProjectStageFile(sourceRelativePath, selectedProjectRoot) {
   
   try {
     // Resolve paths
-    const realRoot = fsRealpathSync(selectedProjectRoot);
     const candidatePath = path.join(selectedProjectRoot, sourceRelativePath);
+    if (hasLink(candidatePath)) return { ok: false, message: 'Symbolic links are not allowed' };
+    const realRoot = fsRealpathSync(selectedProjectRoot);
     const realCandidate = fsRealpathSync(candidatePath);
     
     // Check if candidate is within root
     const relative = path.relative(realRoot, realCandidate);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
       return { ok: false, message: 'File must be within the selected project root' };
     }
     
@@ -133,6 +140,18 @@ function resolveProjectStageFile(sourceRelativePath, selectedProjectRoot) {
   }
 }
 
+async function resolveFromBook({ sourceRelativePath, sourceSha256, roots, indexPath, failOnRelativeHashMismatch = false }) {
+  if (sourceRelativePath && !isPathSafe(sourceRelativePath)) return { ok: false, message: 'Invalid source path' };
+  let last;
+  for (const root of new Set(roots.filter(Boolean))) {
+    if (!sourceRelativePath) break;
+    last = await resolveStageSourceFile({ sourceRelativePath, sourceSha256, selectedProjectRoot: root, failOnRelativeHashMismatch });
+    if (last.ok || last.changedOnDisk) return last;
+  }
+  if (sourceSha256 && indexPath) return resolveIndexedStageFile(sourceSha256, indexPath);
+  return last || { ok: false, message: 'Choose the source folder for this book.' };
+}
+
 async function resolveStageSourceFile({
   sourceRelativePath,
   sourceSha256,
@@ -159,7 +178,7 @@ async function resolveStageSourceFile({
     }
   }
 
-  if (hasHash) {
+  if (hasHash && indexPath) {
     const indexedResult = await resolveIndexedStageFile(sourceSha256, indexPath);
     if (indexedResult.ok) return indexedResult;
     if (!hasRelativePath || !selectedProjectRoot) {
@@ -200,12 +219,8 @@ async function resolveIndexedStageFile(sourceSha256, indexPath) {
       return { ok: false, message: 'This document is not available on this computer. Choose the project folder in Backups & intake, or select the document again.' };
     }
     
-    // Calculate current hash and compare
-    const currentHash = await calculateSha256(filePath);
-    if (currentHash !== sourceSha256.toLowerCase()) {
-      return { ok: false, message: 'File content has changed since it was recorded' };
-    }
-    
+    // Reject unsupported files and linked parents before any content is read.
+    if (hasLink(filePath)) return { ok: false, message: 'Symbolic links are not allowed' };
     // Check file properties
     const stat = fsLstatSync(filePath);
     if (!stat.isFile()) {
@@ -227,6 +242,9 @@ async function resolveIndexedStageFile(sourceSha256, indexPath) {
       return { ok: false, message: 'File is too large (max 25 MiB)' };
     }
     
+    if (await calculateSha256(filePath) !== sourceSha256.toLowerCase()) {
+      return { ok: false, message: 'File content has changed since it was recorded' };
+    }
     return { ok: true, filePath };
   } catch (error) {
     return { ok: false, message: 'This document is not available on this computer. Choose the project folder in Backups & intake, or select the document again.' };
@@ -238,6 +256,8 @@ module.exports = {
   resolveProjectStageFile,
   resolveIndexedStageFile,
   resolveStageSourceFile,
+  resolveFromBook,
+  hasLink,
   validateStageSourceRequest,
   verifyLocatedStageFile,
   calculateSha256,

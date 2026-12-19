@@ -7,8 +7,9 @@ const { startLocalAppServer } = require('./local-server.cjs');
 const { isPathInsideResolvedRoot } = require('./project-path-policy.cjs');
 const {
   isSha256,
+  hasLink,
   resolveProjectStageFile,
-  resolveStageSourceFile,
+  resolveFromBook,
   validateStageSourceRequest,
   verifyLocatedStageFile,
 } = require('./stage-source-policy.cjs');
@@ -356,7 +357,8 @@ if (process.platform === 'win32') {
 }
 let localAppServer;
 
-ipcMain.handle('save-local-export', async (_event, payload) => {
+ipcMain.handle('save-local-export', async (event, payload) => {
+  const scope = sourceScope(event);
   const filename = typeof payload?.filename === 'string' ? payload.filename : '';
   const contents = typeof payload?.contents === 'string' ? payload.contents : '';
   if (!/^[a-z0-9][a-z0-9._-]*\.(json|csv|md|doc)$/i.test(filename)) {
@@ -377,7 +379,7 @@ ipcMain.handle('save-local-export', async (_event, payload) => {
           : [{ name: 'CSV spreadsheet', extensions: ['csv'] }],
   });
   if (result.canceled || !result.filePath) return { cancelled: true };
-  if (selectedProjectRoot && isPathInsideResolvedRoot(selectedProjectRoot, result.filePath)) throw new Error('Choose a Save As destination outside the selected project folder.');
+  guardExport(event, scope, result.filePath);
   fs.writeFileSync(result.filePath, contents, 'utf8');
   log(`local_export_saved file=${result.filePath} bytes=${Buffer.byteLength(contents, 'utf8')}`);
   return { cancelled: false, filePath: result.filePath };
@@ -395,30 +397,73 @@ ipcMain.handle('open-folder-for-file', async (_event, filePath) => {
   }
 });
 
-ipcMain.handle('select-docx', async () => {
+ipcMain.handle('select-docx', async event => {
+  const scope = sourceScope(event);
   const result = await dialog.showOpenDialog({ title: 'Choose Word document', properties: ['openFile'], filters: [{ name: 'Word documents', extensions: ['docx'] }] });
   if (result.canceled || !result.filePaths[0]) return null;
   const selectedPath = result.filePaths[0];
   if (path.extname(selectedPath).toLowerCase() !== '.docx') throw new Error('Choose a .docx Word document.');
-  const stat = fs.statSync(selectedPath);
+  requireSameBook(event, scope);
+  const stat = fs.lstatSync(selectedPath);
+  if (!stat.isFile() || hasLink(selectedPath)) throw new Error('Choose a regular Word document without links or junctions.');
   const maxSize = 25 * 1024 * 1024;
   if (stat.size > maxSize) throw new Error('The selected Word document is larger than 25 MiB.');
   const bytes = fs.readFileSync(selectedPath);
   const sha256 = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
-  rememberStageDocument(sha256, selectedPath);
+  requireSameBook(event, scope);
+  rememberStageDocument(scope.indexPath, sha256, selectedPath);
   return { fileName: path.basename(selectedPath), sizeBytes: stat.size, sha256, filesystemCreatedAt: stat.birthtime?.toISOString(), filesystemModifiedAt: stat.mtime.toISOString(), bytes: new Uint8Array(bytes) };
 });
 
-let selectedProjectRoot;
-
-// Stage document index functionality
-function stageDocumentIndexPath() {
-  return path.join(app.getPath('userData'), 'stage-document-index.json');
+// Device preferences and source lookups belong to a single saved project.
+// Unbound older preferences stay on disk until the user selects a folder again.
+function sourceScope(event) {
+  const active = activeProjectBySender.get(event?.sender);
+  if (!active) throw new Error('Open a saved book before choosing source files.');
+  const policy = projectFilePolicy();
+  const file = active.storageMode === 'shared' ? policy.resolveSharedTokenPath(active.fileToken) : policy.resolveTokenPath(active.fileToken);
+  const generation = readValidatedProjectFile(file).parsed.project.generationId;
+  const key = createHash('sha256').update(JSON.stringify([fs.realpathSync(file), generation])).digest('hex');
+  const deviceFile = name => path.join(app.getPath('userData'), name + '-' + key + '.json');
+  const preferences = deviceFile('project-folder-preferences');
+  const indexPath = deviceFile('stage-document-index');
+  let root;
+  if (fs.existsSync(preferences)) {
+    const saved = JSON.parse(fs.readFileSync(preferences, 'utf8'));
+    if (!path.isAbsolute(saved.selectedProjectRoot)) throw new Error('Choose the project folder again.');
+    root = saved.selectedProjectRoot;
+  }
+  return { active, key, preferences, indexPath, root, projectDir: path.dirname(file) };
 }
 
-function loadStageDocumentIndex() {
+function requireSameBook(event, scope) {
+  const current = sourceScope(event);
+  if (scope.active !== current.active || current.key !== scope.key || current.root !== scope.root) {
+    throw new Error('The active book or source folder changed. Try again.');
+  }
+}
+
+function chapterDirectory(root) {
+  if (!root) return undefined;
+  const stat = fs.lstatSync(root);
+  if (!stat.isDirectory() || hasLink(root)) throw new Error('Choose a regular project folder, not a link or junction.');
+  if (path.basename(root).toLowerCase() === '02 chapters') return root;
+  const chapters = path.join(root, '02 Chapters');
+  if (!fs.existsSync(chapters)) return root;
+  const entry = fs.lstatSync(chapters);
+  if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error('Choose a regular chapter directory.');
+  return chapters;
+}
+
+function guardExport(event, scope, destination, legacyRoot) {
+  requireSameBook(event, scope);
+  if ([scope.projectDir, scope.root, legacyRoot].some(root => root && isPathInsideResolvedRoot(root, destination))) {
+    throw new Error('Choose a Save As destination outside the selected project folder.');
+  }
+}
+
+function loadStageDocumentIndex(indexPath) {
   try {
-    const indexPath = stageDocumentIndexPath();
     if (!fs.existsSync(indexPath)) {
       return { version: 1, entries: {} };
     }
@@ -433,40 +478,26 @@ function loadStageDocumentIndex() {
   }
 }
 
-function saveStageDocumentIndex(index) {
+function saveStageDocumentIndex(indexPath, index) {
   const entries = Object.keys(index.entries);
   if (entries.length > 500) {
     for (const key of entries.slice(0, entries.length - 500)) {
       delete index.entries[key];
     }
   }
-  const indexPath = stageDocumentIndexPath();
   fs.mkdirSync(path.dirname(indexPath), { recursive: true });
   fs.writeFileSync(indexPath, JSON.stringify(index), 'utf8');
 }
 
-function rememberStageDocument(sha256, filePath) {
-  const index = loadStageDocumentIndex();
+function rememberStageDocument(indexPath, sha256, filePath) {
+  const index = loadStageDocumentIndex(indexPath);
   index.entries[String(sha256).toLowerCase()] = fs.realpathSync(filePath);
-  saveStageDocumentIndex(index);
+  saveStageDocumentIndex(indexPath, index);
 }
 
-function projectPreferencesPath() { return path.join(app.getPath('userData'), 'project-folder-preferences.json'); }
-function rememberProjectRoot(root) {
-  fs.mkdirSync(app.getPath('userData'), { recursive: true });
-  fs.writeFileSync(projectPreferencesPath(), JSON.stringify({ selectedProjectRoot: root }), 'utf8');
-}
-function restoreProjectRoot() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(projectPreferencesPath(), 'utf8'));
-    if (typeof parsed.selectedProjectRoot === 'string' && path.isAbsolute(parsed.selectedProjectRoot) && fs.lstatSync(parsed.selectedProjectRoot).isDirectory()) selectedProjectRoot = parsed.selectedProjectRoot;
-  } catch { selectedProjectRoot = undefined; }
-}
-
-function scanSelectedProjectRoot(root = selectedProjectRoot) {
-  if (!root) return null;
-  const rootStat = fs.lstatSync(root);
-  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('Choose a regular project folder, not a link or junction.');
+function scanSelectedProjectRoot(selected) {
+  if (!selected) return null;
+  const root = chapterDirectory(selected);
   const ignored = new Set(['node_modules', '.git', 'tracker chapter materials', 'reports', 'audit-reports', 'scan-reports', 'verification', 'dist', 'out', 'book editorial tracker', 'editorial review tracker', 'book-editorial-tracker', 'editorial-review-tracker']);
   const safeDirectories = folder => fs.readdirSync(folder, { withFileTypes: true }).filter(entry => {
     if (!entry.isDirectory() || entry.isSymbolicLink() || entry.name.startsWith('.') || ignored.has(entry.name.toLowerCase())) return false;
@@ -489,49 +520,48 @@ function scanSelectedProjectRoot(root = selectedProjectRoot) {
   return { displayLabel, chapterFolders };
 }
 
-ipcMain.handle('scan-project-folder', async () => {
+ipcMain.handle('scan-project-folder', async event => {
+  const scope = sourceScope(event);
   const result = await dialog.showOpenDialog({ title: 'Choose project folder', properties: ['openDirectory'] });
   if (result.canceled || !result.filePaths[0]) return null;
+  requireSameBook(event, scope);
   const candidateRoot = result.filePaths[0];
   const scan = scanSelectedProjectRoot(candidateRoot);
-  selectedProjectRoot = candidateRoot;
-  rememberProjectRoot(candidateRoot);
+  requireSameBook(event, scope);
+  fs.writeFileSync(scope.preferences, JSON.stringify({ selectedProjectRoot: candidateRoot }), 'utf8');
   return scan;
 });
 
-ipcMain.handle('resume-project-folder', async () => { restoreProjectRoot(); return scanSelectedProjectRoot(); });
+ipcMain.handle('resume-project-folder', async event => scanSelectedProjectRoot(sourceScope(event).root));
 
-ipcMain.handle('inspect-project-docx', async (_event, relativePath) => {
-  if (!selectedProjectRoot || typeof relativePath !== 'string') throw new Error('Choose the project folder again.');
-  const resolved = path.resolve(selectedProjectRoot, relativePath);
-  const relative = path.relative(selectedProjectRoot, resolved);
-  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || path.extname(resolved).toLowerCase() !== '.docx') throw new Error('Invalid project-relative Word document.');
-  const realRoot = fs.realpathSync(selectedProjectRoot); const realFile = fs.realpathSync(resolved); const realRelative = path.relative(realRoot, realFile);
-  if (!realRelative || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) throw new Error('The selected Word document resolves outside the project folder.');
+ipcMain.handle('inspect-project-docx', async (event, relativePath) => {
+  const scope = sourceScope(event);
+  if (!scope.root) throw new Error('Choose the project folder again.');
+  const candidate = resolveProjectStageFile(relativePath, chapterDirectory(scope.root));
+  if (!candidate.ok) throw new Error('Invalid project-relative Word document. ' + candidate.message);
+  const resolved = candidate.filePath;
   const stat = fs.lstatSync(resolved);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 25 * 1024 * 1024) throw new Error('The selected Word document is unavailable or larger than 25 MiB.');
   const bytes = fs.readFileSync(resolved);
   const sha256 = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
-  rememberStageDocument(sha256, realFile);
+  rememberStageDocument(scope.indexPath, sha256, resolved);
   return { fileName: path.basename(resolved), sizeBytes: stat.size, sha256, filesystemCreatedAt: stat.birthtime?.toISOString(), filesystemModifiedAt: stat.mtime.toISOString(), bytes: new Uint8Array(bytes) };
 });
 
-ipcMain.handle('forget-project-folder', async () => {
-  selectedProjectRoot = undefined;
-  try { fs.unlinkSync(projectPreferencesPath()); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+ipcMain.handle('forget-project-folder', async event => {
+  try { fs.unlinkSync(sourceScope(event).preferences); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
 });
 
-ipcMain.handle('open-stage-source', async (_event, request) => {
+ipcMain.handle('open-stage-source', async (event, request) => {
   try {
     const validation = validateStageSourceRequest(request);
     if (!validation.ok) return validation;
-    const indexPath = stageDocumentIndexPath();
-    const result = await resolveStageSourceFile({
-      sourceRelativePath: request.sourceRelativePath,
-      sourceSha256: request.sourceSha256,
-      selectedProjectRoot,
-      indexPath,
+    const scope = sourceScope(event);
+    const result = await resolveFromBook({
+      sourceRelativePath: request.sourceRelativePath, sourceSha256: request.sourceSha256,
+      roots: [scope.projectDir, chapterDirectory(scope.root)], indexPath: scope.indexPath,
+      failOnRelativeHashMismatch: true,
     });
+    requireSameBook(event, scope);
     if (result.ok) {
       if (request.action === 'open') {
         const error = await shell.openPath(result.filePath);
@@ -572,6 +602,7 @@ function compilerFileName(projectName, extension) {
 
 ipcMain.handle('locate-compiler-source', async (event, { sourceRelativePath, sourceSha256 } = {}) => {
   const parent = BrowserWindow.fromWebContents(event.sender);
+  const scope = sourceScope(event);
   const choose = options => parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options);
   if (isSha256(sourceSha256)) {
     const result = await choose({
@@ -580,9 +611,11 @@ ipcMain.handle('locate-compiler-source', async (event, { sourceRelativePath, sou
       filters: [{ name: 'Word documents', extensions: ['docx'] }],
     });
     if (result.canceled || !result.filePaths[0]) return { status: 'cancelled' };
+    requireSameBook(event, scope);
     const verified = await verifyLocatedStageFile(result.filePaths[0], sourceSha256);
     if (!verified.ok) return { status: 'error', message: verified.message };
-    rememberStageDocument(sourceSha256, verified.filePath);
+    requireSameBook(event, scope);
+    rememberStageDocument(scope.indexPath, sourceSha256, verified.filePath);
     return { status: 'located' };
   }
   if (typeof sourceRelativePath !== 'string' || !sourceRelativePath) {
@@ -594,7 +627,8 @@ ipcMain.handle('locate-compiler-source', async (event, { sourceRelativePath, sou
   const resolved = resolveProjectStageFile(sourceRelativePath, root);
   if (!resolved.ok) return { status: 'error', message: 'That folder does not contain the recorded source. Choose the folder that contains the chapter subfolders.' };
   const legacyFolderToken = randomUUID();
-  legacyCompilerFolders.set(event.sender, { token: legacyFolderToken, root });
+  requireSameBook(event, scope);
+  legacyCompilerFolders.set(event.sender, { active: scope.active, token: legacyFolderToken, root });
   return { status: 'located', legacyFolderToken };
 });
 
@@ -637,8 +671,10 @@ async function processManuscript(event, request, checkOnly) {
       options.templateBytes = Buffer.from(data);
     }
     let combinedSourceBytes = options.templateBytes?.byteLength || 0;
+    const scope = sourceScope(event);
+    const selectedProjectRoot = chapterDirectory(scope.root);
     const legacyFolder = legacyCompilerFolders.get(event.sender);
-    const legacyRoot = legacyFolder && legacyFolder.token === request.legacyFolderToken ? legacyFolder.root : undefined;
+    const legacyRoot = legacyFolder?.active === scope.active && legacyFolder.token === request.legacyFolderToken ? legacyFolder.root : undefined;
     const sections = [];
     const unavailableSources = [];
     const sources = [];
@@ -649,9 +685,9 @@ async function processManuscript(event, request, checkOnly) {
         request,
         projectFilePolicy: projectFilePolicy(),
         activeProject,
-        resolveSourceFile: resolveStageSourceFile,
+        resolveSourceFile: resolveFromBook,
         selectedProjectRoot,
-        indexPath: stageDocumentIndexPath(),
+        indexPath: scope.indexPath,
       });
       for (const savedChapter of inCompileOrder(validated.authorisedRoster, request.chapterOrder)) {
         const reqChapter = chapters.find(ch => String(ch?.id ?? '').trim().toLowerCase() === String(savedChapter.id).trim().toLowerCase());
@@ -693,9 +729,7 @@ async function processManuscript(event, request, checkOnly) {
         filters: [{ name: format.name, extensions: [format.extension] }],
       });
       if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
-      if ([selectedProjectRoot, legacyRoot].some(root => root && isPathInsideResolvedRoot(root, result.filePath))) {
-        throw new Error('Choose a Save As destination outside the selected project folder.');
-      }
+      guardExport(event, scope, result.filePath, legacyRoot);
       fs.writeFileSync(result.filePath, output);
       return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
     }
@@ -727,33 +761,12 @@ async function processManuscript(event, request, checkOnly) {
       if (!compilerText(chapter?.id, 100) || !compilerText(chapter?.title, 500) || !compilerStages.has(source?.stage)) {
         throw new Error('A chapter in the manuscript compiler request is invalid.');
       }
-      const rootCandidates = isSha256(source.sourceSha256)
-        ? [selectedProjectRoot, savedProjectDirectory].filter(Boolean)
-        : [legacyRoot].filter(Boolean);
-      let resolved;
-      for (const candidateRoot of rootCandidates) {
-        const attempt = await resolveStageSourceFile({
-          sourceRelativePath: source.sourceRelativePath,
-          sourceSha256: source.sourceSha256,
-          selectedProjectRoot: candidateRoot,
-          indexPath: stageDocumentIndexPath(),
-          failOnRelativeHashMismatch: isPublisherMode,
-        });
-        if (attempt.ok || attempt.changedOnDisk) {
-          resolved = attempt;
-          break;
-        }
-        resolved = attempt;
-      }
-      if (!resolved) {
-        resolved = await resolveStageSourceFile({
-          sourceRelativePath: source.sourceRelativePath,
-          sourceSha256: source.sourceSha256,
-          selectedProjectRoot: undefined,
-          indexPath: stageDocumentIndexPath(),
-          failOnRelativeHashMismatch: isPublisherMode,
-        });
-      }
+      const resolved = await resolveFromBook({
+        sourceRelativePath: source.sourceRelativePath, sourceSha256: source.sourceSha256,
+        roots: [savedProjectDirectory || scope.projectDir, selectedProjectRoot, legacyRoot],
+        indexPath: scope.indexPath, failOnRelativeHashMismatch: isPublisherMode,
+      });
+      requireSameBook(event, scope);
       if (!resolved.ok) {
         if (checkOnly) {
           unavailableSources.push({ chapterId: compilerText(chapter.id, 100), source });
@@ -809,9 +822,7 @@ async function processManuscript(event, request, checkOnly) {
       filters: [{ name: format.name, extensions: [format.extension] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
-    if ([selectedProjectRoot, legacyRoot].some(root => root && isPathInsideResolvedRoot(root, result.filePath))) {
-      throw new Error('Choose a Save As destination outside the selected project folder.');
-    }
+    guardExport(event, scope, result.filePath, legacyRoot);
     fs.writeFileSync(result.filePath, output);
     return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
   } catch (error) {

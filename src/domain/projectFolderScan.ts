@@ -19,3 +19,13 @@ export function proposalFromStageFolder(name: string): ProjectStageProposal | un
   if (label.includes('TYPESET')) return { stage: 'typeset-submission' };
   return undefined;
 }
+
+export function managedFolderReview(name: string): string | undefined {
+  switch (name.toLowerCase()) {
+    case '01 submissions': return 'Confirm the submission stage and any revision round before inspection.';
+    case '02 working drafts': return 'Working file only. Choose it in the working draft compiler.';
+    case '03 feedback sent': return 'The folder does not establish dispatch. Check correspondence before classifying.';
+    case '04 figures and rights': return 'Materials only. Check the files and rights separately in Chapter materials.';
+    case '05 approved': return 'The folder does not establish acceptance or publisher sign-off. Review the file first.';
+  }
+}

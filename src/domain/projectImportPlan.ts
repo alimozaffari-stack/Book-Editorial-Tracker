@@ -5,7 +5,7 @@ import { createSubmissionRecord } from '../utils/submissionUtils';
 import { applyStageHistoryProjections } from './chapterStageHistory';
 import { isSafeProjectReference } from './projectReference';
 import { isCalendarDate, isSafeChapterId, isSafeChapterMetadata, isSafeStageRecord } from './chapterValidation';
-import { ProjectStageProposal, chapterIdFromFolder, proposalFromStageFolder } from './projectFolderScan';
+import { ProjectStageProposal, chapterIdFromFolder, managedFolderReview, proposalFromStageFolder } from './projectFolderScan';
 import { MAX_CHAPTER_IMPORT_ROWS } from './chapterImportPlan';
 
 export type ProjectImportDisposition = 'Ready' | 'Already recorded' | 'Needs review' | 'Unsupported' | 'Unmatched chapter';
@@ -192,14 +192,20 @@ function sameStage(left: Pick<ChapterStageRecord, 'stage' | 'roundNumber'>, righ
 export function planProjectImport(scan: ProjectFolderScan, chapters: Chapter[]): ProjectImportPlan {
   const existing = new Map(chapters.map(chapter => [chapter.id.toUpperCase(), chapter]));
   const entries: ProjectImportEntry[] = scan.chapterFolders.flatMap(folder => {
-    const detectedChapterId = chapterIdFromFolder(folder.name);
+    const prefix = folder.name.split(' - ')[0];
+    const detectedChapterId = folder.name.includes(' - ') && existing.has(prefix.toUpperCase())
+      ? prefix : chapterIdFromFolder(folder.name);
     const matchedChapter = detectedChapterId ? existing.get(detectedChapterId.toUpperCase()) : undefined;
     const chapterId = matchedChapter?.id ?? detectedChapterId;
     return folder.stageFolders.flatMap(stageFolder => stageFolder.files.map(file => {
-      const proposal = proposalFromStageFolder(stageFolder.name);
+      const review = managedFolderReview(stageFolder.name);
+      const proposal = review ? undefined : proposalFromStageFolder(stageFolder.name);
+      if (['02 working drafts', '04 figures and rights'].includes(stageFolder.name.toLowerCase())) {
+        return { chapterId, file, disposition: 'Unsupported', message: review!, selected: false, inspected: false } as ProjectImportEntry;
+      }
       if (!chapterId || !matchedChapter) return { chapterId, file, proposal, disposition: 'Unmatched chapter', message: 'Import chapter list first.', selected: false, inspected: false } as ProjectImportEntry;
       if (file.extension !== '.docx') return { chapterId, file, proposal, disposition: 'Unsupported', message: 'Only Word documents can be inspected.', selected: false, inspected: false } as ProjectImportEntry;
-      if (!proposal) return { chapterId, file, disposition: 'Needs review', message: 'Stage folder is not recognised.', selected: false, inspected: false } as ProjectImportEntry;
+      if (!proposal) return { chapterId, file, disposition: 'Needs review', message: review ?? 'Stage folder is not recognised.', selected: false, inspected: false } as ProjectImportEntry;
       const possibleExistingStage = (matchedChapter.submissions ?? []).some(record => record.state === 'active' && sameStage(record, proposal));
       return { chapterId, file, proposal, disposition: possibleExistingStage ? 'Needs review' : 'Ready', message: possibleExistingStage ? 'This chapter already has an active record for the proposed stage and round.' : 'Ready for explicit Word-document inspection.', selected: !possibleExistingStage, inspected: false } as ProjectImportEntry;
     }));
@@ -295,7 +301,7 @@ export function setProjectEntrySelected(plan: ProjectImportPlan, relativePath: s
 
 export function updateProjectEntryProposal(plan: ProjectImportPlan, relativePath: string, proposal?: ProjectStageProposal): ProjectImportPlan {
   return { ...plan, entries: plan.entries.map(entry => {
-    if (entry.file.relativePath !== relativePath || !entry.chapterId || entry.file.extension !== '.docx') return entry;
+    if (entry.file.relativePath !== relativePath || entry.disposition === 'Unsupported' || entry.disposition === 'Unmatched chapter' || !entry.chapterId || entry.file.extension !== '.docx') return entry;
     return { ...entry, proposal, disposition: proposal ? 'Needs review' : 'Needs review', selected: false, inspected: false, record: undefined, message: proposal ? 'Classification changed. Select this file for bounded inspection.' : 'Choose a supported stage before inspection.' };
   }) };
 }

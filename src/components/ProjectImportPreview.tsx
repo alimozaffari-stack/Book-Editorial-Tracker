@@ -180,7 +180,7 @@ export function ProjectImportPreview({
                     {entry.file.relativePath}
                   </td>
                   <td>
-                    {entry.file.extension === ".docx" && entry.chapterId ? (
+                    {entry.file.extension === ".docx" && entry.chapterId && entry.disposition !== "Unsupported" && entry.disposition !== "Unmatched chapter" ? (
                       <div className="space-y-1">
                         <select
                           value={entry.proposal?.stage ?? ""}
