@@ -376,10 +376,19 @@ function chapterDirectory(root) {
   return chapters;
 }
 
-function guardExport(event, scope, destination, legacyRoot) {
+function guardExport(event, scope, destination, legacyRoot, inputs = []) {
   requireSameBook(event, scope);
   if ([scope.projectDir, scope.root, legacyRoot].some(root => root && isPathInsideResolvedRoot(root, destination))) {
     throw new Error('Choose a Save As destination outside the selected project folder.');
+  }
+  if (hasLink(path.dirname(destination))) throw new Error('Choose a destination without links or junctions.');
+  const stat = fs.lstatSync(destination, { throwIfNoEntry: false });
+  if (!stat) return;
+  const target = fs.realpathSync(destination).toLowerCase();
+  const protectedPaths = [...inputs, ...Object.values(loadStageDocumentIndex(scope.indexPath).entries)];
+  if (!stat.isFile() || stat.nlink !== 1 || protectedPaths.some(file =>
+    typeof file === 'string' && fs.existsSync(file) && fs.realpathSync(file).toLowerCase() === target)) {
+    throw new Error('Choose a separate destination. A source document or linked file cannot be overwritten.');
   }
 }
 
@@ -603,6 +612,7 @@ async function processManuscript(event, request, checkOnly) {
     const sections = [];
     const unavailableSources = [];
     const sources = [];
+    const inputPaths = [];
 
     if (isPublisherMode && !checkOnly) {
       const activeProject = event?.sender ? activeProjectBySender.get(event.sender) : undefined;
@@ -654,7 +664,16 @@ async function processManuscript(event, request, checkOnly) {
         filters: [{ name: format.name, extensions: [format.extension] }],
       });
       if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
-      guardExport(event, scope, result.filePath, legacyRoot);
+      // Save As can remain open while another editor changes the book or a source.
+      const verifiedInputs = [...validated.verifiedFilesById.values()];
+      guardExport(event, scope, result.filePath, legacyRoot, verifiedInputs.map(input => input.filePath));
+      for (const input of verifiedInputs) {
+        if (hasLink(input.filePath) || fs.lstatSync(input.filePath).size !== input.bytes.length
+          || !fs.readFileSync(input.filePath).equals(input.bytes)) {
+          throw new Error('Publisher source changed during Save As. Review the approved documents and try again.');
+        }
+      }
+      resolveSavedProjectContext({ projectContext: request.projectContext, projectFilePolicy: projectFilePolicy(), activeProject });
       fs.writeFileSync(result.filePath, output);
       rememberExport(scope, result.filePath);
       return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
@@ -705,6 +724,7 @@ async function processManuscript(event, request, checkOnly) {
         };
       }
       if (checkOnly) continue;
+      inputPaths.push(resolved.filePath);
       const bytes = fs.readFileSync(resolved.filePath);
       if (isSha256(source.sourceSha256) && createHash('sha256').update(bytes).digest('hex') !== source.sourceSha256.toLowerCase()) {
         return { cancelled: false, includedChapters: 0, unavailableSource: { chapterId: chapter.id, source } };
@@ -748,7 +768,7 @@ async function processManuscript(event, request, checkOnly) {
       filters: [{ name: format.name, extensions: [format.extension] }],
     });
     if (result.canceled || !result.filePath) return { cancelled: true, includedChapters: sections.length };
-    guardExport(event, scope, result.filePath, legacyRoot);
+    guardExport(event, scope, result.filePath, legacyRoot, inputPaths);
     fs.writeFileSync(result.filePath, output);
     rememberExport(scope, result.filePath);
     return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };

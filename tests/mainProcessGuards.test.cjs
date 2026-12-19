@@ -92,7 +92,7 @@ function loadMainHarness(t) {
       },
       async showSaveDialog() {
         saveDialogCalls += 1;
-        return dialogSaveResult;
+        return typeof dialogSaveResult === 'function' ? dialogSaveResult() : dialogSaveResult;
       },
     },
     ipcMain: {
@@ -531,6 +531,31 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
     mode: 'publisher', publisherHandoffConfirmed: true, format: 'zip', projectName: 'Boundary Book',
     includeContents: true, includeMetadata: true, projectContext, chapters: [ch01Req, ch02Req],
   };
+  const originalBook = fs.readFileSync(projectPath);
+  for (const format of ['md', 'zip', 'docx']) {
+    const target = path.join(harness.userDataDir, 'out', 'stale.' + format);
+    for (const changeBook of [true, false]) {
+      harness.setSaveDialogResult(() => {
+        if (changeBook) fs.appendFileSync(projectPath, ' ');
+        else fs.writeFileSync(path.join(workDir, docx1Rel), docx2Bytes);
+        return { canceled:false, filePath:target };
+      });
+      await assert.rejects(() => compileHandler(event, { ...orderedRequest, format }), /stale project|source changed/i);
+      assert.equal(fs.existsSync(target), false);
+      fs.writeFileSync(projectPath, originalBook);
+      fs.writeFileSync(path.join(workDir, docx1Rel), docx1Bytes);
+    }
+  }
+  const external = path.join(harness.userDataDir, 'out', 'external.docx');
+  fs.writeFileSync(external, docx1Bytes);
+  harness.setOpenDialogResult({ canceled:false, filePaths:[external] });
+  await harness.ipcHandlers.get('select-docx')(event);
+  harness.setSaveDialogResult({ canceled:false, filePath:external });
+  await assert.rejects(() => compileHandler(event, { ...orderedRequest, format:'docx' }), /source document/i);
+  await assert.rejects(() => compileHandler(event, { mode:'stages', format:'docx', projectContext,
+    chapters:[{id:'CH01',title:'Draft',source:{stage:'working-draft-file',sourceSha256:sha256(docx1Bytes)}}] }), /source document/i);
+  assert.deepEqual(fs.readFileSync(external), docx1Bytes);
+  harness.setSaveDialogResult({ canceled:false, filePath:outZip });
   harness.resetSaveDialogCalls();
   for (const chapterOrder of [['CH01'], ['CH02', 'CH02'], ['CH03', 'CH02']]) {
     await assert.rejects(() => compileHandler(event, { ...orderedRequest, chapterOrder }), /each included chapter exactly once/);
