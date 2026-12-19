@@ -1,4 +1,5 @@
 import { EditorialProposalIntake } from './EditorialProposalIntake';
+import { BackupSizeError } from '../utils/backupExport';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Chapter, ChapterImportPlan, ProjectState } from '../types';
@@ -52,6 +53,7 @@ interface Props {
   onSaveHistory: (chapter: Chapter) => Promise<unknown>;
   onCreate: (chapters: Chapter[], source: 'csv-import' | 'backup-import' | 'scan-inventory') => Promise<{ created: string[]; skipped: string[] }>;
   onExport: (format: 'json' | 'csv') => Promise<string>;
+  onCopySavedProject?: () => Promise<boolean>;
   onApplyProject: (plan: ProjectImportPlan) => Promise<ProjectImportResult>;
   onViewChapters: () => void;
   userEmail: string;
@@ -66,6 +68,7 @@ export function BackupIntakeView({
   onSaveHistory,
   onCreate,
   onExport,
+  onCopySavedProject,
   onApplyProject,
   onViewChapters,
   userEmail,
@@ -90,6 +93,8 @@ export function BackupIntakeView({
   const [projectProgress, setProjectProgress] = useState('');
   const [projectOutcome, setProjectOutcome] = useState<ProjectImportResult | null>(null);
   const [savedPath, setSavedPath] = useState('');
+  const [copyOffer, setCopyOffer] = useState('');
+  const [copyResult, setCopyResult] = useState('');
   const [chapterOutcome, setChapterOutcome] = useState<{ created: number; skipped: number } | null>(null);
   const [inventoryRows, setInventoryRows] = useState<ChapterInventoryRow[]>([]);
   const [showInventoryReview, setShowInventoryReview] = useState(false);
@@ -227,13 +232,33 @@ export function BackupIntakeView({
 
   const runExport = async (format: 'json' | 'csv') => {
     setBusy(true);
+    setSavedPath('');
+    setMessage('');
+    setCopyResult('');
+    if (format === 'json') setCopyOffer('');
     try {
       const result = await onExport(format);
       setMessage(result);
       const match = /^Saved to (.+)$/.exec(result);
       setSavedPath(match?.[1] ?? '');
-    } catch {
-      setMessage('Nothing was saved. Choose a destination and try again.');
+    } catch (error) {
+      if (error instanceof BackupSizeError && onCopySavedProject) setCopyOffer(error.message);
+      else setMessage(error instanceof Error ? error.message : 'The export could not be confirmed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copySavedProject = async () => {
+    if (!onCopySavedProject) return;
+    setBusy(true);
+    setCopyResult('');
+    try {
+      setCopyResult(await onCopySavedProject()
+        ? 'Verified project copy saved. Open it with Open local project.'
+        : 'Copy cancelled. No project copy was saved.');
+    } catch (error) {
+      setCopyResult('Copy not verified. ' + (error instanceof Error ? error.message : 'Check the destination before retrying.'));
     } finally {
       setBusy(false);
     }
@@ -342,6 +367,12 @@ export function BackupIntakeView({
         <button disabled={busy} onClick={() => runExport('csv')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50">Export chapter list (CSV)</button>
         {savedPath && window.editorialTracker && <button onClick={() => window.editorialTracker?.openFolderForFile(savedPath)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Open folder</button>}
       </div>
+      {copyOffer && <section className="mt-3 rounded-lg border border-[var(--bet-border)] bg-[var(--bet-surface-subtle)] p-3 text-sm">
+        <p role="alert">{copyOffer}</p>
+        <p className="my-2">Save a byte-for-byte copy of the saved v1 project instead. It keeps the original revision, chapters, records and activity history. It excludes unsaved drafts and linked documents. Keep those documents separately. Open the copy directly. Restore from JSON backup is for v2 backups.</p>
+        <button disabled={busy} onClick={copySavedProject} className="rounded-lg border border-[var(--bet-border-strong)] bg-white px-3 py-2">Save verified project copy</button>
+        {copyResult && <p role="status" className="mt-2">{copyResult}</p>}
+      </section>}
     </div>
     {canEdit && <>
       <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5">

@@ -4,6 +4,18 @@ import { buildProjectBackup, chaptersToCsv, serializeProjectBackup, timestampedB
 import { restoreBackup } from '../src/storage/restoreBackup';
 import { MAX_PORTABLE_PROJECT_BYTES, serializePortableProjectFile } from '../src/storage/projectFileFormat';
 
+test('exact compact v1 ceiling needs a separate project copy for a 72-character editor', () => {
+  const at = '2026-12-19T00:00:00.000Z';
+  const project = { name:'Synthetic volume', generationId:'test-volume', startedAt:at, startedBy:'Test', updatedAt:at };
+  const event = { id:'A', actorEmail:'Test', action:'chapter-updated', summary:'x' };
+  const v1 = { format:'book-editorial-tracker-project', version:1, projectRevision:0, savedBy:'Test', savedAt:at, project, chapters:[], activity:[event] };
+  event.summary += 'a'.repeat(MAX_PORTABLE_PROJECT_BYTES - Buffer.byteLength(JSON.stringify(v1)));
+  assert.equal(Buffer.byteLength(JSON.stringify(v1)), 26214400);
+  const backup = buildProjectBackup({ project, chapters:[], users:[], auditEvents:[event], exportedBy:'Reviewer'.repeat(9), exportedAt:at });
+  assert.equal(Buffer.byteLength(JSON.stringify(backup)), 26214485);
+  assert.throws(() => serializeProjectBackup(backup), /26,214,485 bytes/);
+});
+
 test('near-limit v2 backup drops only formatting and restores all events', () => {
   const at = '2026-01-01T00:00:00.000Z';
   const project = { name: 'Book', generationId: 'g1', startedAt: at, startedBy: 'A', updatedAt: at };

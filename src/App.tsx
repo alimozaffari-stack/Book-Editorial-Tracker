@@ -18,7 +18,7 @@ import { BackupIntakeView } from './components/BackupIntakeView';
 import { saveDetachedCopy } from './storage/saveRecovery';
 import { BackendKind, TrackerBackend } from './storage/TrackerBackend';
 import { createBackend } from './storage/backendFactory';
-import { buildProjectBackup, chaptersToCsv, serializeProjectBackup, timestampedBackupFilename } from './utils/backupExport';
+import { BackupSizeError, buildProjectBackup, chaptersToCsv, serializeProjectBackup, timestampedBackupFilename } from './utils/backupExport';
 import { restoreBackup } from './storage/restoreBackup';
 import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPlan';
 import { ActivityViewEvent } from './domain/activityView';
@@ -580,7 +580,14 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       } as any);
       contents = serializeProjectBackup(backup);
       // Check the exact restore representation before offering a recovery file.
-      serializePortableProjectFile(restoreBackup(contents), { compactIfNeeded: true });
+      try {
+        serializePortableProjectFile(restoreBackup(contents), { compactIfNeeded: true });
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('larger than 25 MiB')) {
+          throw new BackupSizeError('Restoring this backup would exceed 25 MiB. No JSON backup was saved.');
+        }
+        throw error;
+      }
       mimeType = 'application/json;charset=utf-8';
     } else {
       contents = chaptersToCsv(chapters as any);
@@ -1224,6 +1231,11 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               onSaveHistory={chapter => handleSaveChapter(chapter, false)}
               onCreate={handleCreateChapters}
               onExport={exportLocalData}
+              onCopySavedProject={async () => {
+                if (!window.editorialTracker || !openedFileToken.current || !projectFileHash) throw new Error('Open a saved desktop project before copying.');
+                if (isSharedMode && !sharedProjectCanEdit) throw new Error('Reopen with shared editing access before copying.');
+                return window.editorialTracker.copySavedProject(openedFileToken.current, projectFileHash, isSharedMode ? sharedInstanceId.current : undefined);
+              }}
               onApplyProject={handleApplyProjectImport}
               onViewChapters={() => setActiveTab('chapters')}
               userEmail={actorLabel}

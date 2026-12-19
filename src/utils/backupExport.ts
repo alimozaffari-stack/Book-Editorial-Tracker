@@ -2,6 +2,7 @@ import { ProjectState } from '../types';
 import { MAX_PORTABLE_PROJECT_BYTES } from '../storage/projectFileFormat';
 
 export type ExportDocument = Record<string, unknown>;
+export class BackupSizeError extends Error {}
 
 interface BackupInput {
   chapters: ExportDocument[];
@@ -34,8 +35,9 @@ export function serializeProjectBackup(backup: ReturnType<typeof buildProjectBac
   const encoder = new TextEncoder();
   if (encoder.encode(pretty).byteLength <= MAX_PORTABLE_PROJECT_BYTES) return pretty;
   const compact = JSON.stringify(backup);
-  if (encoder.encode(compact).byteLength > MAX_PORTABLE_PROJECT_BYTES) {
-    throw new Error('The backup exceeds 25 MiB. Keep a separate copy of the project file and its linked documents.');
+  const bytes = encoder.encode(compact).byteLength;
+  if (bytes > MAX_PORTABLE_PROJECT_BYTES) {
+    throw new BackupSizeError(`The backup exceeds 25 MiB even without formatting (${bytes.toLocaleString('en-US')} bytes). No JSON backup was saved.`);
   }
   return compact;
 }

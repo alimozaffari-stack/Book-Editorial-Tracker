@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('editorialTracker', {
   chooseSharedProjectFile: () => ipcRenderer.invoke('choose-shared-project-file'),
   readCurrentProject: (fileToken, instanceId) => ipcRenderer.invoke('read-current-project', fileToken, instanceId),
   preservePriorProject: (fileToken, expectedHash) => ipcRenderer.invoke('preserve-prior-project', fileToken, expectedHash),
+  copySavedProject: (token, hash, owner) => ipcRenderer.invoke('copy-saved-project', token, hash, owner),
   saveProjectFile: (fileToken, expectedHash, contents) => ipcRenderer.invoke('save-project-file', { fileToken, expectedHash, contents }),
   saveProjectFileAs: (contents) => ipcRenderer.invoke('save-project-file-as', contents),
   planLocalProjectSetup: () => ipcRenderer.invoke('plan-local-project-setup'),

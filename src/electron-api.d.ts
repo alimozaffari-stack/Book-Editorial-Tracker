@@ -99,6 +99,7 @@ interface Window {
     chooseSharedProjectFile: () => Promise<{ cancelled: boolean; contents?: string; fileToken?: string }>;
     readCurrentProject: (fileToken: string, instanceId?: string) => Promise<string>;
     preservePriorProject: (fileToken: string, expectedHash: string) => Promise<boolean>;
+    copySavedProject: (token: string, hash: string, owner?: string) => Promise<boolean>;
     saveProjectFile: (fileToken: string, expectedHash: string, contents: string) => Promise<import('./storage/saveRecovery').SaveResult>;
     saveProjectFileAs: (contents: string) => Promise<{ cancelled: boolean; fileToken?: string; hash?: string }>;
     saveSharedProjectFile: (fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string) => Promise<import('./storage/saveRecovery').SaveResult>;

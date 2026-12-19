@@ -82,6 +82,18 @@ ipcMain.handle('read-current-project', (event, fileToken, instanceId) => {
     : projectFilePolicy().resolveTokenPath(fileToken);
   return readValidatedProjectFile(file).contents;
 });
+ipcMain.handle('copy-saved-project', (event, fileToken, expectedHash, instanceId) => {
+  const active = activeProjectBySender.get(event.sender);
+  if (!active || active.fileToken !== fileToken) throw new Error('Reopen the active project before copying.');
+  return projectFilePolicy().copySavedProject(fileToken, active.storageMode, expectedHash, () => {
+    if (activeProjectBySender.get(event.sender) !== active) throw new Error('The active project changed.');
+    if (active.storageMode === 'shared') {
+      if (!ownsLock(event, fileToken, instanceId)) throw new Error(deniedLock.message);
+      const ownership = sharedProjectLockPolicy().verifySharedProjectLock(fileToken, instanceId);
+      if (!ownership.ok) throw new Error(ownership.message);
+    }
+  });
+});
 ipcMain.handle('preserve-prior-project', (event, fileToken, expectedHash) => {
   const active = activeProjectBySender.get(event.sender);
   if (!active || active.fileToken !== fileToken) throw new Error('Reopen the active project before making a recovery copy.');

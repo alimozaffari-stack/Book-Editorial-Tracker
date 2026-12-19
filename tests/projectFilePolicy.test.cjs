@@ -34,6 +34,41 @@ test('compatibility recovery copy is exact, exclusive and tied to the reviewed l
   }
 });
 
+test('saved project fallback checks source and ownership through publication and never overwrites', async t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const source = path.join(root,'source.betp.json');
+  const filePath = path.join(root,'copy.betp.json');
+  const raw = validContents() + '  \r\n';
+  fs.writeFileSync(source,raw);
+  let canceled = true, owned = true;
+  const policy = createProjectFilePolicy({userDataPath:root,dialog:{showSaveDialog:async()=>({canceled,filePath})}});
+  const token = policy.rememberSharedProjectFileForTest(source);
+  const copy = (verify = () => { if (!owned) throw Error('Lost ownership'); }) =>
+    policy.copySavedProject(token,'shared',hashProjectFileContents(raw),verify);
+  assert.equal(await copy(),false);
+  canceled = false;
+  owned = false;
+  await assert.rejects(copy(),/Lost ownership/);
+  owned = true;
+  let checks = 0;
+  await assert.rejects(copy(()=>{ if (++checks === 2) throw Error('Lost ownership'); }),/Lost ownership/);
+  assert.equal(fs.existsSync(filePath),false);
+  fs.appendFileSync(source,' ');
+  await assert.rejects(copy(),/changed/i);
+  fs.writeFileSync(source,raw);
+  const write = fs.writeFileSync;
+  try {
+    fs.writeFileSync = () => { throw Error('Disk full'); };
+    await assert.rejects(copy(),/Disk full/);
+  } finally { fs.writeFileSync = write; }
+  assert.equal(fs.existsSync(filePath),false);
+  assert.equal(await copy(),true);
+  assert.deepEqual(fs.readFileSync(filePath),Buffer.from(raw));
+  await assert.rejects(copy(),/already exists/);
+  assert.equal(fs.readFileSync(source,'utf8'),raw);
+});
+
 test('opening a backup as a destination points to recovery', () => {
   assert.throws(() => validateProjectFileContents(JSON.stringify({
     format: 'editorial-review-tracker-backup', version: 2,

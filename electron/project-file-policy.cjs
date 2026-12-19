@@ -102,11 +102,9 @@ function writeProjectFileAtomically(filePath, contents, { createNew = false, bef
     fs.fsyncSync(fd);
     fs.closeSync(fd);
     fd = undefined;
+    beforeReplace?.(temporaryPath);
     if (createNew) publishNewProjectFile(temporaryPath, filePath);
-    else {
-      beforeReplace?.();
-      fs.renameSync(temporaryPath, filePath);
-    }
+    else fs.renameSync(temporaryPath, filePath);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
     try {
@@ -296,6 +294,44 @@ function createProjectFilePolicy(options) {
     return { cancelled: false, contents, fileToken: rememberFile(filePath, SHARED_MODE) };
   }
 
+  async function copySavedProject(fileToken, mode, expectedHash, verifyContext) {
+    const source = resolveToken(fileToken, mode);
+    const check = () => {
+      verifyContext();
+      if (resolveToken(fileToken, mode) !== source) throw new Error('The active project changed.');
+      if (mode === LOCAL_MODE) {
+        const access = checkLocalAccess(source);
+        if (!access.ok) throw new Error(access.message);
+      }
+      const bytes = fs.readFileSync(source);
+      if (hashProjectFileContents(bytes) !== expectedHash) throw new Error('The saved project changed. Reopen it before copying.');
+      validateProjectFileContents(bytes.toString('utf8'));
+      return bytes;
+    };
+    check();
+    const result = await dialog.showSaveDialog({
+      title: 'Save verified project copy', defaultPath: 'saved-project-copy.betp.json',
+      filters: [{ name: 'Book Editorial Tracker project', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePath) return false;
+    const target = result.filePath;
+    if (!/\.betp\.json$/i.test(target) || isGoogleDrivePath(target)) {
+      throw new Error('Choose a new local .betp.json file outside Google Drive.');
+    }
+    const outcome = withProjectOperation(source, () => {
+      const bytes = check();
+      writeProjectFileAtomically(target, bytes, { createNew:true, beforeReplace(temp) {
+        if (!fs.readFileSync(temp).equals(bytes)) throw new Error('Could not verify the temporary project copy.');
+        check();
+      } });
+      if (!fs.readFileSync(target).equals(bytes)) throw new Error('Could not verify the saved copy. Do not rely on it.');
+      check();
+      return {ok:true};
+    });
+    if (!outcome.ok) throw new Error(outcome.message);
+    return true;
+  }
+
   async function preservePriorProject(fileToken, mode, expectedHash) {
     const filePath = resolveToken(fileToken, mode);
     const result = await dialog.showSaveDialog({
@@ -387,6 +423,7 @@ function createProjectFilePolicy(options) {
     chooseProjectFile,
     chooseSharedProjectFile,
     preservePriorProject,
+    copySavedProject,
     saveProjectFile,
     saveProjectFileAs,
     saveSharedProjectFileAs,
