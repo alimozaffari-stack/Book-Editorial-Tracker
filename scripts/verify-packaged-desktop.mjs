@@ -313,9 +313,36 @@ async function lostOwnership() {
   };
   try {
     await open();
+    const theme=scenario==='heartbeat'?'classic':'warm';
+    await a.evaluate(`(()=>{
+      const select=document.querySelector('option[value=classic]').parentElement;
+      select.value='${theme}';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await waitFor(()=>a.evaluate(`(document.documentElement.dataset.appearance||'warm')==='${theme}'`),'appearance');
     await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
     const title='#chapter-form input[name=title]';
     await click(a,'Stage history');
+    if(scenario==='intake') {
+      await click(a,'Record feedback sent');
+      const link='[aria-labelledby=stage-intake-title] input[placeholder]';
+      await enter(a,link,'https://example.org/message');
+      const prior=fs.readFileSync(lock);
+      fs.mkdirSync(lock+'.operation');
+      await waitFor(()=>visible('Editing stopped. Review these values'),'read-only intake',85000);
+      assert.ok(await a.evaluate(`(()=>{
+        const input=document.querySelector('${link}');
+        return input.matches(':disabled') && input.value==='https://example.org/message' &&
+          [...document.querySelectorAll('button')].some(b=>b.textContent==='Save stage record' && b.disabled);
+      })()`));
+      fs.renameSync(lock+'.operation',path.join(output,'held-operation'));
+      await a.evaluate('document.querySelector(\'[aria-labelledby=stage-intake-title] footer button\').click()');
+      await waitFor(()=>a.evaluate('!document.querySelector("#stage-intake-title")'),'cancel intake');
+      assert.deepEqual(fs.readFileSync(lock),prior);
+      assert.equal(fs.readFileSync(shared,'utf8'),seed);
+      pass('interrupted heartbeat froze stage intake, retained text and allowed cancellation');
+      return;
+    }
     await click(a,'Mark as entered by mistake');
     await enter(a,'#stage-history-section input','Test reason');
     await click(a,'Chapter details');
@@ -345,6 +372,11 @@ async function lostOwnership() {
     }
     await waitFor(()=>visible('Your unsaved draft is still here'),'retained draft');
     assert.equal(await correctionFrozen(),true);
+    assert.equal(await a.evaluate(`[...document.querySelectorAll('dialog [role=alert] textarea,dialog [role=alert] button')].filter(el=>{
+      const css=getComputedStyle(el);
+      return parseFloat(css.borderRadius)>0 && parseFloat(css.borderWidth)>0 && css.backgroundColor!=='rgba(0, 0, 0, 0)';
+    }).length`),scenario==='ownership'?2:1);
+    pass(theme+' recovery controls and history correction lockout');
     assert.equal(await a.evaluate(`[...document.querySelectorAll('#chapter-form button')].some(b=>
       b.textContent.includes('Choose approved Word file') && b.matches(':disabled'))`),true);
     await a.send('Input.insertText',{text:'unwanted change'});
@@ -498,7 +530,7 @@ async function repairChecks() {
 
 try {
   log('input='+exe+' output='+output+' revision='+revision+' profile='+(scenario || 'acceptance'));
-  if (scenario==='heartbeat' || scenario==='ownership') {
+  if (['heartbeat','ownership','intake'].includes(scenario)) {
     await lostOwnership();
   } else if (['compact','compact-shared','markdown','word'].includes(scenario)) {
     await repairChecks();

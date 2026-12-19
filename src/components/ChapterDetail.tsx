@@ -354,7 +354,7 @@ export function ChapterDetail({
   const handleAddSubmission = async (
     submission: ChapterStageRecord,
   ): Promise<{ ok: boolean; message?: string }> => {
-    if (!formData)
+    if (!formData || !canEdit || busy || recoveryBusy || hasEditableChanges)
       return {
         ok: false,
         message: "Nothing was saved — reload the latest chapter and try again.",
@@ -1184,6 +1184,7 @@ export function ChapterDetail({
       {/* Submission intake dialog */}
       {showSubmissionDialog && (
         <StageIntakeDialog
+          canEdit={canEdit}
           chapterId={chapter.id}
           onAdd={handleAddSubmission}
           onClose={closeStageIntake}

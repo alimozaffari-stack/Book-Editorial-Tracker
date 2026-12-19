@@ -38,6 +38,7 @@ export function validateStageIntake(values: StageIntakeValues): { field?: 'round
 }
 
 interface Props {
+  canEdit: boolean;
   chapterId: string;
   onAdd: (record: ChapterStageRecord) => Promise<{ ok: boolean; message?: string }>;
   onClose: () => void;
@@ -48,7 +49,7 @@ interface Props {
   initialFeedbackRound?: number;
 }
 
-export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy, feedbackOnly = false,
+export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recordedBy, feedbackOnly = false,
   initialFeedbackLink = '', initialFeedbackDate = '', initialFeedbackRound = 0 }: Props) {
   const [file, setFile] = useState<SelectedDocx | null>(null);
   const [inspection, setInspection] = useState<InspectionResult | null>(null);
@@ -80,6 +81,7 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy, feedb
   });
 
   const choose = async () => {
+    if (!canEdit || busy) return;
     if (!window.editorialTracker) { setError('Choose Word document is available in the desktop app only.'); return; }
     setBusy(true); setError(''); setFile(null); setInspection(null);
     try {
@@ -97,6 +99,7 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy, feedb
   };
 
   const add = async () => {
+    if (!canEdit || busy) return;
     if (!feedbackOnly && (!file || !inspection)) { setError('Choose a Word document first.'); return; }
     const validation = validateStageIntake({ stage, round, effectiveOn: date, wordCount: feedbackOnly ? '0' : words });
     if (validation.message) {
@@ -131,7 +134,8 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy, feedb
         <header className="shrink-0 border-b border-gray-200 px-4 py-3 sm:px-6">
           <h2 id="stage-intake-title" className="text-lg font-semibold">{feedbackOnly ? 'Record feedback sent for' : 'Attach Word document to'} {chapterId}</h2>
         </header>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
+        {!canEdit && <p role="alert" className="px-4 pt-3 text-sm">Editing stopped. Review these values before leaving. Cancel or Escape discards this form.</p>}
+        <fieldset disabled={!canEdit} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
           {feedbackOnly ? <p className="text-sm text-gray-600">Use round 0 for feedback on the initial manuscript. Saving a round already in Stage history updates that entry.</p> :
           <><p className="max-w-[65ch] text-sm text-gray-600">Choose a document, then confirm its stage and date. Saving keeps the original file in place.</p>
           <button ref={chooseRef} onClick={choose} disabled={busy} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-accent disabled:opacity-50">
@@ -173,10 +177,10 @@ export function StageIntakeDialog({ chapterId, onAdd, onClose, recordedBy, feedb
             </dl>
           </details>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        </div>
+        </fieldset>
         <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-gray-200 bg-gray-50 px-4 py-3 sm:px-6">
           <button onClick={clearAndClose} disabled={busy} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium">Cancel</button>
-          <button onClick={add} disabled={busy || (!feedbackOnly && !file)} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save stage record'}</button>
+          <button onClick={add} disabled={!canEdit || busy || (!feedbackOnly && !file)} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save stage record'}</button>
         </footer>
       </div>
     </div>
