@@ -39,7 +39,9 @@ test('public package boundary rejects owner project identity and secrets in publ
     forgeConfig,
     /process\.env\.VITE_APP_VARIANT === 'public'[\s\S]*firebase-applet-config\\.json\$/i,
   );
-  assert.doesNotMatch(chooserSource, /Firebase|Google Drive|Sign in/i);
+  const warning = 'Detected Google Drive projects open read-only.';
+  assert.ok(chooserSource.includes(warning));
+  assert.doesNotMatch(chooserSource.replace(warning, ''), /Firebase|Google Drive|Sign in/i);
   assert.doesNotMatch(appSource, /from\s+['"][^'"]*(?:firebase|FirebaseSetupView|GDriveSyncView)/);
   assert.doesNotMatch(appSource + mainSource, /AIza[0-9A-Za-z_-]{35}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/);
   assertNoSecretTokens(appSource, 'firebase-applet-config.json', 'forbidden config filename');
