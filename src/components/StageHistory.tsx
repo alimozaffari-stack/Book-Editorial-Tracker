@@ -19,7 +19,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
   const [error, setError] = useState('');
   
   const submitVoid = async () => {
-    if (!voidingId || !onVoid) return;
+    if (!canEdit || busy || !voidingId || !onVoid) return;
     if (!reason.trim()) { 
       setError('Enter a reason before marking this record as entered by mistake.'); 
       return; 
@@ -122,7 +122,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
               autoFocus 
               value={reason} 
               onChange={event => setReason(event.target.value)} 
-              disabled={busy} 
+              disabled={!canEdit || busy}
               className="mt-1 w-full rounded border bg-white p-2 text-gray-900" 
             />
           </label>
@@ -135,7 +135,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
             </button>
             <button 
               type="button" 
-              disabled={busy} 
+              disabled={!canEdit || busy}
               onClick={submitVoid} 
               className="rounded bg-red-700 px-3 py-2 text-sm text-white disabled:opacity-50"
             >

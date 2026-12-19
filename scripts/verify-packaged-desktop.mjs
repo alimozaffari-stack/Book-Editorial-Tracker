@@ -296,7 +296,10 @@ async function workflows(a,b,owner,candidate) {
 
 async function lostOwnership() {
   const {createChapter}=await import('../src/utils/chapterImport.ts');
-  const seed=JSON.stringify({...original,chapters:[createChapter({id:'CH01',title:'First',contributorName:'Author'})]});
+  const chapter=createChapter({id:'CH01',title:'First',contributorName:'Author'});
+  chapter.submissions=[{id:'initial',stage:'initial-manuscript',effectiveOn:'2026-01-01',
+    recordedAt:'2026-01-01T00:00:00.000Z',recordedBy:'Reviewer',state:'active'}];
+  const seed=JSON.stringify({...original,chapters:[chapter]});
   writeNew(file,JSON.stringify(original));
   writeNew(shared,seed);
   const a=await launch('alpha');
@@ -312,7 +315,14 @@ async function lostOwnership() {
     await open();
     await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
     const title='#chapter-form input[name=title]';
+    await click(a,'Stage history');
+    await click(a,'Mark as entered by mistake');
+    await enter(a,'#stage-history-section input','Test reason');
+    await click(a,'Chapter details');
     await enter(a,title,'Retain my draft');
+    const correctionFrozen=()=>a.evaluate(`document.querySelector('#stage-history-section input').disabled &&
+      [...document.querySelectorAll('#stage-history-section button')].some(b=>b.textContent.includes('Confirm mistake') && b.disabled)`);
+    await waitFor(correctionFrozen,'dirty draft blocks history correction');
     const originalLock=fs.readFileSync(lock);
     if(scenario==='heartbeat') {
       // Hold only the disposable book operation guard across one real heartbeat.
@@ -334,6 +344,7 @@ async function lostOwnership() {
       assert.equal(frozen,true,'chapter fields must freeze during save');
     }
     await waitFor(()=>visible('Your unsaved draft is still here'),'retained draft');
+    assert.equal(await correctionFrozen(),true);
     assert.equal(await a.evaluate(`[...document.querySelectorAll('#chapter-form button')].some(b=>
       b.textContent.includes('Choose approved Word file') && b.matches(':disabled'))`),true);
     await a.send('Input.insertText',{text:'unwanted change'});
@@ -344,7 +355,7 @@ async function lostOwnership() {
     assert.equal(a.child.exitCode,null);
     assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(title)+').value'),'Retain my draft');
     pass('native WM_CLOSE retained dirty chapter after lock loss');
-    await a.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await a.evaluate('document.querySelector(\'button[aria-label="Close chapter"]\').click()');
     await click(a,'Return to draft');
     await click(a,'Back to Chapters');
     await waitFor(()=>visible('Escape returns to the draft'),'draft choices');

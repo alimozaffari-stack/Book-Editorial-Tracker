@@ -408,16 +408,18 @@ export function ChapterDetail({
     }
   };
 
+  const canCorrectHistory = canEdit && !busy && !recoveryBusy && !hasEditableChanges;
   const handleVoidStage = async (
     recordId: string,
     reason: string,
   ): Promise<{ ok: boolean; message?: string }> => {
-    if (!formData)
+    if (!formData || !canCorrectHistory)
       return {
         ok: false,
         message:
           "Nothing was changed. Reload the latest chapter and try again.",
       };
+    setBusy(true);
     try {
       const saved = await onVoidStageRecord(
         formData.id,
@@ -438,6 +440,8 @@ export function ChapterDetail({
         message:
           "Nothing was changed. Reload the latest chapter and try again.",
       };
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -501,7 +505,7 @@ export function ChapterDetail({
             <StageHistory
               records={formData.submissions}
               conflictRecordIds={deriveChapterProgress(formData).discrepancies.flatMap(discrepancy => discrepancy.code === 'duplicate-active-rank' ? discrepancy.recordIds ?? [] : [])}
-              canEdit={canEdit}
+              canEdit={canCorrectHistory}
               onVoid={handleVoidStage}
             />
           </div>
@@ -535,7 +539,7 @@ export function ChapterDetail({
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
               Record feedback sent
             </button>
-            {hasEditableChanges && <p className="basis-full text-sm text-gray-600">Save your chapter changes before adding a stage record.</p>}
+            {hasEditableChanges && <p className="basis-full text-sm text-gray-600">Save your chapter changes before adding or correcting a stage record.</p>}
           </div>}
           </div>
           {!canEdit && hasEditableChanges && (
