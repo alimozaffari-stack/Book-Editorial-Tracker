@@ -154,7 +154,8 @@ export interface ChapterDiscrepancy {
 
 export interface ProjectRecordLink {
   readonly id: string;
-  readonly kind: 'proposal' | 'contract' | 'amendment' | 'correspondence';
+  readonly kind: 'proposal' | 'contract' | 'amendment' | 'correspondence' | 'sent';
+  readonly dispatch?: {readonly chapterId: string; readonly sentOn: string; readonly confirmed: true; readonly archived: boolean};
   readonly label: string;
   readonly reference: string;
 }

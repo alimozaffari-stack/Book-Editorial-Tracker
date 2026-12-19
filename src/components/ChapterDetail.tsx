@@ -114,6 +114,11 @@ export function ChapterDetail({
   const dialogRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const discardTriggerRef = useRef<HTMLElement | null>(null);
+  const conflictTriggerRef = useRef<HTMLElement | null>(null);
+  function beginChapterWrite() {
+    conflictTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setBusy(true);
+  }
   const folderRef = useRef<HTMLInputElement>(null);
   const feedbackRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -338,7 +343,7 @@ export function ChapterDetail({
       else openPanel('feedback', feedbackRef.current);
       return;
     }
-    setBusy(true);
+    beginChapterWrite();
     setMessage(null);
     try {
       const result = await onSave(formData);
@@ -375,7 +380,7 @@ export function ChapterDetail({
         ok: false,
         message: "Nothing was saved — reload the latest chapter and try again.",
       };
-    setBusy(true);
+    beginChapterWrite();
     setMessage(null);
     try {
       const saved = await onAppendStageRecord(
@@ -435,7 +440,7 @@ export function ChapterDetail({
         message:
           "Nothing was changed. Reload the latest chapter and try again.",
       };
-    setBusy(true);
+    beginChapterWrite();
     try {
       const saved = await onVoidStageRecord(
         formData.id,
@@ -1236,7 +1241,11 @@ export function ChapterDetail({
           }}
           onCancel={() => {
             setConflict(null);
-            requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
+            const trigger = conflictTriggerRef.current;
+            requestAnimationFrame(() => {
+              const target = trigger?.isConnected && !trigger.matches(':disabled') ? trigger : headingRef.current;
+              target?.focus({ preventScroll: true });
+            });
           }}
         />
       )}

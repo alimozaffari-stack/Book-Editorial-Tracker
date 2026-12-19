@@ -6,7 +6,7 @@ import type { Chapter, ChapterStageRecord } from '../src/types';
 import { TasksView, taskDestinationSection, reportGroups } from '../src/components/TasksView';
 import { chapterTasks, allTasks, filterTaskReport, evidenceMetrics, openContributors, unclassifiedContributors, reportCategories, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
 import { createChapter, parseRows } from '../src/utils/chapterImport';
-import { correspondenceFor, fillTemplate, projectBrief, recordSent, renderBrief, templates } from '../src/domain/editorialTools';
+import { correspondenceFor, fillTemplate, loadTemplate, projectBrief, recordSent, renderBrief, saveTemplate, templates } from '../src/domain/editorialTools';
 import { projectOverview } from '../src/domain/projectOverview';
 
 function chapter(id: string, extra: Partial<Chapter> = {}): Chapter {
@@ -278,6 +278,34 @@ test('templates substitute once, require requested facts and never infer deadlin
   assert.throws(()=>fillTemplate('{chapter',c,'',''),/braces/);
   assert.equal(templates.length,6);
   for (const t of templates) assert.ok(fillTemplate(t.text,c,'','Plate 1').includes('C · Example C'));
+});
+
+test('brief includes publisher requirements and distinguishes pending from unchecked in both exports', () => {
+  const project = {name:'Volume',generationId:'book',startedBy:'Ed',startedAt:'2026-01-01',updatedAt:'2026-01-01',
+    publisherRequirements:[{id:'a',label:'Map licence'},{id:'b',label:'Index'},{id:'c',label:'Done item'}]};
+  const brief = projectBrief(project,[chapter('CH01',{requirementChecks:{a:'required',c:'complete'}})],2);
+  for (const format of ['md','doc'] as const) {
+    const text = renderBrief(brief,format);
+    assert.match(text,/Outstanding: Map licence/);
+    assert.match(text,/To assess · Index/);
+    assert.doesNotMatch(text,/Done item/);
+  }
+});
+
+test('acceptance designation survives customisation and legacy stock template import', () => {
+  const acceptance = templates.find(t=>t.acceptance)!;
+  assert.ok(loadTemplate(acceptance.text).acceptance);
+  const edited = 'Decision for {chapter}\nDear {contributor}, we are ready.';
+  assert.deepEqual(loadTemplate(saveTemplate(edited,true)),{text:edited,acceptance:true});
+  assert.deepEqual(loadTemplate(saveTemplate(edited,false)),{text:edited,acceptance:false});
+});
+
+test('ordinary link names cannot assert dispatch or move confirmed correspondence', () => {
+  const incoming = {id:'ref',kind:'correspondence' as const,label:'[C1] 2026-01-02 · Query',reference:'letter.eml'};
+  assert.deepEqual(correspondenceFor([incoming],'C1'),[]);
+  const next = recordSent([incoming],'C]2','2026-01-02','Sent','out.eml',true,'2026-02-01');
+  assert.equal(correspondenceFor(next,'C]2').length,1);
+  assert.deepEqual(correspondenceFor([{...next[1],label:'[C1] Sent'}],'C1'),[]);
 });
 
 test('dispatch requires confirmed evidence, guards dates, preserves other links and separates IDs', () => {

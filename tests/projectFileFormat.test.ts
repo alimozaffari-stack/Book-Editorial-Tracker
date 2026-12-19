@@ -95,6 +95,15 @@ test('same-revision divergence includes rights, proofs, publisher decisions and 
   assert.ok(fields.some(name=>name.startsWith('Records from position 1')));
 });
 
+test('insertion positions distinguish middle from end and remain directional', () => {
+  const a = chapter('A'), b = chapter('B'), x = chapter('X');
+  const base = portable({chapters:[a,b]});
+  const middle = portable({chapters:[a,x,b]});
+  assert.match(compareCopies(base,middle).groups[0].title,/Only in B · Position 2/);
+  assert.match(compareCopies(portable({chapters:[a,b,x]}),base).groups[0].title,/Only in A · Position 3/);
+  assert.equal(recordChanges({field:'submissions',left:[a,b],right:[a,x,b]})?.[0].differences[0].field,'Only in B · Position 2');
+});
+
 test('nested comparison isolates a changed permission and an inserted figure by ID', () => {
   const plate = {id:'p',label:'Plate 1',permissionStatus:'pending'};
   const cover = {id:'c',label:'Cover'};

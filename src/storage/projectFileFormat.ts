@@ -64,6 +64,7 @@ const projectProse = new Set(['name']);
 
 export function requiresNewerReader(file: PortableProjectFile): boolean {
   return file.activity.length > LEGACY_ACTIVITY_LIMIT
+    || !!file.project.recordLinks?.some(link => link.kind === 'sent')
     || hasUnsafeReference(file.project.name)
     || file.chapters.some(ch => [...chapterProse].some(key => {
       const value = ch[key];
@@ -136,6 +137,10 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
   if (file.chapters.length > MAX_PORTABLE_CHAPTERS) throw new Error('A portable project file may contain at most 50 chapters.');
   if (!Array.isArray(file.activity)) throw new Error('Invalid activity records.');
   const chapters = file.chapters.map(validateChapter);
+  for (const {dispatch} of project.recordLinks ?? []) {
+    if (dispatch && !dispatch.archived && chapters.filter(c => c.id === dispatch.chapterId).length !== 1)
+      throw Error('A confirmed message must refer to one chapter.');
+  }
   if (project.publisherEvents?.length) {
     const review = publisherReviewState(project.publisherEvents);
     if (chapters.some(c => c.publisherManuscriptAcceptance === 'accepted' && review.reopened.includes(c.id) && !review.signed.includes(c.id))) {

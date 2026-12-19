@@ -7,6 +7,7 @@ import { ProjectImportResult, ProjectImportPlan } from '../src/domain/projectImp
 import { LocalFileTrackerBackend } from '../src/storage/LocalFileTrackerBackend';
 import { SharedFolderTrackerBackend } from '../src/storage/SharedFolderTrackerBackend';
 import { PortableProjectFile, assertPortableProjectRevision, parsePortableProjectFile, preparePortableProjectOpen, serializePortableProjectFile } from '../src/storage/projectFileFormat';
+import { recordSent, correspondenceFor } from '../src/domain/editorialTools';
 import { buildProjectBackup } from '../src/utils/backupExport';
 import { applyPublisherCommand, validatePublisherEvents } from '../src/domain/publisherWorkflow';
 import { productionStatus } from '../electron/volume-production.mjs';
@@ -308,11 +309,13 @@ for (const mode of ['local', 'shared'] as const) {
       hash = `test-hash-${++saves}`;
       return { ok: true, hash, message: 'saved' };
     };
+    let preserved = false;
+    const preservePriorProject = async () => preserved;
     const reopen = (canEdit = true) => {
       const base = { fileToken: 'record-test-token', contents, initialHash: hash, editorLabel: 'Editor' };
       return mode === 'local'
-        ? new LocalFileTrackerBackend({ ...base, fileApi: { saveProjectFile: async (_token, expectedHash, next) => save(next, expectedHash) } })
-        : new SharedFolderTrackerBackend({ ...base, canEdit, instanceId: 'record-test-instance', fileApi: {
+        ? new LocalFileTrackerBackend({ ...base, fileApi: { preservePriorProject, saveProjectFile: async (_token, expectedHash, next) => save(next, expectedHash) } })
+        : new SharedFolderTrackerBackend({ ...base, canEdit, instanceId: 'record-test-instance', fileApi: { preservePriorProject,
           saveSharedProjectFile: async (_token, _instance, expectedHash, _revision, next) => save(next, expectedHash),
           verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFileAs: async () => ({ cancelled: true }),
         } });
@@ -341,6 +344,19 @@ for (const mode of ['local', 'shared'] as const) {
     await reopen().saveProjectRecordLinks([...links, { id: 'amendment', kind: 'amendment', label: 'Amendment', reference: 'Book administration/Amendment.docx' }], 1, 'Editor');
     assert.equal(parsePortableProjectFile(contents).project.recordLinks?.length, 3);
     assert.equal(saves, 2);
+    const active = () => parsePortableProjectFile(contents).project.recordLinks!;
+    const sent = recordSent(active(),'CH01','2026-01-01','Proof request','request.eml',true,'2026-01-02');
+    const prior = contents;
+    await assert.rejects(reopen().saveProjectRecordLinks(sent,2,'Editor'),/recovery copy/);
+    assert.equal(contents,prior);
+    preserved = true;
+    await reopen().saveProjectRecordLinks(sent,2,'Editor');
+    assert.equal(correspondenceFor(active(),'CH01').length,1);
+    await reopen().deleteChapters([originalChapter],'Editor');
+    assert.equal(active().at(-1)?.dispatch?.archived,true);
+    await reopen().createChapters([originalChapter],'Editor','test');
+    assert.equal(correspondenceFor(active(),'CH01').length,0);
+    assert.equal(active().at(-1)?.reference,'request.eml');
   });
 
   test(`${mode} historical edits preserve acceptance; new revisions, reopening or replacing the approved file clear it`, async () => {

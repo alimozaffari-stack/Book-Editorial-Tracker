@@ -54,6 +54,14 @@ export function validateProjectState(candidate: unknown): ProjectState {
   };
 }
 
+// Retain the evidence without reattaching it if a chapter ID is reused.
+export function archiveDispatches(project: ProjectState, deleted: string[]): ProjectState {
+  if (!project.recordLinks) return project;
+  return {...project, recordLinks: project.recordLinks.map(link =>
+    link.dispatch && deleted.includes(link.dispatch.chapterId)
+      ? {...link, dispatch:{...link.dispatch, archived:true}} : link)};
+}
+
 export function isActivityAfterProjectStart(clientAt: string, project: ProjectState): boolean {
   if (!clientAt) return false;
   return !project.startedAt || clientAt >= project.startedAt;

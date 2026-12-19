@@ -6,7 +6,8 @@ const kindNames: Record<ProjectRecordLink['kind'], string> = {
   proposal: 'Proposal',
   contract: 'Contract',
   amendment: 'Amendment',
-  correspondence: 'Correspondence',
+  correspondence: 'Correspondence · Dispatch unverified',
+  sent: 'Confirmed sent message',
 };
 
 interface Props {
@@ -57,7 +58,7 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
 
   return <section aria-labelledby="project-records-heading" className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 id="project-records-heading" className="text-lg font-semibold text-gray-900">Proposal and contract records</h2>
+      <h2 id="project-records-heading" className="text-lg font-semibold text-gray-900">Project record links</h2>
       {editable && !draft && links.length < MAX_PROJECT_RECORD_LINKS && <button type="button" onClick={() => startEdit()} disabled={busy} className="rounded-lg border px-3 py-2 text-sm font-medium">Add record</button>}
     </div>
     <p className="mt-2 max-w-[60ch] text-pretty text-sm text-gray-600">Attach a document from your computer or paste a web link. Documents chosen outside the project are copied into its Contract and proposal folder when selected. People with access to that folder can read the copy.</p>
@@ -65,11 +66,16 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
       {links.map(link => <li key={link.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
         <div className="min-w-0">
           <p className="break-words text-sm font-medium text-gray-900">{link.label}</p>
+          {link.dispatch && <p className="text-sm">{link.dispatch.archived ? 'Archived · Deleted chapter ' : 'Chapter '}{link.dispatch.chapterId} · {link.dispatch.sentOn}</p>}
           <p className="text-xs text-gray-600">{kindNames[link.kind]} · {/^https:\/\//i.test(link.reference) ? 'HTTPS link' : 'Project file'}</p>
         </div>
         <div className="flex gap-2 text-sm">
           {onOpen && <button type="button" aria-label={`Open ${link.label}`} disabled={busy} className="rounded-lg border px-3 py-2" onClick={() => void run(() => onOpen(link))}>Open</button>}
-          {editable && !draft && <button type="button" aria-label={`Edit ${link.label}`} disabled={busy} className="rounded-lg border px-3 py-2" onClick={() => startEdit(link)}>Edit</button>}
+          {editable && !draft && !link.dispatch && <button type="button" aria-label={`Edit ${link.label}`} disabled={busy} className="rounded-lg border px-3 py-2" onClick={() => startEdit(link)}>Edit</button>}
+          {editable && !draft && link.dispatch && <button type="button" disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>{
+            if (window.confirm('Remove this confirmed dispatch reference? The linked file will remain.'))
+              void run(async()=>{ await onSave(links.filter(item=>item.id!==link.id),revision); setStatus('Dispatch reference removed.'); });
+          }}>Remove reference</button>}
         </div>
       </li>)}
     </ul> : <p className="mt-3 text-sm text-gray-600">No records linked.</p>}
@@ -77,7 +83,7 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
       <fieldset disabled={busy} className="space-y-3">
         <label className="block font-medium">Record type
           <select value={draft.kind} onChange={event => setDraft({ ...draft, kind: event.target.value as ProjectRecordLink['kind'] })} className="mt-1 block w-full rounded border border-gray-300 p-2">
-            {Object.entries(kindNames).map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
+            {Object.entries(kindNames).filter(([kind])=>kind!=='sent').map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
           </select>
         </label>
         <label className="block font-medium">Record name

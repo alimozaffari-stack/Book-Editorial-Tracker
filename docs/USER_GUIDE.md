@@ -293,11 +293,13 @@ The record remains visible as voided, together with the reason. This preserves a
 
 ## Tasks & reports
 
-**Project status brief** previews the whole saved revision, even when you have filtered a report. Save Markdown or choose the Word-compatible .doc option (HTML for Word). The brief includes internal editorial notes. Review it before sharing. Evidence gaps describe absent records, including items marked inapplicable. They are not necessarily tasks. Check files separately in the compiler.
+**Project status brief** previews the whole saved revision, even when you have filtered a report. Save Markdown or choose the Word-compatible .doc option (HTML for Word). The brief includes internal editorial notes. Review it before sharing. Evidence gaps describe absent records, including items marked inapplicable. They are not necessarily tasks. Check files separately in the compiler. The publisher checklist lists outstanding requirements and identifies items still to assess.
 
-**Correspondence** lets you choose a chapter and edit one of six templates. The first line can serve as your subject. Use `{chapter}`, `{contributor}`, `{due}` and `{evidence}` where needed. Supply dates and evidence yourself. Check the preview, copy it and send through your email application. Save reusable wording as a local Markdown file and load it again later. Switching chapters retains the template, including anything typed into it.
+**Correspondence** lets you choose a chapter and edit one of six templates. The first line can serve as your subject. Use `{chapter}`, `{contributor}`, `{due}` and `{evidence}` where needed. Supply dates and evidence yourself. Check the preview, copy it and send through your email application. Save reusable wording as a local Markdown file and load it again later. Switching chapters retains the template, including anything typed into it. Saved final acceptance templates retain their purpose when loaded again. The draft is blocked until the chapter is accepted. Check imported plain text manually. Tracker recognises earlier stock acceptance wording but cannot classify arbitrary prose.
 
-After sending, enter the actual subject, date and a project-relative message file or HTTPS reference. Confirm dispatch and choose **Record sent message**. Only the reference and labelled details are stored. No email is sent, no chapter stage advances and no linked file is copied. These links share the 50-record limit in Project & Help. Keep the bracketed chapter ID at the start of the label when editing there. A read-only snapshot allows drafting but cannot record dispatch.
+After sending, enter the actual subject, date and a project-relative message file or HTTPS reference. Confirm dispatch and choose **Record sent message**. Selecting a file outside the project copies it into the book folder immediately. Recording a reference never sends mail or advances a chapter stage. A read-only snapshot allows drafting only.
+
+Confirmed messages share the 50-link project limit. **v0.6.2 cannot open a project containing these records.** Save the separate recovery copy when prompted. Cancelling leaves the original unchanged. Earlier correspondence links in Project & Help stay unverified, regardless of their labels. Confirmed records cannot be reassigned by editing the label. To correct an error, remove the reference and record it again. Deleting a chapter archives its sent references under Project & Help. Reusing the chapter ID does not transfer them.
 
 Use **Next actions** for current editorial work. The introduction is listed separately from contributor chapters.
 
@@ -343,7 +345,7 @@ Select **Export activity CSV** to save the currently relevant activity report, t
 
 ## Backups and intake
 
-**Compare project copies** is available here and on the opening screen. Choose two saved .betp.json files from the same project generation. Copy A and Copy B are neutral labels. Neither file is treated as the latest. Check the filenames, hashes, revisions, editors and save times before reviewing the changes. Chapter IDs determine matches. Changing an ID produces two one-sided entries. Expand a field to see both saved values. An absent field differs from an explicitly empty field.
+**Compare project copies** is available here and on the opening screen. Choose two saved .betp.json files from the same project generation. Copy A and Copy B are neutral labels. Neither file is treated as the latest. Check the filenames, hashes, revisions, editors and save times before reviewing the changes. Chapter IDs determine matches. Changing an ID produces two one-sided entries. Expand a field to see both saved values. An absent field differs from an explicitly empty field. For one-sided chapters and matched collections, positions count from 1 in the saved order.
 
 Comparison reads the selected snapshots without writing files, acquiring project locks, opening linked documents or merging changes. It excludes unsaved drafts. Select fresh copies after either file changes. Backup JSON and lock files are not comparison inputs. Use **Clear comparison** when finished.
 

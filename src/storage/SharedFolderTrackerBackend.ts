@@ -11,7 +11,7 @@ import { applyPublisherCommand, publisherReviewState } from '../domain/publisher
 import { addProofCorrection, addProofReview, addTypesetProof, approveFinalProof, ProofCorrectionInput, ProofReviewInput, TypesetProofInput } from '../domain/proofProduction';
 import type { ProductionDecisionDetails, ProductionDecisionKind, PublisherCommand } from '../types';
 import { ProjectImportPlan, ProjectImportResult, validateInventoryChaptersForCreation } from '../domain/projectImportPlan';
-import { normalizeProjectState, validateProjectState } from '../domain/projectState';
+import { archiveDispatches, normalizeProjectState, validateProjectState } from '../domain/projectState';
 import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState, ReviewedResetInput, WriteResult } from '../types';
 import { TrackerBackend, TrackerSnapshot, Unsubscribe } from './TrackerBackend';
 import {
@@ -415,6 +415,7 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       }
       nextFile.chapters = nextFile.chapters.filter(chapter => !chapters.some(reviewed => reviewed.id === chapter.id));
       const chapterIds = chapters.map(chapter => chapter.id);
+      nextFile.project = archiveDispatches(nextFile.project, chapterIds);
       await this.recordMutation(nextFile, actor, 'chapter-deleted', `Deleted ${chapters.length} chapter${chapters.length === 1 ? '' : 's'}`, { chapterIds, counts: { chapters: chapters.length } });
       return { kind: 'ok', new: chapters[0] };
     });

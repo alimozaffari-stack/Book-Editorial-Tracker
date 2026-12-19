@@ -65,7 +65,7 @@ export function recordChanges({field,left,right}: Difference): ChangeGroup[] | u
     const row = (first ?? second)!;
     const name = row.label || row.contributor || row.stage || (row.round ? 'Round '+row.round : 'Record');
     const differences = first && second ? fields(first,second) :
-      [{field:first?'Only in A':'Only in B',left:first,right:second}];
+      [{field:first?'Only in A · Position '+(left.indexOf(first)+1):'Only in B · Position '+(right.indexOf(second)+1),left:first,right:second}];
     if (differences.length) groups.push({title:name+' · '+id,differences});
   }
   return groups;
@@ -98,7 +98,8 @@ export function compareCopies(left: PortableProjectFile, right: PortableProjectF
     const first = a.get(id), second = b.get(id);
     if (!first || !second) {
       if (first) onlyA++; else onlyB++;
-      groups.push({title:id+' · Only in '+(first?'A':'B')+' · '+(first ?? second)!.title,
+      const position = first ? ca.indexOf(first)+1 : cb.indexOf(second!)+1;
+      groups.push({title:id+' · Only in '+(first?'A':'B')+' · Position '+position+' · '+(first ?? second)!.title,
         differences:[{field:'Chapter',left:first,right:second}]});
     } else {
       const differences = fields(first,second);

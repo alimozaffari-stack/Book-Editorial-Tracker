@@ -1,4 +1,4 @@
-export const PROJECT_RECORD_KINDS = ['proposal', 'contract', 'amendment', 'correspondence'];
+export const PROJECT_RECORD_KINDS = ['proposal', 'contract', 'amendment', 'correspondence', 'sent'];
 export const PROJECT_RECORD_EXTENSIONS = ['pdf', 'docx', 'txt', 'eml', 'msg'];
 export const MAX_PROJECT_RECORD_LINKS = 50;
 
@@ -34,6 +34,16 @@ export function validateProjectRecordLinks(value) {
     if (!PROJECT_RECORD_KINDS.includes(kind) || typeof label !== 'string' || !label.trim() || label.length > 160 || controls.test(label)) throw new Error('Choose a record type and enter a name of up to 160 characters.');
     if (!projectRecordReferenceKind(reference)) throw new Error('Use a valid HTTPS link without embedded credentials or choose a supported file in the project folder.');
     ids.add(id);
-    return { id, kind, label: label.trim(), reference };
+    const link = { id, kind, label: label.trim(), reference };
+    if (kind !== 'sent') {
+      if (entry.dispatch !== undefined) throw new Error('Unexpected dispatch details.');
+      return link;
+    }
+    const { chapterId, sentOn, confirmed, archived } = entry.dispatch ?? {};
+    if (typeof chapterId !== 'string' || !chapterId.trim() || chapterId.trim().length >= 100 || /[\\/]/.test(chapterId)
+        || confirmed !== true || typeof archived !== 'boolean' || typeof sentOn !== 'string'
+        || !/^\d{4}-\d{2}-\d{2}$/.test(sentOn) || !Number.isFinite(Date.parse(sentOn))
+        || new Date(sentOn).toISOString().slice(0,10) !== sentOn) throw new Error('Invalid confirmed correspondence.');
+    return { ...link, dispatch: { chapterId, sentOn, confirmed, archived } };
   });
 }

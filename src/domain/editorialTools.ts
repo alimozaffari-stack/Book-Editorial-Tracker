@@ -5,6 +5,7 @@ import { currentProductionProof, currentProofApproval, proofStatus } from './pro
 import { permissionStatuses } from './chapterMaterials';
 import { projectOverview } from './projectOverview';
 import { publisherAcceptanceLabel } from './publisherAcceptance';
+import { materialsStatus } from './publisherRequirements';
 import { chapterTasks, evidenceMetrics, filterTaskReport } from './remainingTasks';
 
 const line = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -24,6 +25,10 @@ export function projectBrief(project: ProjectState, chapters: Chapter[], revisio
     const rows = [publisherAcceptanceLabel(chapter), 'Contributor · ' + (chapter.contributorName || 'Unrecorded'),
       'Lead editor · ' + (chapter.leadEditor || 'Unassigned')];
     if (chapter.updatedAt) rows.push('Chapter updated · ' + chapter.updatedAt);
+    const requirements = project.publisherRequirements ?? [];
+    rows.push('Publisher checklist · ' + materialsStatus(chapter, requirements));
+    const unchecked = requirements.filter(rule => !chapter.requirementChecks?.[rule.id]);
+    if (unchecked.length) rows.push('To assess · ' + unchecked.map(rule => rule.label).join(', '));
     for (const task of chapterTasks(chapter)) rows.push(task.action + ' — ' + task.reason);
     if (overview.missingReferences.includes(chapter)) rows.push('Approved file reference missing');
     if (overview.conflicts.includes(chapter)) rows.push('Check publisher eligibility conflict');
@@ -68,12 +73,29 @@ export const templates = [
   ['Figures and permissions', 'Please send the remaining figures, captions, credits and permission evidence for {evidence}.'],
   ['Contributor biography', 'Could you please send a short biography and confirm your current affiliation?'],
   ['Proof corrections', 'Please check the proof and return a list of corrections, or confirm that no corrections are needed.'],
-  ['Final acceptance', 'I am pleased to confirm acceptance of your chapter for the publisher manuscript.'],
-].map(([label, request]) => ({label, text: label + ' · {chapter}\n\nDear {contributor},\n\n' + request + '\n\nKind regards,'}));
+  ['Final acceptance', 'I am pleased to confirm acceptance of your chapter for the publisher manuscript.', 'acceptance'],
+].map(([label, request, purpose]) => ({label, acceptance:purpose==='acceptance',
+  text: label + ' · {chapter}\n\nDear {contributor},\n\n' + request + '\n\nKind regards,'}));
+
+const acceptanceHeader = '<!-- BET:final-acceptance -->';
+
+export function saveTemplate(text: string, acceptance: boolean) {
+  return acceptance ? acceptanceHeader + '\n' + text : text;
+}
+
+export function loadTemplate(raw: string) {
+  const tagged = raw.startsWith(acceptanceHeader);
+  const text = tagged ? raw.slice(acceptanceHeader.length).replace(/^\r?\n/,'') : raw;
+  if (!text.trim() || text.length>16000 || text.includes('\0')) throw Error('Choose a text template of 1 to 16,000 characters.');
+  // Earlier exports were plain text with the stock subject or body.
+  const acceptance = tagged || /^final acceptance\b/i.test(text.trimStart()) ||
+    /confirm acceptance of your chapter for the publisher manuscript/i.test(text);
+  return {text,acceptance};
+}
 
 export function fillTemplate(text: string, chapter: Chapter, due: string, evidence: string) {
   const values = new Map([['chapter',line(chapter.id + ' · ' + chapter.title)],
-    ['contributor',line(chapter.contributorName)],['due',due.trim()],['evidence',evidence.trim()]]);
+    ['contributor',line(chapter.contributorName ?? '')],['due',due.trim()],['evidence',evidence.trim()]]);
   if (!text.trim() || text.length > 16000) throw Error('Use a template of 1 to 16,000 characters.');
   if (/[{}]/.test(text.replace(/\{[a-z]+\}/g,''))) throw Error('Check the braces in your template.');
   return text.replace(/\{([a-z]+)\}/g, (_, key) => {
@@ -85,19 +107,21 @@ export function fillTemplate(text: string, chapter: Chapter, due: string, eviden
 }
 
 export function correspondenceFor(links: readonly ProjectRecordLink[], chapterId: string) {
-  return links.filter(link => link.kind === 'correspondence' && link.label.startsWith('[' + chapterId + '] '));
+  return links.filter(link => link.kind === 'sent' && link.dispatch?.confirmed === true &&
+    !link.dispatch.archived && link.dispatch.chapterId === chapterId);
 }
 
 export function recordSent(links: readonly ProjectRecordLink[], chapterId: string, date: string,
   subject: string, reference: string, confirmed: boolean, today: string): ProjectRecordLink[] {
-  if (!confirmed || !subject.trim() || !chapterId.trim() || chapterId.includes(']')) throw Error('Confirm dispatch, chapter and subject.');
+  if (!confirmed || !subject.trim() || !chapterId.trim()) throw Error('Confirm dispatch, chapter and subject.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || !Number.isFinite(Date.parse(date)) ||
       new Date(date).toISOString().slice(0,10) !== date) throw Error('Enter a valid sent date no later than today.');
-  const label = '[' + chapterId + '] ' + date + ' · ' + line(subject);
-  if (label.length > 160) throw Error('Shorten the subject so the full record label fits 160 characters.');
-  if (correspondenceFor(links,chapterId).some(link => link.reference === reference.trim() && link.label === label))
+  const label = line(subject);
+  if (label.length > 160) throw Error('Shorten the subject to 160 characters.');
+  if (correspondenceFor(links,chapterId).some(link => link.reference === reference.trim() && link.label === label && link.dispatch?.sentOn === date))
     throw Error('This correspondence is already recorded.');
-  const next = [...links,{kind:'correspondence' as const, id:crypto.randomUUID(),label,reference:reference.trim()}];
+  const next: ProjectRecordLink[] = [...links,{kind:'sent', id:crypto.randomUUID(),label,reference:reference.trim(),
+    dispatch:{chapterId,sentOn:date,confirmed:true,archived:false}}];
   validateProjectRecordLinks(next);
   return next;
 }

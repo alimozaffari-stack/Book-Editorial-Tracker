@@ -8,7 +8,10 @@ import assert from 'node:assert/strict';
 import { buildDocx } from '../electron/manuscript-compiler.cjs';
 import JSZip from 'jszip';
 
-const [exe, output, variant, revision, scenario] = process.argv.slice(2);
+const [exe, output, variant, revision, scenario, sourceApp] = process.argv.slice(2);
+if (sourceApp && (!path.isAbsolute(sourceApp) || path.basename(exe).toLowerCase() !== 'electron.exe'
+    || !fs.existsSync(path.join(sourceApp,'dist','index.html')) || !fs.existsSync(path.join(sourceApp,'electron','main.cjs'))))
+  throw Error('Source verification requires Electron and an absolute staged app directory.');
 if (!path.isAbsolute(exe) || !path.isAbsolute(output) || fs.existsSync(output)
     || !['public','team'].includes(variant) || !/^[a-f0-9]{40}$/.test(revision)
     || !fs.statSync(exe).isFile() || /[\\/]portable-exe/i.test(exe)) throw Error('Supply an unpacked Forge executable, fresh absolute output folder, variant and full SHA.');
@@ -48,8 +51,9 @@ async function launch(name, localFile=file, sharedFile=shared) {
     [publisher]:{filePath:path.join(bookDir,'Publisher.betp.json'),mode:'local'},
   }));
   const launched=Date.now();
-  const child=spawn(exe,['--user-data-dir='+profile,'--remote-debugging-port=0','--disable-single-instance'],{
-    cwd:profile,windowsHide:!['heartbeat','ownership','intake'].includes(scenario),env:{...process.env,APPDATA:profile,LOCALAPPDATA:profile},
+  const child=spawn(exe,[...(sourceApp?[sourceApp]:[]),'--user-data-dir='+profile,'--remote-debugging-port=0','--disable-single-instance'],{
+    cwd:profile,windowsHide:!['heartbeat','ownership','intake','gate-materials','gate-editorial'].includes(scenario),
+    env:{...process.env,ELECTRON_RUN_AS_NODE:undefined,APPDATA:profile,LOCALAPPDATA:profile},
     stdio:['ignore','ignore','pipe'],
   });
   children.push(child);
@@ -97,6 +101,224 @@ async function launch(name, localFile=file, sharedFile=shared) {
   pass(name+' isolated '+variant+' renderer '+(Date.now()-launched)+'ms');
   await send('Page.enable');
   return {api,evaluate,send,profile,child,token,local,publisher,socket,dialogs};
+}
+
+async function gateMaterials() {
+  const {createChapter}=await import('../src/utils/chapterImport.ts');
+  const chapter={...createChapter({id:'CH01',title:'Harbour & sea',contributorName:'Example Author'}),editorialWorkStatus:'open',editorialWorkScope:'contributor',editorialNextAction:'revision',submissions:[{id:'received',stage:'initial-manuscript',effectiveOn:'2026-01-01',recordedAt:at,recordedBy:'Reviewer',state:'active'}]};
+  const seed=JSON.stringify({...original,chapters:[chapter]});
+
+  writeNew(file,seed);writeNew(shared,seed);
+  const other=path.join(bookDir,'Other.betp.json'),fork=path.join(bookDir,'Fork.betp.json');
+  writeNew(other,JSON.stringify({...original,project:{...original.project,generationId:'other'}}));
+  writeNew(fork,JSON.stringify({...original,chapters:[{...chapter,title:'Alternate harbour'},createChapter({id:'CH02',title:'Added chapter',contributorName:'Author B'})]}));
+  const state=p=>[hash(fs.readFileSync(p)),fs.statSync(p).mtimeMs];
+  const sources=[shared,other,fork],before=sources.map(state);
+  let a=await launch('profile');
+  const has=text=>waitFor(()=>a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')'),text,4000);
+  const ev=code=>a.evaluate('(()=>{'+code+'})()');
+  const summary=async label=>{await ev("const e=[...document.querySelectorAll('summary')].find(e=>e.textContent.trim()==="+JSON.stringify(label)+");e.click()")};
+  const selectFile=async(index,target)=>{
+    const dom=await a.send('DOM.getDocument');
+    const nodes=await a.send('DOM.querySelectorAll',{nodeId:dom.root.nodeId,selector:'details[open] > fieldset input[type=file]'});
+    assert.equal(nodes.nodeIds.length,2);
+    await a.send('DOM.setFileInputFiles',{nodeId:nodes.nodeIds[index],files:[target]});
+  };
+  const compare=async(x,y)=>{
+    await summary('Compare project copies');await delay(100);
+    await selectFile(0,x);await selectFile(1,y);await click(a,'Compare copies');
+  };
+  const enterField=async(label,text)=>{
+    await ev("const t=[...document.querySelectorAll('#chapter-form label')].find(l=>l.innerText.trim().startsWith("+JSON.stringify(label)+")).querySelector('input,textarea');t.focus();t.select()");
+    await a.send('Input.insertText',{text});
+  };
+  const choose=async(selector,value)=>ev("const t=document.querySelector("+JSON.stringify(selector)+");t.value="+JSON.stringify(value)+";t.dispatchEvent(new Event('change',{bubbles:true}))");
+  await compare(shared,fork);
+  await has('1 only in B · 1 changed');await has('Only in B · Position 2');
+  await summary('title');await has('Alternate harbour');
+  await selectFile(1,other);await click(a,'Compare copies');await has('Different project generations');
+  assert.ok(!await a.evaluate("document.body.innerText.includes('Alternate harbour')"));
+  await selectFile(1,file);await click(a,'Compare copies');await has('Byte-identical snapshots.');
+  await click(a,'Clear comparison');
+  assert.deepEqual(sources.map(state),before);
+  assert.ok(!fs.readdirSync(bookDir).some(f=>f.endsWith('.lock')));
+  pass('same revision fork, added chapter, changed title, mismatch clears result, identical bytes, no locks');
+  await enter(a,'#project-editor-name','Reviewer');await click(a,path.basename(file));await click(a,'Chapters');
+  await choose('select:has(option[value=classic])',variant==='public'?'warm':'classic');
+  const edit=async()=>{
+    await waitFor(()=>a.evaluate("!!document.querySelector('button[aria-label=\"Edit CH01\"]')"),'chapter');
+    await a.evaluate("document.querySelector('button[aria-label=\"Edit CH01\"]').click()");
+    await click(a,'Figures & permissions');await has('Photos, figures and tables');
+  };
+  await edit();
+  await click(a,'Add photo, figure or table');
+  await enterField('Number or label','Figure 1');
+  await enterField('Caption','Harbour at dusk');
+  await choose('#chapter-form select:has(option[value=granted])','granted');
+  await click(a,'Chapter details');await click(a,'Save Changes');await has('A granted permission needs');
+  assert.equal(fs.readFileSync(file,'utf8'),seed);
+  await enterField('Rights-holder permission letter','rights/letter.pdf');
+  await click(a,'Add contributor declaration');
+  await enterField('Contributor name','Author One');
+  await enterField('Contributor declaration letter','rights/declaration.pdf');
+  await click(a,'Chapter details');await click(a,'Figures & permissions');
+  await click(a,'Back to Chapters');await click(a,'Keep editing');
+  assert.equal(await a.evaluate("document.querySelector('#chapter-form textarea[maxlength=\"4000\"]').value"),'Harbour at dusk');
+  await click(a,'Save Changes');await has('Changes saved.');
+  const after=fs.readFileSync(file,'utf8'),saved=JSON.parse(after);
+  assert.equal(saved.projectRevision,1);
+  assert.equal(saved.chapters[0].materials[0].permissionReference,'rights/letter.pdf');
+  assert.equal(saved.chapters[0].contributorDeclarations[0].reference,'rights/declaration.pdf');
+  assert.deepEqual(saved.chapters[0].submissions,chapter.submissions);
+  pass('granted rights blocked until referenced, draft preserved, chapter save once, declaration and history');
+  await enterField('Caption','Discard me');await click(a,'Back to Chapters');await click(a,'Discard changes');
+  await click(a,'Figures & Tables');
+  await choose('section[aria-labelledby=materials-view-title] select','CH01');
+  await has('Figure 1');
+  assert.equal(await a.evaluate("document.querySelector('section[aria-labelledby=materials-view-title] textarea[maxlength=\"4000\"]').value"),'Harbour at dusk');
+  await click(a,'Backups & intake');await compare(shared,file);await has('1 changed');
+  await summary('Figures, tables and permissions');await has('rights/letter.pdf');
+  await summary('Contributor declarations');await has('rights/declaration.pdf');
+  assert.equal(fs.readFileSync(file,'utf8'),after);
+  assert.deepEqual(sources.map(state),before);
+  pass('discard, project materials parity, in-book comparison, unchanged sources');
+
+  const contention=path.join(bookDir,'Contention.betp.json');
+  writeNew(contention,after);
+  a=await launch('second',file,contention);
+  await enter(a,'#project-editor-name','Reviewer');await click(a,path.basename(contention));await click(a,'Chapters');
+  await choose('select:has(option[value=classic])',variant==='public'?'warm':'classic');
+  await edit();
+  await enterField('Caption','Recovered caption');
+  const lock=contention+'.lock';
+  const prior=fs.readFileSync(lock);
+  fs.renameSync(lock,path.join(output,'original-lock.json'));
+  writeNew(lock,JSON.stringify({...JSON.parse(prior),instanceId:'successor',editorLabel:'Other'}));
+  const successor=state(lock);
+  await click(a,'Save Changes');await has('Your unsaved draft is still here');
+  assert.ok(await a.evaluate('document.querySelector(\'textarea[aria-label="Unsaved chapter changes"]\').value.includes("Recovered caption")'));
+  nativeAction(a,'close');await delay(1400);
+  assert.equal(a.child.exitCode,null);
+  await click(a,'Back to Chapters');await click(a,'Return to draft');
+  assert.equal(await a.evaluate("document.querySelector('#chapter-form textarea[maxlength=\"4000\"]').value"),'Recovered caption');
+  await delay(150);
+  writeNew(path.join(output,'material-draft.png'),Buffer.from((await a.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  pass('lost ownership freezes material draft, native close and return preserve it');
+  await a.evaluate('[...document.querySelectorAll("dialog[open] button")].find(b=>b.innerText.trim()==="Save As conflict copy").click()');
+  nativeAction(a,'cancel');await has('Copy cancelled.');
+  await click(a,'Back to Chapters');await click(a,'Close draft and keep pending edit');
+  await click(a,'Save As conflict copy');const copy=path.join(output,'recovery.betp.json');await saveDialog(a,copy);
+  await has('Conflict copy saved and opened');
+  assert.equal(JSON.parse(fs.readFileSync(copy)).chapters[0].materials[0].caption,'Recovered caption');
+  assert.deepEqual(state(lock),successor);assert.equal(fs.readFileSync(contention,'utf8'),after);
+  await click(a,'Backups & intake');await compare(contention,copy);await has('1 changed');
+  await summary('Figures, tables and permissions');await has('Recovered caption');await has('Harbour at dusk');
+  assert.deepEqual(state(lock),successor);assert.equal(fs.readFileSync(contention,'utf8'),after);
+  await ev("const e=[...document.querySelectorAll('summary')].find(e=>e.textContent==='Figures, tables and permissions');e.scrollIntoView({block:'center'})");
+  await delay(300);
+  writeNew(path.join(output,'comparison.png'),Buffer.from((await a.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  pass('cancel retains pending edit, compare real recovery copy, preserve successor lock and original');
+}
+
+async function gateEditorial() {
+  const {createChapter}=await import('../src/utils/chapterImport.ts');
+  const chapter={...createChapter({id:'CH01',title:'Harbour & sea',contributorName:'Example Author'}),editorialWorkStatus:'open',editorialWorkScope:'contributor',editorialNextAction:'revision',submissions:[{id:'received',stage:'initial-manuscript',effectiveOn:'2026-01-01',recordedAt:at,recordedBy:'Reviewer',state:'active'}]};
+  const seed=JSON.stringify({...original,project:{...original.project,
+    publisherRequirements:[{id:'licence',label:'Image licence'},{id:'index',label:'Index'}],
+    recordLinks:[{id:'incoming',kind:'correspondence',label:'[CH01] Incoming query',reference:'mail/receipt.eml'}]},
+    chapters:[{...chapter,requirementChecks:{licence:'required'}},
+      {...createChapter({id:'CH02',title:'Approved',contributorName:'Other'}),editorialWorkStatus:'settled',publisherManuscriptAcceptance:'accepted'}]});
+  fs.mkdirSync(path.join(bookDir,'mail'));writeNew(path.join(bookDir,'mail','receipt.eml'),'Subject: Revision request\r\n\r\nSynthetic test only.');writeNew(file,seed);writeNew(shared,seed);
+  let a=await launch('profile');
+  const open=async()=>{await enter(a,'#project-editor-name','Reviewer');await click(a,path.basename(file));await click(a,'Tasks & reports');};
+  const has=text=>waitFor(()=>a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')'),text,6500);
+  const close=async()=>{await a.evaluate("document.querySelector('dialog[open] header button').click()");await waitFor(()=>a.evaluate("!document.querySelector('dialog[open]')"),'close');};
+  const save=async(text,name)=>{
+    const target=path.join(output,name);
+    await click(a,text);
+    await saveDialog(a,target);
+    await delay(300);
+    return fs.readFileSync(target,'utf8');
+  };
+  await open();
+  await click(a,'Project status brief');
+  await has('Under revision · 1');
+  await click(a,'Save Markdown');nativeAction(a,'cancel');await has('Save cancelled.');
+  assert.match(await save('Save Markdown','report.md'),/CH01 · Harbour &amp; sea/);
+  assert.match(await save('Save Word-compatible','report.doc'),/<h2>CH01 · Harbour &amp; sea<\/h2>/);
+  for (const name of ['report.md','report.doc']) {
+    const text=fs.readFileSync(path.join(output,name),'utf8');
+    assert.ok(text.includes('Outstanding: Image licence') && text.includes('To assess · Index'));
+  }
+  await close();
+  await waitFor(()=>a.evaluate("document.activeElement.innerText==='Project status brief'"),'focus restored');
+  pass('cancel, both exports, publisher checklist and keyboard return');
+  await click(a,'Correspondence');await has('Record sent message');
+  assert.ok(!await a.evaluate("document.body.innerText.includes('Incoming query')"));
+  const q='dialog[open]';
+  const ev=code=>a.evaluate("(()=>{const d=document.querySelector('dialog[open]');"+code+"})()");
+  const select=async(index,value)=>ev("const s=d.querySelectorAll('select')["+index+"];s.value='"+value+"';s.dispatchEvent(new Event('change',{bubbles:true}))");
+  await select(0,1);
+  await select(1,5);
+  await enter(a,q+' textarea','Custom decision for {chapter}');
+  const tagged=await save('Save template','acceptance.md');
+  assert.ok(tagged.includes('BET:final-acceptance'));
+  await select(0,0);
+  await has('Record publisher acceptance');
+  await select(1,0);
+  const tree=await a.send('DOM.getDocument');
+  const input=await a.send('DOM.querySelector',{nodeId:tree.root.nodeId,selector:'dialog[open] input[type=file]'});
+  await a.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path.join(output,'acceptance.md')]});
+  await has('Record publisher acceptance');
+  assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText==='Copy draft').disabled"));
+  pass('unconfirmed link excluded and imported customised acceptance blocked');
+  await ev("const s=d.querySelectorAll('select')[1]; s.value='2'; s.dispatchEvent(new Event('change',{bubbles:true}))");
+  await has('Supply or remove');
+  await enter(a,q+' input:not([type])','Figure 1');
+  assert.match(await ev("return d.querySelectorAll('textarea')[1].value"),/Figure 1/);
+  await enter(a,q+' textarea','Hello {contributor} about {chapter}');
+  const raw=await save('Save template','template.md');
+  assert.equal(raw,'Hello {contributor} about {chapter}');
+  await ev("const s=d.querySelectorAll('select')[1]; s.value='1'; s.dispatchEvent(new Event('change',{bubbles:true}))");
+  const dom=await a.send('DOM.getDocument');
+  const node=await a.send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'dialog[open] input[type=file]'});
+  await a.send('DOM.setFileInputFiles',{nodeId:node.nodeId,files:[path.join(output,'template.md')]});
+  await has('Template loaded');
+  assert.equal(await ev("return d.querySelectorAll('textarea')[1].value"),'Hello Example Author about CH01 · Harbour & sea');
+  assert.equal(fs.readFileSync(file,'utf8'),seed);
+  pass('template edits, missing field, save, load, preview and source unchanged');
+  await enter(a,q+' section input:not([type])','Revision request');
+  await ev("const t=d.querySelector('section input[type=date]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,'2026-01-01');t.dispatchEvent(new Event('input',{bubbles:true}))");
+  await enter(a,q+' section label:nth-of-type(3) input','mail/receipt.eml');
+  assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText.includes('Record sent')).disabled"));
+  await ev("d.querySelector('input[type=checkbox]').click()");
+  await click(a,'Record sent message');nativeAction(a,'cancel');
+  await has('Save cancelled');
+  assert.equal(fs.readFileSync(file,'utf8'),seed);
+  await click(a,'Record sent message');
+  const prior=path.join(output,'prior.betp.json');
+  await saveDialog(a,prior);
+  assert.equal(fs.readFileSync(prior,'utf8'),seed);
+  await has('Reference recorded');
+  await has('[CH01] 2026-01-01 · Revision request');
+  assert.equal(await ev("return d.querySelector('section fieldset').disabled"),false);
+  const closing=close();
+  const confirm=await waitFor(()=>a.dialogs.shift(),'unsaved data confirmation');
+  assert.match(confirm.message,/Discard the unsaved draft/);
+  await a.send('Page.handleJavaScriptDialog',{accept:false});await delay(200);
+  assert.ok(await ev("return d.open"));
+  const discard=a.evaluate("document.querySelector('dialog[open] header button').click()");
+  await waitFor(()=>a.dialogs.shift(),'second confirmation');
+  await a.send('Page.handleJavaScriptDialog',{accept:true});await discard;await closing;
+  pass('cancelled dismissal retains draft and explicit discard closes');
+  await click(a,'Close project');await open();await click(a,'Correspondence');await has('[CH01] 2026-01-01 · Revision request');
+  const after=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.deepEqual(after.chapters,JSON.parse(seed).chapters);assert.equal(after.activity.length,1);
+  assert.equal(after.projectRevision,1);assert.equal(after.project.recordLinks.length,2);
+  assert.equal(after.project.recordLinks[1].reference,'mail/receipt.eml');
+  assert.deepEqual(after.project.recordLinks[1].dispatch,{confirmed:true,chapterId:'CH01',sentOn:'2026-01-01',archived:false});
+  assert.equal(fs.readFileSync(shared,'utf8'),seed);
+  pass('confirmation guard, one link, reopen and no chapter mutation');
 }
 
 async function driveSnapshot() {
@@ -584,7 +806,12 @@ async function repairChecks() {
 
 try {
   log('input='+exe+' output='+output+' revision='+revision+' profile='+(scenario || 'acceptance'));
-  if (scenario==='drive-readonly') {
+  if (sourceApp) log('sourceApp='+sourceApp);
+  if (scenario==='gate-materials') {
+    await gateMaterials();
+  } else if (scenario==='gate-editorial') {
+    await gateEditorial();
+  } else if (scenario==='drive-readonly') {
     await driveSnapshot();
   } else if (['heartbeat','ownership','intake'].includes(scenario)) {
     await lostOwnership();
