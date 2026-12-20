@@ -522,7 +522,7 @@ export function ChapterDetail({
       className="m-auto w-[calc(100%-1rem)] max-w-4xl max-h-[calc(100dvh-1rem)] overflow-visible border-0 bg-transparent p-0 backdrop:bg-black/50">
       <div ref={dialogRef}
         className="flex max-h-[calc(100dvh-1rem)] min-h-0 w-full flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex shrink-0 items-start justify-between gap-2 border-b border-gray-200 px-4 py-2 sm:px-6 sm:py-4">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 px-4 py-2 sm:px-6 sm:py-4">
             <h2 id="chapter-detail-title" ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-balance text-base font-semibold text-gray-900 sm:text-xl">
               {formData.id ? `${formData.id} · ${formData.title}` : "Chapter Detail"}
             </h2>
@@ -610,8 +610,21 @@ export function ChapterDetail({
               <p>Editing stopped. Your unsaved draft is still here. {onRecoverDraft
                 ? 'Save As conflict copy opens the pending edit in a separate local project. Cancelling keeps the draft and the pending copy here.'
                 : 'No recovery copy is pending. Copy the text before discarding it.'}</p>
-              <textarea readOnly aria-label="Unsaved chapter changes" className="my-2 w-full rounded-lg border border-[var(--bet-field-border)] bg-[var(--bet-surface)] p-2"
-                value={JSON.stringify(Object.fromEntries(changedKeys.map(key => [key, formData[key as keyof Chapter] ?? ''])), null, 2)} />
+              <dl className="my-3 max-h-40 space-y-2 overflow-y-auto rounded-lg border bg-white p-3 text-sm">
+                {changedKeys.map(key=>{
+                  const value = formData[key as keyof Chapter];
+                  const label = key === 'title' ? 'Chapter title' : key.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase());
+                  return <div key={key}><dt className="font-semibold">{label}</dt>
+                    <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value == null || value === '' ? 'Cleared'
+                      : typeof value === 'object' ? 'Review the entries in the chapter or expand the recovery data below.' : String(value)}</dd>
+                  </div>;
+                })}
+              </dl>
+              <details className="mb-3 text-sm">
+                <summary className="cursor-pointer text-accent underline">Full recovery data for copying</summary>
+                <textarea readOnly aria-label="Unsaved chapter changes" className="my-2 w-full rounded-lg border border-[var(--bet-field-border)] bg-[var(--bet-surface)] p-2"
+                  value={JSON.stringify(Object.fromEntries(changedKeys.map(key => [key, formData[key as keyof Chapter] ?? ''])), null, 2)} />
+              </details>
               {onRecoverDraft && <button type="button" disabled={recoveryBusy} onClick={onRecoverDraft}
                 className="rounded-lg border border-[var(--bet-border-strong)] bg-[var(--bet-surface)] px-3 py-2">Save As conflict copy</button>}
               {onRecoverDraft && recoveryStatus && <p role="status">{recoveryStatus}</p>}
@@ -630,7 +643,7 @@ export function ChapterDetail({
             }}
             className={!canEdit ? "opacity-80" : ""}
           >
-            {message && (
+            {message && !(!canEdit && hasEditableChanges && onRecoverDraft && message === recoveryStatus) && (
               <p
                 role={messageIsError ? "alert" : "status"}
                 className={`mb-4 text-sm ${messageIsError ? "text-red-700" : "text-green-700"}`}

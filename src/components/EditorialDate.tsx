@@ -53,6 +53,6 @@ export function ChapterDate({label, name, value, onChange, max}: {
       </span>
     </div>
     {pickerError && <p role="alert" className="mt-1 text-sm text-red-800">Calendar unavailable. Enter the date as DD/MM/YYYY.</p>}
-    {warning && <p id={id+'-hint'} role="status" className="mt-1 text-sm text-red-800">{future ? 'Sent date cannot be in the future. Enter today or an earlier date.' : 'Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date.'}</p>}
+    {warning && <p id={id+'-hint'} role="status" className="date-warning mt-1 text-sm">{future ? 'Sent date cannot be in the future. Enter today or an earlier date.' : 'Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date.'}</p>}
   </div>;
 }

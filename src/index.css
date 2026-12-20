@@ -451,6 +451,9 @@ dialog nav[aria-label="Chapter sections"] button[aria-current] { background: var
 .editorial-dialog tr[data-status="complete"] select { color: var(--bet-success-ink); background: var(--bet-success-bg); }
 .editorial-dialog tr[data-status="not-applicable"] select { color: var(--bet-ink-muted); background: var(--bet-canvas); }
 .editorial-dialog [role="status"]:not(:empty) { font-weight: 600; color: var(--bet-ink); }
+dialog input[aria-invalid="true"] { border-color: var(--bet-danger-ink); }
+dialog [role="status"].date-warning,
+.editorial-dialog [role="status"].date-warning { color: var(--bet-danger-ink); }
 .editorial-dialog [role="status"]:empty { display: none; }
 :is(main,dialog) .underline[class*="text-red-"] { text-decoration-color: currentColor; }
 main[tabindex="-1"]:focus-visible:has(h1), :is(h2,h3)[tabindex="-1"]:focus-visible { outline: none; }

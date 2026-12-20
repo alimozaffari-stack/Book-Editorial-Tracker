@@ -203,6 +203,10 @@ async function gateMaterials() {
   writeNew(lock,JSON.stringify({...JSON.parse(prior),instanceId:'successor',editorLabel:'Other'}));
   const successor=state(lock);
   await click(a,'Save Changes');await has('Your unsaved draft is still here');
+  assert.ok(await a.evaluate("document.querySelector('dialog[open] [role=alert] dl').innerText.includes('Materials')"));
+  assert.ok(await a.evaluate("document.querySelector('dialog[open]').innerText.split('This instance no longer owns the shared lock.').length-1 <= 1"));
+  await a.evaluate("document.querySelector('dialog[open] [role=alert] details summary').click()");
+  assert.ok(await a.evaluate("document.querySelector('dialog[open] [role=alert] details').open"));
   assert.ok(await a.evaluate('document.querySelector(\'textarea[aria-label="Unsaved chapter changes"]\').value.includes("Recovered caption")'));
   nativeAction(a,'close');await delay(1400);
   assert.equal(a.child.exitCode,null);
@@ -298,6 +302,7 @@ async function gateEditorial() {
   await enter(a,q+' input[name=sent]','31/12/2099');
   await has('Sent date cannot be in the future');
   assert.equal(await ev("return d.querySelector('input[name=sent]').getAttribute('aria-invalid')"),'true');
+  await waitFor(()=>ev("return ['color','borderColor'].every((key,i)=>getComputedStyle(d.querySelector(i?'input[name=sent]':'.date-warning'))[key]==='rgb(159, 18, 57)')"),'invalid date warning and border');
   await ev("const t=d.querySelector('section input[type=date]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,'2026-01-01');t.dispatchEvent(new Event('input',{bubbles:true}))");
   await enter(a,q+' input[name=messageReference]','mail/receipt.eml');
   assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText.includes('Record sent')).disabled"));
@@ -352,6 +357,8 @@ async function gateEditorial() {
     await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
   }
   await has('2 unsaved changes');
+  await click(a,'Next open requirement in CH01');
+  assert.equal(await a.evaluate("document.activeElement.getAttribute('aria-label')"),'CH01 Index');
   assert.ok(await ev("return d.querySelector('select[aria-label=\"CH02 Index\"]').disabled"));
   await click(a,'Undo');
   await has('1 unsaved change');

@@ -63,7 +63,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     const options = Array.from(dialog.current?.querySelectorAll<HTMLSelectElement>('select[data-requirement]:enabled') ?? [])
       .filter(item=>!item.value || item.value==='required');
     const next = options.find(item=>Number(item.dataset.requirement)>lastOpen.current) ?? options[0];
-    if (!next) return setMessage('No open requirements left to edit.');
+    if (!next) return setMessage(changeCount ? 'No open requirements remain in this chapter. Save or cancel before continuing.' : 'No open requirements left to edit.');
     lastOpen.current = Number(next.dataset.requirement);
     next.focus({preventScroll:true});
     next.scrollIntoView({block:'center'});
@@ -183,13 +183,14 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <button className={button} onClick={async()=>{if (await discard()) {setPending(undefined); setMessage('');}}}>Discard unsaved choices</button>
         </div>}
         {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
-          {checks && editable && saveCheck && <button type="button" disabled={changeCount>0} className={button+' float-right ml-2'} onClick={nextOpen}>Next open requirement</button>}
+          {checks && editable && saveCheck && !changeCount && <button type="button" className={button+' float-right ml-2'} onClick={nextOpen}>Next open requirement</button>}
           <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold">{heading}</h3>
           {checks ? <>
             <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save all changes for one chapter together. Individual permissions stay unchanged.</p>
             {pending && editable && pending.revision === revision && saveCheck && <div className="sticky top-[var(--brief-header)] z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
               {changeCount > 0 && message && <p className="basis-full" role="alert">{message}</p>}
               <span role="status" className="mr-auto font-medium">{pending.chapterId} · {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'}</span>
+              {changeCount > 0 && <button type="button" className={button} onClick={nextOpen}>Next open requirement in {pending.chapterId}</button>}
               <button className={button} disabled={!pending.past.length} onClick={() => {
                 setMessage('');
                 setPending({...pending, changes:pending.past[pending.past.length-1], past:pending.past.slice(0,-1), future:[pending.changes,...pending.future]});
