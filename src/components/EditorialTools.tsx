@@ -89,7 +89,7 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
   type Changes = Record<number, BriefCheck['status']>;
   type Snapshot = {chapter:Chapter; links:DecisionLinks; changes:Changes};
   type Pending = Snapshot & {chapterId:string; revision:number; source:BriefCheck[]; past:Snapshot[]; future:Snapshot[]};
-  const [pending,setPending] = useState<Pending>();
+  const [pending,setPending] = useState<Pending | undefined>(undefined);
   const snapshot = ({chapter,links,changes}:Snapshot):Snapshot => ({chapter,links,changes});
   const changeCount = Object.keys(pending?.changes ?? {}).length;
   const blocked = changeCount > 0 && !!pending && (!editable || pending.revision !== revision);
