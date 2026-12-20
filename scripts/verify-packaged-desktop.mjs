@@ -455,6 +455,14 @@ async function gateEditorial() {
   await click(a,'Chapters');
   await a.evaluate("document.querySelector('button[aria-label=\"Edit CH01\"]').click()");
   const chapterSelect = (selector,value) => ev("const s=d.querySelector("+JSON.stringify(selector)+");if(!s.getClientRects().length)throw Error('Hidden control');s.value="+JSON.stringify(value)+";s.dispatchEvent(new Event('change',{bubbles:true}))");
+  await click(a,'Finalisation');
+  await chapterSelect('select[name=imageListRequirement]','required');
+  await chapterSelect('select[name=imageListRequirement]','no-images');
+  assert.equal(await ev("return d.querySelector('select[name=imageListRequirement]').value"),'no-images');
+  await chapterSelect('select[name=imageListSubmitted]','Yes');
+  assert.equal(await ev("return d.querySelector('select[name=imageListRequirement]').value"),'required');
+  await chapterSelect('select[name=imageListSubmitted]','No');
+  assert.equal(await ev("return !!d.querySelector('select[name=imageListRequirement] option[value=no-images]')"),true);
   await click(a,'Publisher readiness');
   await chapterSelect('select[aria-label="Permissions"]','complete');
   await chapterSelect('select[aria-label="Index"]','required');

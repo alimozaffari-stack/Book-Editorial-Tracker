@@ -4,7 +4,7 @@ import { Chapter, ChapterStageRecord } from "../types";
 import { ChapterDate } from './EditorialDate';
 import { QuickHelp } from './ProjectHelpView';
 import { X, Save } from "lucide-react";
-import { canDefaultTerms, canExcludeImages, editDecision, linkedRules, materialsStatus, nextActionOwner, type DecisionLinks, type DecisionTarget } from '../domain/publisherRequirements';
+import { canDefaultTerms, canExcludeImages, editDecision, linkedRules, materialsStatus, nextActionOwner, restoreImageDecisions, type DecisionLinks, type DecisionTarget } from '../domain/publisherRequirements';
 import type { PublisherRequirement, RequirementStatus } from '../types';
 import { StageIntakeDialog } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
@@ -131,7 +131,7 @@ export function ChapterDetail({
   const [undo,setUndo] = useState<{before:Chapter; after:Chapter; fields:string[]} | null>(null);
   const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
   const [decisionLinks,setDecisionLinks] = useState<DecisionLinks>({});
-  useEffect(()=>setDecisionLinks({}),[lastSavedChapter]);
+  useLayoutEffect(()=>setDecisionLinks({}),[lastSavedChapter]);
   function selectDecision(target:DecisionTarget, choice:string) {
     if (!canEdit || busy || !formData) return;
     const edit = editDecision(formData,linked,decisionLinks,target,choice as RequirementStatus | '' | 'no-images');
@@ -143,6 +143,15 @@ export function ChapterDetail({
   const [showSubmissionDialog, setShowSubmissionDialog] = useState<false | 'document' | 'feedback'>(false);
   const [message, setMessage] = useState<string | null>(null);
   const [messageIsError, setMessageIsError] = useState(false);
+  useLayoutEffect(()=>{
+    if (!formData) return;
+    const restored = restoreImageDecisions(formData,linked,decisionLinks);
+    if (!restored) return;
+    setDecisionLinks(restored.links);
+    setFormData(restored.chapter);
+    setMessageIsError(false);
+    setMessage('Image records changed. Review the restored image list and permissions choices before saving.');
+  },[formData,decisionLinks,linked]);
   const [busy, setBusy] = useState(false);
   const editableFields = useRef<HTMLFieldSetElement>(null);
   const [activePanel, setActivePanel] = useState<ChapterPanel>(initialSection ?? 'details');

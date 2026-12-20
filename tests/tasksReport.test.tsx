@@ -292,7 +292,7 @@ test('brief includes publisher requirements and distinguishes pending from unche
   }
 });
 
-import { editDecision, linkedRules } from '../src/domain/publisherRequirements';
+import { editDecision, linkedRules, restoreImageDecisions } from '../src/domain/publisherRequirements';
 
 test('links protect manual choices, restore automatic values and leave other records alone', () => {
   const rules = linkedRules([{id:'a',label:'Figure permissions'},{id:'i',label:'Index'}]);
@@ -300,6 +300,15 @@ test('links protect manual choices, restore automatic values and leave other rec
   const image={field:'imageListRequirement'} as const;
   const terms={field:'indexingTermsRequirement'} as const;
   const excluded=editDecision(original,rules,{},image,'no-images');
+  for (const evidence of [{imageListSubmitted:'Yes'},{materials:[{kind:'figure'}]},{materials:[{kind:'photo'}]}]) {
+    const changed={...excluded.chapter,...evidence} as Chapter;
+    const restored=restoreImageDecisions(changed,rules,excluded.links)!;
+    assert.equal(restored.chapter.requirementChecks!.a,'required');
+    assert.equal(restored.chapter.imageListRequirement,original.imageListRequirement);
+    assert.equal(restored.chapter.materials,changed.materials);
+    assert.equal(restored.chapter.imageListSubmitted,changed.imageListSubmitted);
+    assert.equal(restored.links.permissions,undefined);
+  }
   assert.equal(excluded.chapter.requirementChecks!.a,'not-applicable');
   assert.equal(editDecision(excluded.chapter,rules,excluded.links,image,'required').chapter.requirementChecks!.a,'required');
   const done=editDecision(excluded.chapter,rules,excluded.links,{rule:'a'},'complete');

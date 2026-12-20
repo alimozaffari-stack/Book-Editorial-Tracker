@@ -29,7 +29,7 @@ export function linkedRules(requirements: PublisherRequirement[]) {
 
 // Draft-only provenance. A saved exclusion may be intentional, so never infer its origin.
 export type DecisionLinks = {
-  permissions?: 'manual' | {previous: RequirementStatus | undefined};
+  permissions?: 'manual' | {previous: RequirementStatus | undefined; list:Chapter['imageListRequirement']};
   terms?: 'manual' | {previous: Chapter['indexingTermsRequirement']};
 };
 export type DecisionTarget = {rule: string} | {field:'imageListRequirement'|'indexingTermsRequirement'};
@@ -71,7 +71,7 @@ export function editDecision(chapter: Chapter, rules: ReturnType<typeof linkedRu
     }
   } else if (target.field === 'imageListRequirement' && value === 'no-images') {
     if (!image || !canExcludeImages(chapter,image,prior)) return {chapter,links:prior};
-    links.permissions ??= {previous:chapter.requirementChecks?.[image.id]};
+    links.permissions ??= {previous:chapter.requirementChecks?.[image.id],list:chapter.imageListRequirement};
     setRule(image.id,'not-applicable');
     next.imageListRequirement = 'not-applicable';
   } else {
@@ -84,6 +84,11 @@ export function editDecision(chapter: Chapter, rules: ReturnType<typeof linkedRu
     }
   }
   return {chapter:next,links};
+}
+
+export function restoreImageDecisions(chapter:Chapter, rules:ReturnType<typeof linkedRules>, links:DecisionLinks) {
+  if (!rules.image || typeof links.permissions !== 'object' || canExcludeImages(chapter,rules.image,links)) return;
+  return editDecision(chapter,rules,links,{field:'imageListRequirement'},links.permissions.list ?? '');
 }
 
 export function materialsStatus(chapter: Chapter, requirements: PublisherRequirement[]) {
