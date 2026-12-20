@@ -38,7 +38,7 @@ export function ProjectRequirements({ requirements, revision, editable, save }: 
       <label className="block">Requirements, one per line<textarea value={draft.text} readOnly={!editable} disabled={busy} onChange={e=>{
         setDraft({...draft,text:e.target.value});
       }} rows={5} className="mt-1 block w-full rounded border p-2" placeholder={'Updated abstract\nContributor bio\nFigure permissions'} /></label>
-      <p className="text-sm text-gray-600">New or renamed requirements need assessment in each chapter.</p>
+      <p className="text-sm text-gray-600">Use “Figure permissions” or “Image permissions” for the image list link, and “Index” for indexing terms. Use only one image rule. A general “Permissions” rule stays separate. New or renamed requirements need assessment in each chapter.</p>
       <button disabled={busy || !editable} onClick={submit} className="rounded bg-indigo-700 px-3 py-2 text-white">Save requirements</button>
       <button disabled={busy} className="ml-3" onClick={cancel}>Cancel</button>
     </div> : <><p className="my-2 text-pretty text-sm">{requirements.map(r=>r.label).join(' · ') || 'No requirements configured for this project.'}</p>

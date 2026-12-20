@@ -19,7 +19,7 @@ export function validChecks(value: unknown): value is Record<string, Requirement
 
 // Project rules are user-defined. Never infer a link from an ID or a partial match.
 export function linkedRules(requirements: PublisherRequirement[]) {
-  const images = requirements.filter(r => /^image (licen[cs]e|permissions?)$/i.test(r.label.trim()));
+  const images = requirements.filter(r => /^(image (licen[cs]e|permissions?)|figure permissions)$/i.test(r.label.trim()));
   const index = requirements.find(r => /^index$/i.test(r.label.trim()));
   const image = images.length === 1 ? images[0] : undefined;
   const label = (rule: PublisherRequirement) => rule === image &&
@@ -27,13 +27,62 @@ export function linkedRules(requirements: PublisherRequirement[]) {
   return {image, index, label};
 }
 
-export function canExcludeImages(chapter: Chapter, rule: PublisherRequirement) {
-  return chapter.imageListSubmitted !== 'Yes' && chapter.requirementChecks?.[rule.id] !== 'complete'
+// Draft-only provenance. A saved exclusion may be intentional, so never infer its origin.
+export type DecisionLinks = {
+  permissions?: 'manual' | {previous: RequirementStatus | undefined};
+  terms?: 'manual' | {previous: Chapter['indexingTermsRequirement']};
+};
+export type DecisionTarget = {rule: string} | {field:'imageListRequirement'|'indexingTermsRequirement'};
+
+export function canExcludeImages(chapter: Chapter, rule: PublisherRequirement, links: DecisionLinks) {
+  return !['Yes','N/A'].includes(chapter.imageListSubmitted) && chapter.requirementChecks?.[rule.id] !== 'complete'
+    && (links.permissions !== 'manual' || chapter.requirementChecks?.[rule.id] === 'not-applicable')
     && !chapter.materials?.some(item => item.kind !== 'table');
 }
 
 export function canDefaultTerms(chapter: Chapter) {
   return !['Yes','N/A'].includes(chapter.indexingTermsSubmitted);
+}
+
+export function editDecision(chapter: Chapter, rules: ReturnType<typeof linkedRules>, prior: DecisionLinks,
+  target: DecisionTarget, value: RequirementStatus | '' | 'no-images') {
+  const links = {...prior};
+  const next = {...chapter};
+  const {image,index} = rules;
+  function setRule(id:string, status:RequirementStatus | undefined) {
+    const checks = {...next.requirementChecks};
+    if (status) checks[id] = status;
+    else delete checks[id];
+    next.requirementChecks = checks;
+  }
+  if ('rule' in target) {
+    if (value === 'no-images') return {chapter,links:prior};
+    setRule(target.rule,value || undefined);
+    if (target.rule === image?.id) links.permissions = 'manual';
+    if (target.rule === index?.id && links.terms !== 'manual' && canDefaultTerms(chapter)) {
+      if (value === 'not-applicable') {
+        links.terms ??= {previous:chapter.indexingTermsRequirement};
+        next.indexingTermsRequirement = 'not-applicable';
+      } else if (links.terms) {
+        next.indexingTermsRequirement = links.terms.previous;
+        delete links.terms;
+      }
+    }
+  } else if (target.field === 'imageListRequirement' && value === 'no-images') {
+    if (!image || !canExcludeImages(chapter,image,prior)) return {chapter,links:prior};
+    links.permissions ??= {previous:chapter.requirementChecks?.[image.id]};
+    setRule(image.id,'not-applicable');
+    next.imageListRequirement = 'not-applicable';
+  } else {
+    if (value === 'complete' || value === 'no-images') return {chapter,links:prior};
+    next[target.field] = value || undefined;
+    if (target.field === 'indexingTermsRequirement') links.terms = 'manual';
+    else if (image && links.permissions && links.permissions !== 'manual') {
+      setRule(image.id,links.permissions.previous);
+      delete links.permissions;
+    }
+  }
+  return {chapter:next,links};
 }
 
 export function materialsStatus(chapter: Chapter, requirements: PublisherRequirement[]) {

@@ -292,6 +292,31 @@ test('brief includes publisher requirements and distinguishes pending from unche
   }
 });
 
+import { editDecision, linkedRules } from '../src/domain/publisherRequirements';
+
+test('links protect manual choices, restore automatic values and leave other records alone', () => {
+  const rules = linkedRules([{id:'a',label:'Figure permissions'},{id:'i',label:'Index'}]);
+  const original=chapter('CH01',{requirementChecks:{a:'required',i:'required'},indexingTermsRequirement:'required',imageListSubmitted:'No',indexingTermsSubmitted:'No'});
+  const image={field:'imageListRequirement'} as const;
+  const terms={field:'indexingTermsRequirement'} as const;
+  const excluded=editDecision(original,rules,{},image,'no-images');
+  assert.equal(excluded.chapter.requirementChecks!.a,'not-applicable');
+  assert.equal(editDecision(excluded.chapter,rules,excluded.links,image,'required').chapter.requirementChecks!.a,'required');
+  const done=editDecision(excluded.chapter,rules,excluded.links,{rule:'a'},'complete');
+  for (const value of ['required','no-images'] as const)
+    assert.equal(editDecision(done.chapter,rules,done.links,image,value).chapter.requirementChecks!.a,'complete');
+  const index=editDecision(original,rules,{},{rule:'i'},'not-applicable');
+  assert.equal(chapterTasks(index.chapter).some(t=>/indexing terms/i.test(t.action)),false);
+  const restored=editDecision(index.chapter,rules,index.links,{rule:'i'},'required');
+  assert.ok(chapterTasks(restored.chapter).some(t=>/indexing terms/i.test(t.action)));
+  const manual=editDecision(index.chapter,rules,index.links,terms,'');
+  assert.equal(editDecision(manual.chapter,rules,manual.links,{rule:'i'},'required').chapter.indexingTermsRequirement,undefined);
+  assert.equal(editDecision({...original,indexingTermsSubmitted:'Yes'},rules,{},{rule:'i'},'not-applicable').chapter.indexingTermsRequirement,'required');
+  assert.equal(original.requirementChecks!.a,'required');
+  assert.equal(linkedRules([{id:'a',label:'Permissions'}]).image,undefined);
+  assert.equal(linkedRules([{id:'a',label:'Figure permissions'},{id:'b',label:'Image licence'}]).image,undefined);
+});
+
 test('a chapter with no images can exclude its licence and image list without changing other checks', () => {
   const project = {name:'Volume',generationId:'book',startedBy:'Ed',startedAt:'2026-01-01',updatedAt:'2026-01-01T12:00:00Z',
     publisherRequirements:[{id:'a',label:'Image licence'}]};

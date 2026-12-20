@@ -72,7 +72,7 @@ function TopicList({topic}: {topic?:string}) {
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Publisher requirements and rights</h3>
-          <p className="mt-1 leading-relaxed">Open Project status brief under the book title. For a chapter with no images, mark both the image licence and the image list Not applicable. Undo and redo affect pending changes for that chapter. Save before switching chapters. Next open requirement moves between outstanding and undecided items. Check individual rights in Figures &amp; Tables.</p>
+          <p className="mt-1 leading-relaxed">Open Project status brief under the book title. Choose No images under Image list to exclude both the list and linked permissions. Choose Not applicable to waive only the list. Check individual rights in Figures &amp; Tables. Marking Index as Not applicable also excludes indexing terms unless you set them manually. Reversing a choice before saving restores automatic changes. After saving, review both rows separately. Undo and redo affect pending changes for one chapter. Save before switching chapters. Next open requirement moves between outstanding and undecided items.</p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Opening or creating a project</h3>
