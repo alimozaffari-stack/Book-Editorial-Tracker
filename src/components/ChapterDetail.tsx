@@ -31,6 +31,7 @@ function ChapterDate({label, name, value, onChange}: {
   const warning = touched && !!value.trim() && !iso;
   const id = React.useId();
   const picker = useRef<HTMLInputElement>(null);
+  const pickerOpened = useRef(false);
   const [pickerError,setPickerError] = useState(false);
   return <div className="text-sm font-medium text-gray-700">
     <label className="mb-1 block" htmlFor={id}>{label}</label>
@@ -42,8 +43,15 @@ function ChapterDate({label, name, value, onChange}: {
       <span className="relative inline-flex shrink-0">
         <button type="button" aria-label={'Choose '+label+' from calendar'}
           className="inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-white text-accent disabled:opacity-50"
+          onBlur={()=>{pickerOpened.current = false;}}
+          onKeyDown={event=>{
+            if (event.key === 'Escape' && pickerOpened.current) {
+              event.stopPropagation();
+              pickerOpened.current = false;
+            }
+          }}
           onClick={()=>{
-            try { picker.current!.showPicker(); setPickerError(false); }
+            try { picker.current!.showPicker(); pickerOpened.current = true; setPickerError(false); }
             catch { setPickerError(true); }
           }}>
           <CalendarDays size={18} aria-hidden="true" />
@@ -51,6 +59,7 @@ function ChapterDate({label, name, value, onChange}: {
         <input ref={picker} tabIndex={-1} aria-hidden="true" type="date" value={iso}
           className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
           onChange={e=>{
+            pickerOpened.current = false;
             if (!e.target.value) return;
             const [year,month,day] = e.target.value.split('-');
             onChange(name,day+'/'+month+'/'+year);

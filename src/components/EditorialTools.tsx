@@ -179,7 +179,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                 setMessage('');
                 setPending({...pending, changes:pending.future[0], past:[...pending.past,pending.changes], future:pending.future.slice(1)});
               }}>Redo</button>
-              <button className={button} onClick={()=>{ setPending(undefined); setMessage(''); }}>{changeCount === 1 ? 'Cancel change' : 'Cancel changes'}</button>
+              <button className={button} onClick={()=>{ if (discard()) { setPending(undefined); setMessage(''); } }}>{changeCount === 1 ? 'Cancel change' : 'Cancel changes'}</button>
               <button className={primary} disabled={!changeCount} onClick={()=>run(async()=>{
                 const edits = Object.entries(pending.changes).map(([row,value])=>({check:checks[Number(row)],value}));
                 const first = edits[0].check;
@@ -279,7 +279,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
         <p role="status">{message}</p>
         <section className="space-y-3 border-t pt-4">
           <h3 className="text-base font-semibold">Sent correspondence · {chapter.id}</h3>
-          <p>Confirmed links require a newer reader than v0.6.2. Keep the separate recovery copy when prompted. {links.length} of {MAX_PROJECT_RECORD_LINKS} project links used.</p>
+          <p>The published version 0.6.2 cannot open a book with confirmed correspondence. Keep the separate recovery copy when prompted. {links.length} of {MAX_PROJECT_RECORD_LINKS} project links used.</p>
           <p>Earlier links remain unverified in Project &amp; Help. Choosing a file outside the project copies it into the book folder immediately.</p>
           {correspondenceFor(links,chapter.id).map(link=><p key={link.id}><strong>[{chapter.id}] {link.dispatch?.sentOn} · {link.label}</strong><br/>{link.reference}</p>)}
           {!editable ? <p>This book is read-only.</p> : <fieldset disabled={stale || links.length>=MAX_PROJECT_RECORD_LINKS} className="min-w-0 space-y-3">

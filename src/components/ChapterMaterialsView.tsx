@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Chapter } from '../types';
 import { chapterMaterialsError, permissionStatuses, sameEditableChapterField } from '../domain/chapterMaterials';
 import { MaterialsExportPanel } from './MaterialsExportPanel';
@@ -19,6 +19,7 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
   const [query, setQuery] = useState('');
   const [onlyOpen, setOnlyOpen] = useState(false);
   const returnTo = useRef('');
+  const moveFocus = useRef(false);
   const back = useRef<HTMLButtonElement>(null);
   const index = useRef<HTMLTableElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -26,6 +27,15 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
   const changed = Boolean(draft && (!sameEditableChapterField('materials', draft, base) || !sameEditableChapterField('contributorDeclarations', draft, base)));
   useEffect(() => { onDirtyChange(changed || busy); }, [changed, busy, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    if (draft) back.current?.focus();
+    else {
+      const trigger = Array.from(index.current?.querySelectorAll('button') ?? []).find(el => el.dataset.chapter === returnTo.current);
+      (trigger ?? search.current)?.focus();
+    }
+  }, [draft]);
 
   const select = (id: string, fromLink = false) => {
     if (changed && !window.confirm('Discard unsaved tracker changes? Any files already uploaded stay in the materials folder.')) return;
@@ -33,15 +43,8 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
     setDraft(chapter);
     setBase(chapter);
     setMessage(undefined);
-    if (fromLink && chapter) {
-      returnTo.current = chapter.id;
-      requestAnimationFrame(() => back.current?.focus());
-    } else if (!chapter && fromLink) {
-      requestAnimationFrame(() => {
-        const trigger = Array.from(index.current?.querySelectorAll('button') ?? []).find(el => el.dataset.chapter === returnTo.current);
-        (trigger ?? search.current)?.focus();
-      });
-    } else if (!fromLink) returnTo.current = id;
+    moveFocus.current = fromLink;
+    if (id) returnTo.current = id;
   };
 
   const save = async (event: React.FormEvent) => {
