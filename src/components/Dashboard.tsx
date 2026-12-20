@@ -98,8 +98,8 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
         <h1 className="text-2xl lg:text-3xl font-semibold">{project?.name || 'Dashboard'}</h1>
         <div role="group" aria-label="Book actions" className="book-actions">
           {bookTools}
-          <button onClick={onViewChapters}>{chapters.length ? 'View chapters' : 'Go to chapters'}</button>
-          {onReport && <button onClick={()=>onReport(allTasks)}>Open Tasks &amp; reports</button>}
+          <button type="button" onClick={onViewChapters}>{chapters.length ? 'View chapters' : 'Go to chapters'}</button>
+          {onReport && <button type="button" onClick={()=>onReport(allTasks)}>Open Tasks &amp; reports</button>}
         </div>
       </header>
       <div className="dashboard-columns">
@@ -145,7 +145,7 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
       {project && proofReview && <VolumeProduction key={`production-${project.generationId}`} {...proofReview} chapters={chapters} onOpenChapter={onOpenChapter}
         openEntry={!showPublisherAction ? handoffRequest : undefined} returnToProofs={!showPublisherAction ? returnToProofs : undefined} />}
       </div>
-      <div className="grid gap-8 border-t border-gray-200 pt-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]"><section><h2 className="text-xl font-semibold">Production stages</h2><p className="mt-1 text-sm text-gray-600">{chapters.length} chapters in total</p>
+      <div className="dashboard-columns border-t border-gray-200 pt-6"><section><h2 className="text-xl font-semibold">Production stages</h2><p className="mt-1 text-sm text-gray-600">{chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} in total</p>
         <dl className="mt-4 max-w-3xl space-y-3">{[...stages].map(([label,n])=><div className="grid grid-cols-[minmax(7rem,1fr)_minmax(3rem,2fr)_4rem] items-center gap-3 text-sm" key={label}><dt>{label}</dt><dd aria-hidden="true" className="h-2 rounded bg-accent-soft"><div className="h-full rounded bg-accent" style={{width:(100*n/chapters.length)+'%'}} /></dd><dd>{n} · {Math.round(100*n/chapters.length)}%</dd></div>)}</dl></section>
         <section><h2 className="text-lg font-semibold">Recorded milestones</h2>{flagged.length?<ul>{attentionRows}</ul>:<p className="mt-2 text-sm">{chapters.length?'No conflicts found.':'Add or import chapters to begin.'}</p>}</section></div>
       <details className="border-t border-gray-200 pt-3"><summary className="cursor-pointer text-accent">View project statistics</summary><ProjectOverview compact overview={overview} onReport={onReport} onOpenCompiler={chapters.length?onOpenCompiler:undefined}/><p className="my-3 text-sm">Recorded words · {wordCounts.length?totalWords.toLocaleString():'Unavailable'}　 Average per counted chapter · {averageWords?.toLocaleString() ?? 'Unavailable'}</p><ProgressCharts stages={stages} total={chapters.length}/></details>

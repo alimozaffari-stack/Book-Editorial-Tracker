@@ -198,7 +198,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <label>Outstanding evidence supplied by editor<input className={field} value={evidence} onChange={e=>setEvidence(e.target.value)} /></label>
         </div>
         <label className="block font-semibold">Editable template
-          <textarea className={field} rows={6} maxLength={16000} value={template} onChange={e=>{setDirty(true);setSelection({...selection,text:e.target.value});setMessage('');}} />
+          <textarea className={field} rows={4} maxLength={16000} value={template} onChange={e=>{setDirty(true);setSelection({...selection,text:e.target.value});setMessage('');}} />
         </label>
         <p>Use {'{chapter}, {contributor}, {due}, {evidence}'}. Only fields in the template appear in the draft. The template stays when you change chapters. Remove any personal wording before reuse.</p>
         <div className="flex flex-wrap items-center gap-3">
@@ -220,7 +220,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           }} /></label>
         </div>
         <label className="block font-semibold">Draft for {chapter.contributorName} · {chapter.contributorEmail || 'No email recorded'}
-          <textarea className={field} rows={6} readOnly value={draft} />
+          <textarea className={field} rows={4} readOnly value={draft} />
         </label>
         {problem && <p role="alert">{problem}</p>}
         <button className={button} disabled={!draft || stale} onClick={()=>run(async()=>{

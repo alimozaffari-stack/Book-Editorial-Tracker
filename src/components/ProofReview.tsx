@@ -195,6 +195,7 @@ export function ChapterProofReview({ chapter, production, handoff, onOpenHandoff
       ? 'Record the return of outstanding corrections before entering the revised proof.' : 'Record a revised proof receipt to start a fresh review.'}</p>}
     {disabledReason && (onRecordChapterProof || onOpenHandoff) && <p className="text-sm text-gray-700">{disabledReason}</p>}
     {onRecordChapterProof && included && !handoff?.approved && <div className="flex flex-col items-start gap-3 [&>fieldset]:w-full">
+      <p className="text-sm">Save each proof entry in its own form. Final proof approval is a separate decision.</p>
       {(!current || current.corrections.length > 0 || !needsCorrections) && <ProofEntry key={`receipt-${current?.id ?? 'first'}`}
         label={cycles.length ? 'Record revised proof receipt' : 'Record typeset proof receipt'} revision={revision} disabledReason={disabledReason}
         referenceLabel="Proof version or file reference" onComplete={onComplete} onSave={(values, baseline) => onRecordChapterProof(chapter.id, { kind: 'receipt', input: {

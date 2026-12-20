@@ -185,7 +185,7 @@ export function StorageModeChooser({
             <span className="text-xs font-normal text-gray-600">Step 1 · Required first</span>
           </div>
           <input ref={nameInput} id="project-editor-name" maxLength={80} value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Enter your name (e.g. Ali)" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
-          <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Enter your name (up to 80 characters) before opening or creating a project. Tracker records it alongside your edits.</p>
+          <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Enter your name before opening or creating a project. Tracker records it with your edits (up to 80 characters).</p>
           {nameError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">Enter your name above before opening a project.</p>}
         </div>
 
@@ -208,30 +208,11 @@ export function StorageModeChooser({
           </ul>
         </section>}
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800">Open local project</button>
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className={`rounded-lg px-4 py-2 text-sm font-medium ${label ? 'bg-indigo-700 text-white hover:bg-indigo-800' : 'border border-gray-300 text-gray-800 hover:bg-gray-50'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800`}>Open local project</button>
           <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
         </div>
         <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Detected Google Drive projects open read-only. For any synced folder, wait for sync and edit a separate local copy. Agree with your co-editors who will edit next.</p>
         </div>
-
-        <section className="mt-6 border-t border-gray-200 pt-5" aria-labelledby="restore-backup-heading">
-          <h2 id="restore-backup-heading" className="text-base font-medium text-gray-900">Restore from JSON backup</h2>
-          <p className="mt-1 text-sm text-gray-600">Review a Tracker JSON backup, then save it as a new project copy. Choose a new local filename ending in .betp.json. Existing projects stay unchanged.</p>
-          <input ref={backupInput} type="file" accept=".json,application/json" hidden aria-label="Choose Tracker JSON backup" disabled={busyWithSetup} onChange={event => { void previewBackup(event.target.files?.[0]); event.currentTarget.value = ''; }} />
-          <button type="button" disabled={busyWithSetup} ref={backupButton} onClick={() => backupInput.current?.click()} className="mt-3 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">{backupBusy && !backupPreview ? 'Reviewing backup…' : 'Choose JSON backup…'}</button>
-          {backupPreview && <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-800">
-            <h3 className="font-semibold text-gray-900">Review backup</h3>
-            <p className="mt-2 break-all">File: {backupPreview.filename}</p>
-            <p>Project: <strong>{backupPreview.file.project.name}</strong></p>
-            <p>Export date: {new Date(backupPreview.file.savedAt).toLocaleString()}</p>
-            <p>Contents: {backupPreview.file.chapters.length} chapters, {backupPreview.file.activity.length} activity records, {backupPreview.file.chapters.reduce((count, chapter) => count + (chapter.submissions?.length ?? 0), 0)} stage records</p>
-            <p className="mt-3 rounded-md bg-amber-50 p-3 text-amber-900">Linked files are not included in a JSON backup. Review and reconnect any files after restoring.</p>
-            {!label && <p className="mt-3 text-amber-800">Enter your name above before saving the restored copy.</p>}
-            <button type="button" disabled={busyWithSetup} onClick={() => void saveBackupCopy()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Save as new copy…</button>
-            <button type="button" disabled={busyWithSetup} onClick={() => { setBackupPreview(null); setBackupError(''); backupButton.current?.focus(); }} className="ml-2 rounded-lg px-3 py-2 font-medium hover:bg-gray-200 disabled:text-gray-500">Cancel</button>
-          </div>}
-          {backupError && <p role="alert" className="mt-3 text-sm text-red-700">{backupError}</p>}
-        </section>
 
         <form className="mt-6 border-t border-gray-200 pt-5" onSubmit={event => event.preventDefault()}>
           <div className="mb-3 flex flex-wrap gap-2">
@@ -299,6 +280,24 @@ export function StorageModeChooser({
           </section>}
           {setupError && !error && <p role="alert" className="mt-3 text-sm text-red-700">{setupError}</p>}
         </form>
+        <section className="mt-6 border-t border-gray-200 pt-5" aria-labelledby="restore-backup-heading">
+          <h2 id="restore-backup-heading" className="text-base font-medium text-gray-900">Restore from JSON backup</h2>
+          <p className="mt-1 text-sm text-gray-600">Review a Tracker JSON backup, then save it as a new project copy. Choose a new local filename ending in .betp.json. Existing projects stay unchanged.</p>
+          <input ref={backupInput} type="file" accept=".json,application/json" hidden aria-label="Choose Tracker JSON backup" disabled={busyWithSetup} onChange={event => { void previewBackup(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+          <button type="button" disabled={busyWithSetup} ref={backupButton} onClick={() => backupInput.current?.click()} className="mt-3 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">{backupBusy && !backupPreview ? 'Reviewing backup…' : 'Choose JSON backup…'}</button>
+          {backupPreview && <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-800">
+            <h3 className="font-semibold text-gray-900">Review backup</h3>
+            <p className="mt-2 break-all">File: {backupPreview.filename}</p>
+            <p>Project: <strong>{backupPreview.file.project.name}</strong></p>
+            <p>Export date: {new Date(backupPreview.file.savedAt).toLocaleString()}</p>
+            <p>Contents: {backupPreview.file.chapters.length} chapters, {backupPreview.file.activity.length} activity records, {backupPreview.file.chapters.reduce((count, chapter) => count + (chapter.submissions?.length ?? 0), 0)} stage records</p>
+            <p className="mt-3 rounded-md bg-amber-50 p-3 text-amber-900">Linked files are not included in a JSON backup. Review and reconnect any files after restoring.</p>
+            {!label && <p className="mt-3 text-amber-800">Enter your name above before saving the restored copy.</p>}
+            <button type="button" disabled={busyWithSetup} onClick={() => void saveBackupCopy()} className="mt-3 rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 disabled:bg-indigo-50 disabled:text-indigo-800">Save as new copy…</button>
+            <button type="button" disabled={busyWithSetup} onClick={() => { setBackupPreview(null); setBackupError(''); backupButton.current?.focus(); }} className="ml-2 rounded-lg px-3 py-2 font-medium hover:bg-gray-200 disabled:text-gray-500">Cancel</button>
+          </div>}
+          {backupError && <p role="alert" className="mt-3 text-sm text-red-700">{backupError}</p>}
+        </section>
         <CompareCopies />
         <p role="status" className={busyWithSetup || message ? 'mt-4 text-sm text-gray-700' : 'sr-only'}>{busy ? 'Working on your project…' : message}</p>
         {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}

@@ -35,7 +35,7 @@
   --bet-danger-bg: #fae8e8;
   --bet-danger-ink: #9f1239;
   --bet-danger-border: #e7b8bf;
-  --bet-chart-1: #603951;
+  --bet-chart-1: #673054;
   --bet-chart-2: #95798c;
   --bet-chart-3: #2f6f5e;
   --bet-chart-4: #b47427;
@@ -49,9 +49,15 @@
 }
 
 :root[data-appearance="classic"] {
+  --color-indigo-600: var(--bet-accent);
+  --color-indigo-700: var(--bet-accent);
+  --color-blue-600: var(--bet-accent);
+  --color-blue-700: var(--bet-accent);
+  --color-indigo-800: var(--bet-accent-hover);
+  --color-blue-800: var(--bet-accent-hover);
   /* Recover the pre-polish white surfaces, cool neutrals and indigo actions. */
   --bet-canvas: #f9fafb;
-  --bet-chrome: #f9fafb;
+  --bet-chrome: #f1f5f9;
   --bet-sidebar: #ffffff;
   --bet-surface: #ffffff;
   --bet-surface-subtle: #f8fafc;
@@ -65,7 +71,7 @@
   --bet-accent-hover: #3730a3;
   --bet-accent-soft: #eef2ff;
   --bet-accent-border: #c7d2fe;
-  --bet-link-underline: #a5b4fc;
+  --bet-link-underline: #6366f1;
   --bet-focus: #4338ca;
   --bet-chart-1: #64748b;
   --bet-chart-2: #3b82f6;
@@ -123,17 +129,17 @@
   --color-indigo-100: #e2d5dd;
   --color-indigo-200: #d5c4cf;
   --color-indigo-300: #a48a9b;
-  --color-indigo-500: #603951;
-  --color-indigo-600: #603951;
-  --color-indigo-700: #603951;
-  --color-indigo-800: #48283d;
+  --color-indigo-500: var(--bet-accent);
+  --color-indigo-600: var(--bet-accent);
+  --color-indigo-700: var(--bet-accent);
+  --color-indigo-800: var(--bet-accent-hover);
   --color-indigo-900: #361e2c;
 
   --color-blue-100: #eee5eb;
   --color-blue-200: #e2d5dd;
-  --color-blue-600: #603951;
-  --color-blue-700: #603951;
-  --color-blue-800: #48283d;
+  --color-blue-600: var(--bet-accent);
+  --color-blue-700: var(--bet-accent);
+  --color-blue-800: var(--bet-accent-hover);
 
   --color-emerald-50: #e6f2ec;
   --color-emerald-100: #e6f2ec;
@@ -278,7 +284,7 @@ main :is(button.underline,a.underline,summary), dialog :is(button.underline,a.un
   text-underline-offset: .22em;
   overflow-wrap: anywhere;
 }
-main :is(button.underline,a.underline):hover, dialog button.underline:hover {
+main :is(button.underline,a.underline):hover, dialog :is(button.underline,a.underline):hover {
   text-decoration-thickness: 2px;
   text-decoration-color: currentColor;
 }
@@ -427,6 +433,26 @@ dialog nav[aria-label="Chapter sections"] button[aria-current] { background: var
 .editorial-dialog tr[data-status="not-applicable"] select { color: var(--bet-ink-muted); background: var(--bet-canvas); }
 .editorial-dialog [role="status"]:not(:empty) { font-weight: 600; color: var(--bet-ink); }
 .editorial-dialog [role="status"]:empty { display: none; }
+:is(main,dialog) .underline[class*="text-red-"] { text-decoration-color: currentColor; }
+main[tabindex="-1"]:focus-visible:has(h1), :is(h2,h3)[tabindex="-1"]:focus-visible { outline: none; }
+main[tabindex="-1"]:focus-visible h1, :is(h2,h3)[tabindex="-1"]:focus-visible {
+  text-decoration: underline 2px var(--bet-focus);
+  text-underline-offset: .22em;
+}
+.editorial-dialog input[type="file"]::file-selector-button {
+  color: var(--bet-accent);
+  background: var(--bet-surface);
+  border: 1px solid var(--bet-field-border);
+  border-radius: .5rem;
+  padding: .5rem .875rem;
+  margin-right: .6rem;
+  cursor: pointer;
+}
+.editorial-dialog input[type="file"]::file-selector-button:hover { background: var(--bet-accent-soft); }
+@media (max-height: 800px) {
+  dialog nav[aria-label="Chapter sections"] { row-gap: .25rem; padding-block: .375rem; }
+  dialog nav[aria-label="Chapter sections"] + div { padding-block: .75rem; }
+}
 .brief-overview { display: grid; gap: .5rem 1.5rem; margin-top: .625rem; }
 .brief-overview li:first-child { color: var(--bet-ink-muted); }
 .brief-overview li:is(:first-child,:last-child) { grid-column: 1 / -1; }

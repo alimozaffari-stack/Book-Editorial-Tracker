@@ -530,7 +530,7 @@ export function ChapterDetail({
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:p-6">
           <div hidden={activePanel !== 'history'}>
-          {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">Use the controls here to record a stage. Save Changes applies to the chapter form.</p>}
+          {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">To record a new revision, choose Attach Word document. Stage records are saved separately from the chapter form.</p>}
           <div id="stage-history-section" tabIndex={-1} className="scroll-mt-4 focus-visible:outline-2 focus-visible:outline-focus">
             <StageHistory
               records={formData.submissions}
@@ -660,7 +660,10 @@ export function ChapterDetail({
               </fieldset>
               <p className="mb-2 text-sm font-semibold text-gray-800">{publisherAcceptanceLabel(formData)}{acceptanceChanged ? ' · Save changes to record this decision' : ''}</p>
               {manuscriptAccepted ? (
-                <button type="button" onClick={reopenForRevision} className="mb-3 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800">Reopen for revision</button>
+                <div className="mb-3 space-y-2">
+                  <p className="text-sm">Saving this change removes manuscript acceptance, opens editorial work for revision and clears the current action note.</p>
+                  <button type="button" onClick={reopenForRevision} className="mb-3 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800">Reopen for revision</button>
+                </div>
               ) : reopenedForPublisher ? (
                 <p className="mb-3 text-sm">Record the correction and sign-off in <button type="button" onClick={() => openPanel('publisher-review')} className="font-medium text-accent underline underline-offset-4">Publisher review</button>.</p>
               ) : (
@@ -669,6 +672,7 @@ export function ChapterDetail({
                   <p className="text-sm text-gray-600">{!canAcceptPublisherManuscript(formData)
                     ? 'Settle the editorial work before accepting this chapter.'
                     : replacingAcceptedFile ? 'Save the file change before accepting this chapter again.' : 'Accept when revisions are complete.'}</p>
+                  {!canAcceptPublisherManuscript(formData) && <button type="button" className="text-accent underline" onClick={() => openPanel('editorial-work')}>Open Editorial work</button>}
                 </div>
               )}
               <p className="mb-3 text-sm font-medium text-gray-800">{fileStatus}</p>
@@ -898,7 +902,7 @@ export function ChapterDetail({
                   onClick={() => openPanel('history')}
                   className="text-xs font-medium text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-focus"
                 >
-                  Jump to Stage History
+                  {canEdit ? 'Attach a Word revision in Stage history' : 'View Stage history'}
                 </button>
               </div>
               <p className="mb-4 text-sm">For corrections requested after the volume was sent, open <button type="button" onClick={() => openPanel('publisher-review')} className="font-medium text-accent underline underline-offset-4">Publisher review</button>.</p>
@@ -1153,6 +1157,7 @@ export function ChapterDetail({
           </form>
           <section hidden={activePanel !== 'publisher-review'} aria-labelledby="publisher-review-heading">
             <h3 id="publisher-review-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-focus">Publisher review</h3>
+            {!publisherReview?.events.length && <p className="mb-3 text-sm">To record the first submission, close this chapter and go to Dashboard → Publisher review → Record first submission.</p>
             {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">Record publisher decisions here. Use Publisher readiness to check the Word file linked to this chapter.</p>}
             <ChapterPublisherReview events={publisherReview?.events ?? []} revision={publisherReview?.revision ?? 0}
               onRecord={canEdit && publisherReview?.onRecord ? async (command, revision) => {
@@ -1164,7 +1169,6 @@ export function ChapterDetail({
               onOpenEditorialWork={() => { if (!busy) openPanel('editorial-work'); }} />
           </section>
           <section hidden={activePanel !== 'proofs'} aria-labelledby="chapter-proofs-heading">
-            {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">Save each proof entry in its own form. Final proof approval is a separate decision.</p>}
             <h3 id="chapter-proofs-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-focus">Chapter proofs</h3>
             {proofReview && <ChapterProofReview {...proofReview} chapter={lastSavedChapter ?? formData} actorLabel={userEmail ?? ''}
               onOpenHandoff={proofReview.onOpenHandoff ? action => {
@@ -1192,6 +1196,8 @@ export function ChapterDetail({
             <button
               type="submit"
               form="chapter-form"
+              title="Save chapter changes (Ctrl+S)"
+              aria-keyshortcuts="Control+s"
               disabled={busy || !hasEditableChanges}
               className="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-indigo-600 border border-transparent rounded-lg hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
             >

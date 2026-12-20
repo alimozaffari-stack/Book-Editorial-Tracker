@@ -40,11 +40,11 @@ export default function StageSourceActions({ record, compact = false }: StageSou
     return (
       <div className="min-w-0 max-w-[13rem]">
         <div className="flex min-w-0 items-center gap-1">
-          <button type="button" onClick={() => handleAction('open')} disabled={isPending} className="inline-flex min-w-0 max-w-[11rem] items-center gap-1 text-sm text-blue-600 hover:text-blue-800 disabled:opacity-50" title="Open document" aria-label={`Open document: ${record.sourceFileName || 'Recorded Word document'}`}>
+          <button type="button" onClick={() => handleAction('open')} disabled={isPending} className="inline-flex min-h-9 min-w-0 max-w-[11rem] items-center gap-1 rounded text-sm text-accent underline underline-offset-4 hover:text-accent-hover disabled:opacity-50" title="Open document" aria-label={`Open document: ${record.sourceFileName || 'Recorded Word document'}`}>
             <FileText size={16} className="shrink-0" />
             <span className="truncate">{record.sourceFileName || 'Open document'}</span>
           </button>
-          <button type="button" onClick={() => handleAction('reveal')} disabled={isPending} className="shrink-0 text-gray-600 hover:text-gray-800 disabled:opacity-50" title="Show in folder" aria-label="Show in folder">
+          <button type="button" onClick={() => handleAction('reveal')} disabled={isPending} className="grid size-9 shrink-0 place-items-center rounded text-gray-600 hover:bg-accent-soft hover:text-accent disabled:opacity-50" title="Show in folder" aria-label="Show in folder">
             <FolderOpen size={16} />
           </button>
         </div>
