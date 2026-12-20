@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — local qualification candidate
+
+- Open the project status brief from the Dashboard, review publisher requirements and override linked choices for permissions and indexing terms.
+- Prepare correspondence from templates, track chapter materials and compare conflict copies without changing the originals.
+- Choose relaxed or compact spacing and use contextual help while editing.
+- Recover an unchanged saved project with a verified copy when a JSON backup would exceed 25 MiB. Linked documents remain separate.
+- Open recognised Google Drive projects as read-only snapshots. Use a separate local copy for editing.
+- Show counts for stage records, proof cycles and requirement decisions in chapter-list CSV reports.
+
 ## 0.6.2
 
 - Restore a version 2 JSON backup from Book projects. Preview the book and record counts, then save a separate local project with its chapters, stage history and Activity.

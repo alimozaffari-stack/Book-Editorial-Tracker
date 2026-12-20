@@ -1,6 +1,8 @@
 # Book Editorial Tracker
 
-Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. Version 0.6.2 restores a JSON backup as a separate local project. The app supports explicit chapter acceptance, working drafts in your chosen chapter order, and a record of submissions, corrections and production clearance. Both appearances share the same editorial workflow.
+Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. Version 0.7.0 is a local qualification candidate. Open the project status brief from the Dashboard to review chapter work and publisher requirements. You can also prepare correspondence, track chapter materials and compare conflict copies.
+
+Edit a local project with one editor at a time. Recognised Google Drive projects open as read-only snapshots. Save a separate local copy to edit. The chapter-list CSV is a summary report. Use the import template to add chapters or a JSON backup to restore a separate local project. Keep linked documents alongside your project.
 
 ## Download
 
