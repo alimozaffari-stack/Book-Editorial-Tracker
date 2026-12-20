@@ -1,0 +1,16 @@
+# Editorial desktop acceptance · frozen before implementation
+
+Baseline 580876667029519efb08fb3ec30ccb879efd4f25. Use the same criteria for each candidate. Evaluate the Windows desktop workflow using synthetic data in disposable profiles. Count one point for each evidenced clause separated by a vertical bar. No rounding or bonus points. Mark missing evidence unverified with zero points. Record independent reviewer observations separately from automated checks and human acceptance. A known risk of silent draft loss or unintended saved changes blocks acceptance regardless of total.
+
+1. Status — distinguish pending and saved work | describe reopening conditionally before action | explain why checklist editing stopped | give non-alarming completion feedback with a clear next action
+2. Editorial language — readable comparison labels and strings | hide technical identifiers by default while retaining access | plain file and editor ownership messages | distinguish chapter stages from volume production
+3. Control — protect inline publisher and proof entries on exit | guard Add chapter and contain keyboard focus | guard removal of both materials and declarations | preserve existing chapter undo and checklist undo/redo
+4. Consistency — common date entry across chapter, dispatch, stage, proof, publisher and import | consistent safe-first in-app confirmations for editable UI | one clear-search affordance and visible keyboard focus | coherent labels, disabled styling and theme colours
+5. Prevention — reject newly edited malformed chapter dates without corrupting imported text | check proof date limits and event order | retain approval, rights and receipt gates | preserve lock and stale-write protection
+6. Recognition — visible chapter edit/delete and folder cues | distinguish pending proof reviews | show shortcuts in Quick help | maintain clear chapter and report entry points
+7. Efficiency — compact Dashboard reduces vertical space through the first working sections by at least 15% at 1366×768 | next open requirement stays in the active chapter during edits | focus save at completion without auto-saving | keep shortcuts, keyboard date entry and spacing persistence
+8. Layout — section navigation at most 96px tall at 900×700 and 1366×768 | main setup actions and helper fit 1366×768 at default settings | balanced chapter toolbar and condensed proof summary | no horizontal page overflow or measured action heights under 24px in the desktop matrix
+9. Recovery — actionable checklist lock-loss message and copy route | readable materials and chapter drafts with raw detail available | clear warning styling and recovery action hierarchy | field-specific accessible date errors
+10. Help — contextual recovery and comparison topics | precise guidance for all chapter sections | Help near the top of Project & Help | search focus, clearing and Escape preserve a draft
+
+Use 900×700, 1366×768 and 1920×1000, both themes and densities where relevant. Include create/import, revision intake, permissions, manuscript approval/reopening and proof review. Retain prior evidence, use new directories, report failed runs and retry outcomes. Screen reader, forced colours, 200% zoom, large books and supervised owner testing are separate coverage disclosures. No changes to eligibility, historical records, project format, sync policy or release state.
