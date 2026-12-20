@@ -21,7 +21,7 @@ export function materialsStatus(chapter: Chapter, requirements: PublisherRequire
   if (!requirements.length) return 'Publisher requirements not configured';
   const pending = requirements.filter(r => chapter.requirementChecks?.[r.id] === 'required');
   const unreviewed = requirements.filter(r => !chapter.requirementChecks?.[r.id]);
-  return [pending.length && 'Outstanding: ' + pending.map(r => r.label).join(', '), unreviewed.length && unreviewed.length + ' to assess'].filter(Boolean).join(' · ') || 'Chapter checklist complete';
+  return [pending.length && 'Outstanding: ' + pending.map(r => r.label).join(', '), unreviewed.length && unreviewed.length + ' to decide'].filter(Boolean).join(' · ') || 'Chapter checklist complete';
 }
 
 export function nextActionOwner(chapter: Chapter): string {

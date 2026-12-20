@@ -248,7 +248,7 @@ async function gateEditorial() {
   assert.match(await save('Save Word-compatible','report.doc'),/<h2>CH01 · Harbour &amp; sea<\/h2>/);
   for (const name of ['report.md','report.doc']) {
     const text=fs.readFileSync(path.join(output,name),'utf8');
-    assert.ok(text.includes('Outstanding: Image licence') && text.includes('To assess · Index'));
+    assert.ok(text.includes('Publisher requirements') && /Image licence.*Outstanding/.test(text) && /Index.*To decide/.test(text));
   }
   await close();
   await waitFor(()=>a.evaluate("document.activeElement.innerText==='Project status brief'"),'focus restored');
@@ -327,6 +327,23 @@ async function gateEditorial() {
   assert.deepEqual(after.project.recordLinks[1].dispatch,{confirmed:true,chapterId:'CH01',sentOn:'2026-01-01',archived:false});
   assert.equal(fs.readFileSync(shared,'utf8'),seed);
   pass('confirmation guard, one link, reopen and no chapter mutation');
+  await close();await click(a,'Dashboard');await click(a,'Project status brief');
+  await has('Back to Dashboard');
+  for (const label of ['Image licence','Image list']) {
+    await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
+    await click(a,'Save status');
+    await has('CH01 · '+label+' saved.');
+  }
+  await close();await click(a,'Close project');await open();await click(a,'Project status brief');
+  await has('Image lists without a receipt · 1');
+  const updated=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(updated.projectRevision,3);
+  assert.equal(updated.chapters[0].requirementChecks.licence,'not-applicable');
+  assert.equal(updated.chapters[0].imageListRequirement,'not-applicable');
+  assert.deepEqual(updated.chapters[1],after.chapters[1]);
+  assert.deepEqual(updated.project.recordLinks,after.project.recordLinks);
+  assert.equal(fs.readFileSync(shared,'utf8'),seed);
+  pass('Dashboard brief, no-image chapter, separate saves and reopen');
 }
 
 async function driveSnapshot() {

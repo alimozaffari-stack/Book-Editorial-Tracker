@@ -2,17 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Chapter, ProjectRecordLink, ProjectState } from '../types';
 import { correspondenceFor, fillTemplate, loadTemplate, saveTemplate, projectBrief, recordSent, renderBrief, templates } from '../domain/editorialTools';
 import { isPublisherEligible } from '../domain/publisherAcceptance';
+import { changeCheck, checkLabels, type BriefCheck } from '../domain/editorialTools';
 import { MAX_PROJECT_RECORD_LINKS } from '../../electron/project-record-links.mjs';
 
 export interface EditorialAccess {
   project: ProjectState;
   revision: number;
   editable: boolean;
+  saveCheck?: (chapter: Chapter, revision: number) => Promise<void>;
   save: (links: readonly ProjectRecordLink[], revision: number) => Promise<void>;
   pick?: () => Promise<string | undefined>;
   exportFile: (name: string, text: string, mime: string) => Promise<{cancelled: boolean}>;
 }
-type Props = EditorialAccess & { chapters: Chapter[] };
+type Props = EditorialAccess & { chapters: Chapter[]; dashboard?: boolean };
 const button = 'rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-accent disabled:opacity-50';
 const primary = 'rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const field = 'mt-1 block w-full min-w-0 rounded-md border border-gray-300 bg-white p-2 font-normal';
@@ -35,12 +37,12 @@ export function EditorialTools(props: Props) {
   }
   return <div className="flex flex-wrap gap-2">
     <button type="button" className={button} onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
-    <button type="button" className={button} disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>
+    {!props.dashboard && <button type="button" className={button} disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>}
     {mode && <ReviewDialog {...props} mode={mode} close={close} />}
   </div>;
 }
 
-function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,mode,close}: Props & {
+function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard}: Props & {
   mode: 'brief'|'letters'; close: ()=>void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -63,7 +65,8 @@ function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,m
   const chapter = initialChapters[index];
   const brief = useMemo(()=>mode==='brief' ? projectBrief(project,chapters,revision) : [],[mode,project,chapters,revision]);
   const hasDetails = !!(reference || subject || sent || due || evidence || confirmed);
-  const unsaved = dirty || hasDetails;
+  const [pending,setPending] = useState<{row:number; value:BriefCheck['status']; revision:number} | undefined>(undefined);
+  const unsaved = dirty || hasDetails || !!pending;
   const discard = () => !unsaved || window.confirm('Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.');
   const dismiss = () => {
     if (busy || !discard()) return;
@@ -123,19 +126,57 @@ function ReviewDialog({project,revision,editable,save,pick,exportFile,chapters,m
     className="m-auto max-h-[90vh] w-[min(94vw,54rem)] rounded-xl bg-white text-gray-900 shadow-xl backdrop:bg-black/40">
     <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-5 py-3">
       <h2 id="editorial-title" className="text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
-      <button type="button" className={button} disabled={busy} onClick={dismiss}>Back to Tasks</button>
+      <button type="button" className={button} disabled={busy} onClick={dismiss}>{dashboard ? 'Back to Dashboard' : 'Back to Tasks'}</button>
     </header>
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
       {mode==='brief' ? <>
         <p>All saved chapters, independent of report filters. Review internal notes and names before sharing.</p>
         <div className="flex flex-wrap gap-2">
-          <button className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
-          <button className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
+          <button disabled={!!pending} className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
+          <button disabled={!!pending} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
         </div>
         <p role="status">{message}</p>
-        {brief.map(({heading,rows},i)=><section className="border-t pt-3" key={i}>
+        {pending && (!editable || pending.revision !== revision) && <p role="alert">Editing has stopped or the book changed. Reopen the brief before making changes. <button className={button} onClick={()=>setPending(undefined)}>Cancel change</button></p>}
+        {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
           <h3 className="text-base font-semibold">{heading}</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5">{rows.map((row,j)=><li key={j}>{row}</li>)}</ul>
+          {checks ? <>
+            <p className="my-2">Choose Not applicable to stop reminders for that requirement. For chapters without images, check both the image licence and the image list. Permissions on individual items stay unchanged.</p>
+            <div className="overflow-x-auto"><table className="w-full text-left">
+              <thead><tr><th>Chapter</th><th>Requirement</th><th>Status</th></tr></thead>
+              <tbody>{checks.map((check,j)=>{
+                const {chapter:c,target,status,label} = check;
+                const receipt = 'field' in target && (target.field==='imageListRequirement' ? c.imageListSubmitted : c.indexingTermsSubmitted);
+                const active = pending?.row === j && pending.revision === revision;
+                return <tr key={j} className="border-t">
+                  <th scope="row" className="py-2 pr-3">{c.id} · {c.title}</th>
+                  <td className="pr-3">{label}</td>
+                  <td className="py-2">{!editable || !saveCheck || receipt==='Yes' || receipt==='N/A'
+                    ? checkLabels[status]
+                    : <select className="rounded border bg-white p-2" aria-label={c.id+' '+label}
+                      disabled={!!pending && !active} value={active ? pending.value : status}
+                      onChange={e=>{
+                        const value = e.target.value as BriefCheck['status'];
+                        setMessage('');
+                        setPending(value === status ? undefined : {row:j,value,revision});
+                      }}>
+                      <option value="">To decide</option>
+                      <option value="required">Outstanding</option>
+                      {'rule' in target && <option value="complete">Complete</option>}
+                      <option value="not-applicable">Not applicable</option>
+                    </select>}
+                    {active && editable && saveCheck && pending.revision===revision && <div className="mt-1 flex gap-1">
+                      <button className={primary} onClick={()=>run(async()=>{
+                        await saveCheck(changeCheck(check,pending.value),pending.revision);
+                        setPending(undefined);
+                        return c.id+' · '+label+' saved.';
+                      })}>Save status</button>
+                      <button className={button} onClick={()=>setPending(undefined)}>Cancel</button>
+                    </div>}
+                  </td>
+                </tr>;
+              })}</tbody>
+            </table></div>
+          </> : <ul className="mt-2 list-disc space-y-1 pl-5">{rows.map((row,j)=><li key={j}>{row}</li>)}</ul>}
         </section>)}
       </> : chapter && <>
         <p>Draft only. Review the facts and send through your own email app. Copying never records dispatch.</p>

@@ -7,6 +7,7 @@ import { ChapterList } from './components/ChapterList';
 import { ChapterDetail, type ChapterDetailSection } from './components/ChapterDetail';
 import { ChapterMaterialsView } from './components/ChapterMaterialsView';
 import { TasksView } from './components/TasksView';
+import { EditorialTools, type EditorialAccess } from './components/EditorialTools';
 import { BiosView } from './components/BiosView';
 import { AbstractsView } from './components/AbstractsView';
 import { ActivityView } from './components/ActivityView';
@@ -1040,6 +1041,14 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       />
     );
   }
+  const editorial: EditorialAccess | undefined = project ? {
+    project, revision:projectRevision, editable:canEdit, save:handleSaveProjectRecordLinks,
+    pick:window.editorialTracker?.pickProjectRecordFile ? pickProjectRecordFile : undefined, exportFile:saveLocalExport,
+    saveCheck: async (chapter, revision) => {
+      if (!canEdit || revision !== projectRevision) throw Error('Reopen the brief to check the latest saved chapter.');
+      await handleSaveChapter(chapter,false);
+    },
+  } : undefined;
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-gray-50 pt-8 font-sans md:flex-row">
       <aside className="project-sidebar flex max-h-[65%] min-h-0 w-full shrink-0 flex-col border-r border-gray-200 bg-white md:max-h-none md:w-64">
@@ -1212,6 +1221,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
+            {activeTab === 'dashboard' && editorial && <EditorialTools {...editorial} chapters={chapters} dashboard />}
             {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} publisherReview={publisherReview} proofReview={proofReview}
               handoffRequest={handoffRequest} returnToProofs={returnToProofs} onOpenChapter={openChapterFromDashboard}
               onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
@@ -1242,8 +1252,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             />}
             {activeTab === 'tasks' && (
               <TasksView
-                editorial={project ? {project,revision:projectRevision,editable:canEdit,save:handleSaveProjectRecordLinks,
-                  pick:window.editorialTracker?.pickProjectRecordFile ? pickProjectRecordFile : undefined,exportFile:saveLocalExport} : undefined}
+                editorial={editorial}
                 chapters={chapters}
                 productionHandoff={productionHandoff}
                 category={taskCategory}

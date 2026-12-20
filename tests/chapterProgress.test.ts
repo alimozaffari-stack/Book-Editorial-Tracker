@@ -24,7 +24,7 @@ test('editorial handoff follows feedback and the received revision, ignoring voi
 
 test('project checklist distinguishes unassessed, outstanding, complete and inapplicable materials', () => {
   const rules = validateRequirements([{ id: 'a', label: 'Abstract' }, { id: 'b', label: 'Image rights' }]);
-  assert.equal(materialsStatus(chapter(),rules),'2 to assess');
+  assert.equal(materialsStatus(chapter(),rules),'2 to decide');
   assert.match(materialsStatus(chapter({requirementChecks:{a:'required',b:'not-applicable'}}),rules),/Outstanding: Abstract/);
   assert.equal(materialsStatus(chapter({requirementChecks:{a:'complete',b:'not-applicable'}}),rules),'Chapter checklist complete');
   assert.throws(()=>validateRequirements([...rules,{id:'c',label:'abstract'}]));

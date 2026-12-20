@@ -644,7 +644,7 @@ export function ChapterDetail({
             <section hidden={activePanel !== 'readiness'} aria-labelledby="manuscript-ready-heading">
               <h3 id="manuscript-ready-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-2 focus-visible:outline-2 focus-visible:outline-focus">Publisher readiness</h3>
               <fieldset className="mb-4 space-y-2" disabled={!canEdit || busy}>
-                <legend className="font-medium">Submission materials</legend>
+                <legend className="font-medium">Publisher requirements</legend>
                 <p className="text-sm text-gray-600">{materialsStatus(formData, requirements)}</p>
                 {requirements.map(rule => <label key={rule.id} className="flex items-center justify-between gap-3 text-sm">{rule.label}
                   <select aria-label={rule.label} className="rounded border p-2" value={formData.requirementChecks?.[rule.id] ?? ''} onChange={event => {
@@ -653,8 +653,8 @@ export function ChapterDetail({
                     else delete checks[rule.id];
                     setFormData({ ...formData, requirementChecks: checks });
                   }}>
-                    <option value="">To assess</option><option value="required">Required · outstanding</option>
-                    <option value="complete">Required · complete</option><option value="not-applicable">Not applicable</option>
+                    <option value="">To decide</option><option value="required">Outstanding</option>
+                    <option value="complete">Complete</option><option value="not-applicable">Not applicable</option>
                   </select></label>)}
               </fieldset>
               <p className="mb-2 text-sm font-semibold text-gray-800">{publisherAcceptanceLabel(formData)}{acceptanceChanged ? ' · Save changes to record this decision' : ''}</p>
@@ -1122,7 +1122,7 @@ export function ChapterDetail({
                   <label key={key} className="block text-sm font-medium text-gray-700">
                     {key === 'imageListRequirement' ? 'Image list requirement' : 'Indexing terms requirement'}
                     <select name={key} value={formData[key] ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2">
-                      <option value="">Unreviewed</option>
+                      <option value="">To decide</option>
                       <option value="required">Required</option>
                       <option value="not-applicable">Not applicable</option>
                     </select>

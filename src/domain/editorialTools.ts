@@ -1,36 +1,76 @@
-import type { Chapter, ProjectRecordLink, ProjectState } from '../types';
+import type { Chapter, ProjectRecordLink, ProjectState, RequirementStatus } from '../types';
 import { productionStatus } from '../../electron/volume-production.mjs';
 import { validDispatchDate, validateProjectRecordLinks } from '../../electron/project-record-links.mjs';
 import { currentProductionProof, currentProofApproval, proofStatus } from './proofProduction';
 import { permissionStatuses } from './chapterMaterials';
 import { projectOverview } from './projectOverview';
 import { publisherAcceptanceLabel } from './publisherAcceptance';
-import { materialsStatus } from './publisherRequirements';
 import { chapterTasks, evidenceMetrics, filterTaskReport } from './remainingTasks';
 
 const line = (text: string) => text.replace(/\s+/g, ' ').trim();
-export type BriefSection = { heading: string; rows: string[] };
+export type BriefCheck = {
+  chapter: Chapter; label: string; status: RequirementStatus | '';
+  target: { rule: string } | { field: 'imageListRequirement' | 'indexingTermsRequirement' };
+};
+export type BriefSection = { heading: string; rows: string[]; checks?: BriefCheck[] };
+export const checkLabels = {
+  '': 'To decide', required: 'Outstanding', complete: 'Complete', 'not-applicable': 'Not applicable',
+};
+
+export function changeCheck(check: BriefCheck, value: RequirementStatus | ''): Chapter {
+  const {chapter,target} = check;
+  if ('field' in target) {
+    if (value === 'complete' || check.status === 'complete') throw Error('Record receipts in Chapter details.');
+    return {...chapter,[target.field]:value || undefined};
+  }
+  const requirementChecks = {...chapter.requirementChecks};
+  if (value) requirementChecks[target.rule] = value;
+  else delete requirementChecks[target.rule];
+  return {...chapter,requirementChecks};
+}
+
+const readableDate = new Intl.DateTimeFormat('en-AU', {
+  day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short',
+});
+function displayDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : readableDate.format(date);
+}
 
 export function projectBrief(project: ProjectState, chapters: Chapter[], revision: number): BriefSection[] {
   const overview = projectOverview(chapters);
   const handoff = productionStatus(project, chapters);
   const roster = new Set(handoff.current ? project.production?.chapterIds : []);
   const missing = new Map<Chapter, string[]>();
+  const checks: BriefCheck[] = [];
+  for (const chapter of chapters) {
+    for (const rule of project.publisherRequirements ?? []) {
+      checks.push({chapter,label:rule.label,target:{rule:rule.id},
+        status:Object.hasOwn(chapter.requirementChecks ?? {},rule.id) ? chapter.requirementChecks![rule.id] : ''});
+    }
+    for (const [label,field,receipt] of [
+      ['Image list','imageListRequirement',chapter.imageListSubmitted],
+      ['Indexing terms','indexingTermsRequirement',chapter.indexingTermsSubmitted],
+    ] as const) {
+      checks.push({chapter,label,target:{field},status:receipt === 'Yes' ? 'complete'
+        : receipt === 'N/A' ? 'not-applicable' : chapter[field] ?? ''});
+    }
+  }
   const evidence = evidenceMetrics.map(metric => {
-    const absent = filterTaskReport(chapters, metric.missing);
+    const absent = filterTaskReport(chapters, metric.missing).filter(({chapter}) => {
+      if (metric.field === 'imageListSubmitted') return chapter.imageListRequirement !== 'not-applicable' && chapter.imageListSubmitted !== 'N/A';
+      if (metric.field === 'indexingTermsSubmitted') return chapter.indexingTermsRequirement !== 'not-applicable' && chapter.indexingTermsSubmitted !== 'N/A';
+      return true;
+    });
     for (const {chapter} of absent) missing.set(chapter, [...(missing.get(chapter) ?? []), metric.label]);
     return metric.missing + ' · ' + absent.length;
   });
   const sections = chapters.map(chapter => {
     const rows = [publisherAcceptanceLabel(chapter), 'Contributor · ' + (chapter.contributorName || 'Unrecorded'),
       'Lead editor · ' + (chapter.leadEditor || 'Unassigned')];
-    if (chapter.updatedAt) rows.push('Chapter updated · ' + chapter.updatedAt);
-    const requirements = project.publisherRequirements ?? [];
-    rows.push('Publisher checklist · ' + materialsStatus(chapter, requirements));
-    const unchecked = requirements.filter(rule => !chapter.requirementChecks?.[rule.id]);
-    if (unchecked.length) rows.push('To assess · ' + unchecked.map(rule => rule.label).join(', '));
+    if (chapter.updatedAt) rows.push('Chapter updated · ' + displayDate(chapter.updatedAt));
     for (const task of chapterTasks(chapter)) rows.push(task.action + ' — ' + task.reason);
-    if (overview.missingReferences.includes(chapter)) rows.push('Approved file reference missing');
+    if (overview.missingReferences.includes(chapter)) rows.push('No manuscript file linked to this accepted chapter');
     if (overview.conflicts.includes(chapter)) rows.push('Check publisher eligibility conflict');
     if (missing.has(chapter)) rows.push('Missing records · ' + missing.get(chapter)!.join(', '));
     for (const item of chapter.materials ?? []) rows.push(item.label + ' · Permission · ' + permissionStatuses[item.permissionStatus]);
@@ -42,13 +82,14 @@ export function projectBrief(project: ProjectState, chapters: Chapter[], revisio
   });
   return [
     {heading: line(project.name) + ' · Editorial brief', rows: [
-      'Saved revision ' + revision + ' · ' + project.updatedAt, 'Chapters · ' + chapters.length,
+      'Saved revision ' + revision + ' · ' + displayDate(project.updatedAt), 'Chapters · ' + chapters.length,
       'Accepted for publisher manuscript · ' + overview.eligible.length, 'Under revision · ' + overview.underRevision.length,
       'Acceptance needed · ' + overview.needsAcceptance.length, 'Open contributor chapters · ' + overview.open.length,
-      'Approved file references missing · ' + overview.missingReferences.length,
-      'Production requirements to check · ' + overview.productionChecks.length, handoff.message,
+      'Accepted chapters without a linked manuscript · ' + overview.missingReferences.length,
+      'Chapters needing image list or indexing checks · ' + overview.productionChecks.length, handoff.message,
     ]},
-    {heading: 'Evidence gaps', rows: [...evidence, 'Missing records can include inapplicable items. File contents have not been verified.']},
+    ...(checks.length ? [{heading:'Publisher requirements',rows:[],checks}] : []),
+    {heading: 'Missing records', rows: [...evidence, 'These counts show what has not been recorded in Tracker. Check with the contributor before requesting files.']},
     ...sections,
   ];
 }
@@ -57,14 +98,18 @@ export function renderBrief(sections: BriefSection[], format: 'md' | 'doc') {
   const escape = (text: string) => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   if (format === 'doc') {
     return '<!doctype html><html><head><meta charset="utf-8"><title>Editorial brief</title></head><body>' +
-      sections.map(({heading,rows}, i) => {
+      sections.map(({heading,rows,checks}, i) => {
+        if (checks) return '<h2>'+escape(heading)+'</h2><table border="1"><tr><th>Chapter</th><th>Requirement</th><th>Status</th></tr>'+
+          checks.map(c=>'<tr><td>'+escape(c.chapter.id)+'</td><td>'+escape(c.label)+'</td><td>'+checkLabels[c.status]+'</td></tr>').join('')+'</table>';
         const tag = i ? 'h2' : 'h1';
         return '<'+tag+'>'+escape(heading)+'</'+tag+'><ul>'+rows.map(r=>'<li>'+escape(r)+'</li>').join('')+'</ul>';
       }).join('') + '</body></html>';
   }
   const md = (text: string) => escape(text).replace(/[\\*_~\x60[\]#!|]/g, '\\$&');
-  return sections.map(({heading,rows},i) => (i ? '## ' : '# ') + md(heading) + '\n\n' +
-    rows.map(r => '- ' + md(r)).join('\n')).join('\n\n') + '\n';
+  return sections.map(({heading,rows,checks},i) => (i ? '## ' : '# ') + md(heading) + '\n\n' +
+    (checks ? '| Chapter | Requirement | Status |\n| --- | --- | --- |\n' +
+      checks.map(c=>'| '+md(line(c.chapter.id))+' | '+md(line(c.label))+' | '+checkLabels[c.status]+' |').join('\n')
+      : rows.map(r => '- ' + md(r)).join('\n'))).join('\n\n') + '\n';
 }
 
 export const templates = [

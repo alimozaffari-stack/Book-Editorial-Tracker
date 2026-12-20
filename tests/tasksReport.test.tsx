@@ -6,7 +6,7 @@ import type { Chapter, ChapterStageRecord } from '../src/types';
 import { TasksView, taskDestinationSection, reportGroups } from '../src/components/TasksView';
 import { chapterTasks, allTasks, filterTaskReport, evidenceMetrics, openContributors, unclassifiedContributors, reportCategories, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
 import { createChapter, parseRows } from '../src/utils/chapterImport';
-import { correspondenceFor, fillTemplate, loadTemplate, projectBrief, recordSent, renderBrief, saveTemplate, templates } from '../src/domain/editorialTools';
+import { changeCheck, correspondenceFor, fillTemplate, loadTemplate, projectBrief, recordSent, renderBrief, saveTemplate, templates } from '../src/domain/editorialTools';
 import { projectOverview } from '../src/domain/projectOverview';
 
 function chapter(id: string, extra: Partial<Chapter> = {}): Chapter {
@@ -254,11 +254,11 @@ test('editorial brief follows the whole saved project, task gaps and dashboard c
     editorialNextAction:'revision',editorialActionNote:'Fix [link](danger)\n# forged heading',contributorEmail:'private@example.org'})];
   const before = JSON.stringify(book);
   const report = projectBrief(project,book,9);
-  assert.equal(report.length,4);
+  assert.equal(report.length,5);
   assert.ok(report[0].rows.includes('Under revision · '+projectOverview(book).underRevision.length));
   assert.ok(report[0].rows.includes('Accepted for publisher manuscript · 1'));
-  assert.ok(report[0].rows.includes('Approved file references missing · 1'));
-  for (const m of evidenceMetrics) assert.ok(report[1].rows.includes(m.missing+' · '+filterTaskReport(book,m.missing).length));
+  assert.ok(report[0].rows.includes('Accepted chapters without a linked manuscript · 1'));
+  for (const m of evidenceMetrics) assert.ok(report[2].rows.includes(m.missing+' · '+filterTaskReport(book,m.missing).length));
   const md = renderBrief(report,'md');
   assert.match(md,/Saved revision 9/);
   assert.ok(md.includes('Fix') && !md.includes('[link]') && !md.includes('\n# forged'));
@@ -286,9 +286,30 @@ test('brief includes publisher requirements and distinguishes pending from unche
   const brief = projectBrief(project,[chapter('CH01',{requirementChecks:{a:'required',c:'complete'}})],2);
   for (const format of ['md','doc'] as const) {
     const text = renderBrief(brief,format);
-    assert.match(text,/Outstanding: Map licence/);
-    assert.match(text,/To assess · Index/);
-    assert.doesNotMatch(text,/Done item/);
+    assert.match(text,/Map licence.*Outstanding/);
+    assert.match(text,/Index.*To decide/);
+    assert.match(text,/Done item.*Complete/);
+  }
+});
+
+test('a chapter with no images can exclude its licence and image list without changing other checks', () => {
+  const project = {name:'Volume',generationId:'book',startedBy:'Ed',startedAt:'2026-01-01',updatedAt:'2026-01-01T12:00:00Z',
+    publisherRequirements:[{id:'a',label:'Image licence'}]};
+  const original=chapter('CH01',{requirementChecks:{a:'required'},imageListRequirement:'required',imageListSubmitted:'No'});
+  const brief=(c:Chapter)=>projectBrief(project,[c],1);
+  const next=changeCheck(brief(original)[1].checks![0],'not-applicable');
+  assert.equal(original.requirementChecks!.a,'required');
+  assert.equal(next.imageListRequirement,'required');
+  const done=changeCheck(brief(next)[1].checks![1],'not-applicable');
+  const sections=brief(done);
+  assert.equal(sections[1].checks![2].status,'');
+  assert.ok(sections[2].rows.includes('Image lists without a receipt · 0'));
+  assert.doesNotMatch(sections[3].rows.join(' '),/image list/i);
+  assert.equal(changeCheck(sections[1].checks![0],'').requirementChecks!.a,undefined);
+  for (const format of ['md','doc'] as const) {
+    const text=renderBrief(sections,format);
+    assert.equal(text.match(/Not applicable/g)?.length,2);
+    assert.doesNotMatch(text,/2026-01-01T|Evidence gaps/);
   }
 });
 
