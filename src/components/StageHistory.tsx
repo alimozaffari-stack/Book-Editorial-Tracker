@@ -86,7 +86,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
                      </td>
                     <td>{record.wordCount ?? record.calculatedWordCount ?? '—'}</td>
                     <td>
-                      {record.state}
+                      <span className="capitalize">{record.state}</span>
                       {record.voidReason ? (
                         <span className="block text-xs text-gray-500">{record.voidReason}</span>
                       ) : null}

@@ -542,6 +542,7 @@ export function TasksView({
           </summary>
           <p className="mt-2 text-sm text-slate-600">
             Choose a count to load that record check in the report above. For example, “Revisions without a receipt” checks saved receipt fields and does not mean a chapter needs a revision.
+            {' '}These checks include missing receipts for items marked Not applicable. The project status brief excludes those image lists and indexing terms.
           </p>
           <div className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
             {evidenceMetrics.map(metric => (

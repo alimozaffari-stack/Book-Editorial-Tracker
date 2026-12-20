@@ -105,11 +105,11 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
       <div className="dashboard-columns">
         <section className="worklist"><h2>Editorial work</h2>
           <p className="mt-2 text-gray-600">{overview.open.length} open contributor {overview.open.length === 1 ? 'chapter' : 'chapters'}</p>
-          <EditorialWorkReview chapters={chapters} onReview={(c,t)=>onOpenChapter(c,t,'editorial-work')} />
           <ul className="mt-2 lg:mt-4 border-t border-gray-200">{workRows(overview.open.slice(0,5))}</ul>
           {overview.open.length > 5 && <details><summary>Show {overview.open.length-5} more chapters</summary><ul>{workRows(overview.open.slice(5))}</ul></details>}
           {chapters.filter(c=>c.editorialWorkScope==='introduction').map(c=><p className="border-b border-gray-200 py-4" key={c.id}>Introduction · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'editorial-work')}>{c.id} · {c.title}</button> · {c.editorialWorkStatus ? editorialStatusLabels[c.editorialWorkStatus] : 'Unclassified'}</p>)}
           <p className="mt-4 text-sm text-gray-600">{overview.settled.length} contributor {overview.settled.length===1?'chapter':'chapters'} marked settled</p>
+          <EditorialWorkReview chapters={chapters} onReview={(c,t)=>onOpenChapter(c,t,'editorial-work')} />
         </section>
         <section aria-label="Publisher readiness" className="readiness"><div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <h2 className="text-xl font-semibold">Publisher readiness</h2>

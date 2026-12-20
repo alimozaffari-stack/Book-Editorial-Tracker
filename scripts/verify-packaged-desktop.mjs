@@ -327,8 +327,13 @@ async function gateEditorial() {
   assert.deepEqual(after.project.recordLinks[1].dispatch,{confirmed:true,chapterId:'CH01',sentOn:'2026-01-01',archived:false});
   assert.equal(fs.readFileSync(shared,'utf8'),seed);
   pass('confirmation guard, one link, reopen and no chapter mutation');
-  await close();await click(a,'Dashboard');await click(a,'Project status brief');
+  await close();await click(a,'Dashboard');
+  await click(a,'Correspondence');await has('Back to Dashboard');await close();
+  await waitFor(()=>a.evaluate("document.activeElement.innerText==='Correspondence'"),'Dashboard correspondence focus');
+  await click(a,'Project status brief');
   await has('Back to Dashboard');
+  await click(a,'Go to publisher requirements');
+  assert.ok(await a.evaluate("document.activeElement.id==='brief-requirements' && document.activeElement.getBoundingClientRect().top >= document.querySelector('dialog[open] header').getBoundingClientRect().bottom"));
   for (const label of ['Image licence','Image list']) {
     await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
     await click(a,'Save status');

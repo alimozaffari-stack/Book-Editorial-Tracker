@@ -130,24 +130,29 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     </header>
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
       {mode==='brief' ? <>
-        <p>All saved chapters, independent of report filters. Review internal notes and names before sharing.</p>
-          <div className="flex flex-wrap gap-2">
+        <p>Includes all saved chapters. Check internal notes and names before sharing.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {chapters.length > 0 && <button type="button" className="mr-auto font-semibold text-accent underline" onClick={()=>{
+            const heading=dialog.current?.querySelector<HTMLElement>('#brief-requirements');
+            heading?.focus({preventScroll:true});
+            heading?.scrollIntoView({block:'start'});
+          }}>Go to publisher requirements</button>}
           <button disabled={!!pending} className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
           <button disabled={!!pending} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
         </div>
         <p role="status">{message}</p>
         {pending && (!editable || pending.revision !== revision) && <p role="alert">Editing has stopped or the book changed. Reopen the brief before making changes. <button className={button} onClick={()=>setPending(undefined)}>Cancel change</button></p>}
         {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
-          <h3 className="text-base font-semibold">{heading}</h3>
+          <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold">{heading}</h3>
           {checks ? <>
-            <p className="my-2">Choose Not applicable to stop reminders for that requirement. For chapters without images, check both the image licence and the image list. Permissions on individual items stay unchanged.</p>
+            <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save each change separately. Individual permissions stay unchanged.</p>
             <div className="overflow-x-auto"><table className="w-full text-left">
               <thead><tr><th>Chapter</th><th>Requirement</th><th>Status</th></tr></thead>
               <tbody>{checks.map((check,j)=>{
                 const {chapter:c,target,status,label} = check;
                 const receipt = 'field' in target && (target.field==='imageListRequirement' ? c.imageListSubmitted : c.indexingTermsSubmitted);
                 const active = pending?.row === j && pending.revision === revision;
-                return <tr key={j} className="border-t">
+                return <tr key={j} className="border-t" data-status={active ? pending.value : status}>
                   <th scope="row" className="py-2 pr-3">{c.id} · {c.title}</th>
                   <td className="pr-3">{label}</td>
                   <td className="py-2">{!editable || !saveCheck || receipt==='Yes' || receipt==='N/A'

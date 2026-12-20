@@ -359,6 +359,18 @@ main :is(button,a,summary,input,select,textarea), dialog :is(button,a,summary,in
 #stage-history-section td { padding-block: var(--bet-row-space); }
 #stage-history-section td:first-child::first-letter { text-transform: uppercase; }
 .book-dashboard { overflow-wrap: anywhere; }
+.book-dashboard p, .editorial-dialog p { text-wrap: pretty; }
+.book-dashboard .worklist > div:last-child { padding-block: 1rem; }
+.book-dashboard .worklist > div:last-child p { max-width: 58ch; }
+.book-dashboard .worklist > div:last-child p:first-child { color: var(--bet-warning-ink); }
+.book-dashboard .worklist > ul > li button { font-size: 1.0625rem; font-weight: 600; }
+.book-dashboard .worklist > ul > li p { font-weight: 400; color: var(--bet-ink-secondary); }
+@media (min-width: 48rem) and (max-width: 62rem) {
+  .book-actions > button, .book-actions > .contents > button { padding-inline: .625rem; }
+}
+@media (width < 56rem) {
+  .book-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
+}
 .book-dashboard h1 { letter-spacing: -.02em; line-height: 1.25; }
 .book-dashboard h2 { font-size: 1.25rem; font-weight: 600; line-height: 1.35; }
 .dashboard-columns { display: grid; gap: var(--bet-section-space); align-items: start; }
@@ -409,6 +421,11 @@ dialog nav[aria-label="Chapter sections"] button[aria-current] { background: var
 .editorial-dialog thead { background: var(--bet-accent-soft); color: var(--bet-accent); }
 .editorial-dialog tbody tr:focus-within { background: var(--bet-surface-subtle); }
 .editorial-dialog td select { min-height: var(--bet-action-height); }
+.editorial-dialog #brief-requirements { scroll-margin-block-start: 5rem; }
+.editorial-dialog tr[data-status="required"] select { color: var(--bet-warning-ink); background: var(--bet-warning-bg); }
+.editorial-dialog tr[data-status="complete"] select { color: var(--bet-success-ink); background: var(--bet-success-bg); }
+.editorial-dialog tr[data-status="not-applicable"] select { color: var(--bet-ink-muted); background: var(--bet-canvas); }
+.editorial-dialog [role="status"]:not(:empty) { font-weight: 600; color: var(--bet-ink); }
 .editorial-dialog [role="status"]:empty { display: none; }
 .brief-overview { display: grid; gap: .5rem 1.5rem; margin-top: .625rem; }
 .brief-overview li:first-child { color: var(--bet-ink-muted); }

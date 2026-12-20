@@ -1153,6 +1153,7 @@ export function ChapterDetail({
           </form>
           <section hidden={activePanel !== 'publisher-review'} aria-labelledby="publisher-review-heading">
             <h3 id="publisher-review-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-focus">Publisher review</h3>
+            {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">Record publisher decisions here. Use Publisher readiness to check the Word file linked to this chapter.</p>}
             <ChapterPublisherReview events={publisherReview?.events ?? []} revision={publisherReview?.revision ?? 0}
               onRecord={canEdit && publisherReview?.onRecord ? async (command, revision) => {
                 setBusy(true);

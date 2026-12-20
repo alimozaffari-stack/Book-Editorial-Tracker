@@ -12,7 +12,7 @@ import { BiosView } from './components/BiosView';
 import { AbstractsView } from './components/AbstractsView';
 import { ActivityView } from './components/ActivityView';
 import { StorageModeChooser } from './components/StorageModeChooser';
-import { LayoutDashboard, List, CheckSquare, FileText, LogOut, ClipboardList, CircleHelp, Users, Menu, Image } from 'lucide-react';
+import { LayoutDashboard, List, CheckSquare, FileText, LogOut, ClipboardList, CircleHelp, Users, Menu, Image, Archive } from 'lucide-react';
 import editorialMark from './assets/editorial-review-tracker-mark-128.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackupIntakeView } from './components/BackupIntakeView';
@@ -51,7 +51,7 @@ const trackerNavigation = [
   { tab: 'abstracts', label: 'Abstracts', Icon: FileText },
   { tab: 'project', label: 'Project & Help', Icon: CircleHelp, group: 'Project' },
   { tab: 'activity', label: 'Activity', Icon: ClipboardList },
-  { tab: 'backups', label: 'Backups & intake', Icon: FileText },
+  { tab: 'backups', label: 'Backups & intake', Icon: Archive },
 ] as const;
 
 function AppContent({ appearanceControls }: { appearanceControls: React.ReactNode }) {
