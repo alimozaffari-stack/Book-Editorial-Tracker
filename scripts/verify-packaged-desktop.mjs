@@ -177,7 +177,9 @@ async function gateMaterials() {
   await has('Figure 1 · Granted');
   await click(a,'CH01 ·');
   await has('Back to permissions by chapter');
+  await waitFor(()=>a.evaluate("document.activeElement.innerText==='Back to permissions by chapter'"),'permissions return focus');
   await click(a,'Back to permissions by chapter');
+  await waitFor(()=>a.evaluate("document.activeElement.dataset.chapter==='CH01'"),'chapter link focus');
   await choose('section[aria-labelledby=materials-view-title] select','CH01');
   await has('Figure 1');
   assert.equal(await a.evaluate("document.querySelector('section[aria-labelledby=materials-view-title] textarea[maxlength=\"4000\"]').value"),'Harbour at dusk');

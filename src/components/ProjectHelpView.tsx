@@ -21,7 +21,7 @@ function HelpTopics({children}: {children: ReactNode}) {
     <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
       <label className="font-medium">Search help <input id="help-search" type="search" className="ml-2 rounded-md border bg-white p-2" value={query}
         placeholder="Try rights or revisions" onChange={event => setQuery(event.target.value)} /></label>
-      <span role="status">{matches.length === 0 ? 'No matching topics. Try fewer words.' : matches.length+' matching topics'}</span>
+      <span role="status">{matches.length === 0 ? 'No matching topics. Try fewer words.' : matches.length+(query.trim() ? ' matching' : '')+(matches.length === 1 ? ' topic' : ' topics')}</span>
       {query && <button type="button" className="text-accent underline" onClick={() => setQuery('')}>Clear search</button>}
     </div>
     <div className="mt-4 grid gap-5 text-sm text-gray-700 sm:grid-cols-2">{matches}</div>
@@ -111,7 +111,11 @@ export function ProjectHelpView({
 
   return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Project &amp; Help</h1>
-    <button type="button" className="text-sm text-accent underline" onClick={() => document.getElementById('help-search')?.focus()}>Search help topics</button>
+    <button type="button" className="text-sm text-accent underline" onClick={() => {
+      const field = document.getElementById('help-search');
+      field?.focus({preventScroll:true});
+      field?.scrollIntoView({block:'start'});
+    }}>Search help topics</button>
     {storageMode === 'shared-folder' && (
       <section className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         Agree who edits next. Synced folders can let two computers edit at once. Wait for sync, then save a separate local working copy. Detected Google Drive books open read-only.
@@ -143,7 +147,7 @@ export function ProjectHelpView({
             To create a new project and its folders, select <strong>Close project</strong> at the bottom of the sidebar to return to the opening screen.
           </p>
           <p className="mt-1 leading-relaxed text-pretty">
-            On the opening screen, enter <strong className="font-medium text-gray-900">Your name for the edit history</strong> first, then choose <strong className="font-medium text-gray-900">Open local project</strong>, <strong className="font-medium text-gray-900">Open shared project file</strong>, or <strong className="font-medium text-gray-900">Choose project folder…</strong> to start a new book.
+            Enter your name, then choose <strong>Open local project</strong> or <strong>Open shared project file</strong>. To set up a volume, choose <strong>Start a new book</strong> or <strong>Import an existing book</strong> before selecting the destination folder.
           </p>
         </div>
         <div>

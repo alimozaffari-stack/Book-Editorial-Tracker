@@ -41,7 +41,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
   
   return (
     <section className="mb-6 rounded-xl border p-4">
-      <h3 className="font-semibold">Stage history</h3>
+      <h3 id="stage-history-heading" tabIndex={-1} className="scroll-mt-4 font-semibold">Stage history</h3>
       <p className="mt-1 text-sm text-gray-600">
         Current state: {current ? current.stage.replaceAll('-', ' ') : 'No confirmed stage'}
       </p>

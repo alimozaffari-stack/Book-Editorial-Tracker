@@ -1403,12 +1403,12 @@ export default function App({ initialAppearance = 'warm', initialSpacing = 'rela
           {appearanceError && <span role="status" className="text-red-700">Could not save appearance. Try again.</span>}
           <label className="flex items-center gap-2">Spacing
             <select className="rounded-md border border-slate-300 bg-white px-2 py-1 text-gray-900" value={spacing}
-              disabled={spacingBusy} onChange={e => void changeSpacing(e.currentTarget.value === 'compact' ? 'compact' : 'relaxed')}>
+              aria-busy={spacingBusy} onChange={e => void changeSpacing(e.currentTarget.value === 'compact' ? 'compact' : 'relaxed')}>
               <option value="relaxed">Relaxed</option>
               <option value="compact">Compact</option>
             </select>
           </label>
-          {spacingError && <span role="alert">Could not save spacing. Try again.</span>}
+          {spacingError && <span role="alert" className="text-red-700">Could not save spacing. Try again.</span>}
   </>;
   return (
     <ErrorBoundary>

@@ -30,6 +30,8 @@ function ChapterDate({label, name, value, onChange}: {
   const iso = feedbackDateForHistory(value);
   const warning = touched && !!value.trim() && !iso;
   const id = React.useId();
+  const picker = useRef<HTMLInputElement>(null);
+  const [pickerError,setPickerError] = useState(false);
   return <div className="text-sm font-medium text-gray-700">
     <label className="mb-1 block" htmlFor={id}>{label}</label>
     <div className="flex items-center gap-2">
@@ -37,18 +39,26 @@ function ChapterDate({label, name, value, onChange}: {
         className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2"
         aria-describedby={warning ? id+'-hint' : undefined}
         onBlur={()=>setTouched(true)} onChange={e=>onChange(name,e.target.value)} />
-      <label className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white text-accent focus-within:outline-2 focus-within:outline-focus">
-        <CalendarDays size={18} aria-hidden="true" />
-        <input aria-label={'Choose '+label+' from calendar'} type="date" value={iso}
-          className="chapter-calendar absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      <span className="relative inline-flex shrink-0">
+        <button type="button" aria-label={'Choose '+label+' from calendar'}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-white text-accent disabled:opacity-50"
+          onClick={()=>{
+            try { picker.current!.showPicker(); setPickerError(false); }
+            catch { setPickerError(true); }
+          }}>
+          <CalendarDays size={18} aria-hidden="true" />
+        </button>
+        <input ref={picker} tabIndex={-1} aria-hidden="true" type="date" value={iso}
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
           onChange={e=>{
             if (!e.target.value) return;
             const [year,month,day] = e.target.value.split('-');
             onChange(name,day+'/'+month+'/'+year);
           }} />
-      </label>
+      </span>
     </div>
-    {warning && <p id={id+'-hint'} role="status" className="mt-1 text-sm">Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date. Imported text is preserved.</p>}
+    {pickerError && <p role="alert" className="mt-1 text-sm text-red-800">Calendar unavailable. Enter the date as DD/MM/YYYY.</p>}
+    {warning && <p id={id+'-hint'} role="status" className="mt-1 text-sm text-red-800">Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date. Imported text is preserved.</p>}
   </div>;
 }
 
@@ -66,7 +76,7 @@ const panelFields: Partial<Record<ChapterPanel, string[]>> = {
 const SECTION_HEADING_IDS: Record<ChapterPanel, string> = {
   details: 'basic-information-heading',
   materials: 'chapter-materials-title',
-  history: 'stage-history-section',
+  history: 'stage-history-heading',
   'editorial-work': 'editorial-work-heading',
   readiness: 'manuscript-ready-heading',
   feedback: 'feedback-revisions-heading',
@@ -252,7 +262,7 @@ export function ChapterDetail({
         if (!container) return;
         const focusables = Array.from(
           container.querySelectorAll<HTMLElement>(
-            'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+            'a[href], button:enabled, input:enabled:not([type="hidden"]):not([tabindex="-1"]), select:enabled, textarea:enabled, summary, [tabindex]:not([tabindex="-1"])',
           ),
         ).filter(el => el.getClientRects().length > 0 && el.getAttribute("aria-hidden") !== "true");
         if (focusables.length === 0) return;
@@ -570,6 +580,7 @@ export function ChapterDetail({
               onClick={() => openPanel(panel)}
               aria-current={activePanel === panel ? 'true' : undefined}
               data-dirty={dirtyPanel(panel) || undefined}
+              title={dirtyPanel(panel) ? label+' · Unsaved changes' : undefined}
               aria-label={dirtyPanel(panel) ? label+' · Unsaved' : undefined}
               className={'rounded-md border px-2 py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-focus ' + (activePanel === panel ? 'border-indigo-300 bg-accent-soft text-accent' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:text-accent')}
             >
@@ -580,7 +591,7 @@ export function ChapterDetail({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:p-6">
           <div hidden={activePanel !== 'history'}>
           {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">To record a new revision, choose Attach Word document. Stage records are saved separately from the chapter form.</p>}
-          <div id="stage-history-section" tabIndex={-1} className="scroll-mt-4 focus-visible:outline-2 focus-visible:outline-focus">
+          <div id="stage-history-section">
             <StageHistory
               records={formData.submissions}
               conflictRecordIds={deriveChapterProgress(formData).discrepancies.flatMap(discrepancy => discrepancy.code === 'duplicate-active-rank' ? discrepancy.recordIds ?? [] : [])}
@@ -938,7 +949,7 @@ export function ChapterDetail({
               <fieldset className="min-w-0">
                 <legend className="mb-2 text-sm font-semibold text-gray-900">Outgoing feedback</legend>
                   <p className="mb-2 text-sm text-gray-600">Saving a sent date updates Stage history. To record another round, use Record feedback sent in Stage history.</p>
-                <div className="grid grid-cols-2 items-end gap-x-3 gap-y-3 sm:gap-x-4">
+                <div className="grid grid-cols-2 items-start gap-x-3 gap-y-3 sm:gap-x-4">
                   <SelectField
                     label="Feedback Sent"
                     name="feedbackSent"
@@ -973,7 +984,7 @@ export function ChapterDetail({
               <div className="mt-5 border-t border-gray-200 pt-4">
                 <fieldset className="min-w-0">
                   <legend className="mb-2 text-sm font-semibold text-gray-900">Incoming feedback</legend>
-                  <div className="grid grid-cols-2 items-end gap-x-3 sm:gap-x-4">
+                  <div className="grid grid-cols-2 items-start gap-x-3 sm:gap-x-4">
                     <SelectField
                       label="Feedback Received"
                       name="feedbackReceived"
@@ -987,7 +998,7 @@ export function ChapterDetail({
               <div className="mt-5 border-t border-gray-200 pt-4">
                 <fieldset className="min-w-0">
                   <legend className="mb-2 text-sm font-semibold text-gray-900">Revisions</legend>
-                  <div className="grid grid-cols-2 items-end gap-x-3 sm:gap-x-4">
+                  <div className="grid grid-cols-2 items-start gap-x-3 sm:gap-x-4">
                     <SelectField
                       label="Revision 01 Submitted"
                       name="revision01Submitted"
@@ -1151,7 +1162,7 @@ export function ChapterDetail({
           >
             {closeLabel || "Cancel"}
           </button>
-          {canEdit && hasEditableChanges && <span role="status" className="mr-auto self-center text-sm font-medium text-accent">Unsaved chapter changes</span>}
+          {canEdit && hasEditableChanges && <span role="status" className="mr-auto self-center text-sm font-medium text-accent">Unsaved chapter changes · underlined sections</span>}
           {canEdit && (hasEditableChanges || busy || !['history', 'publisher-review', 'proofs'].includes(activePanel)) && (
             <button
               type="submit"

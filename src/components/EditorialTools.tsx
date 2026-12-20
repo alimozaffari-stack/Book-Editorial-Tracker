@@ -88,7 +88,12 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
   useEffect(()=>{
     const el = dialog.current!;
     el.showModal();
-    return ()=>el.close();
+    const header = el.querySelector('header')!;
+    const measure = () => el.style.setProperty('--brief-header',header.offsetHeight+'px');
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return ()=>{observer.disconnect();el.close();};
   },[]);
   useEffect(()=>{
     if (!unsaved && !busy) return;
@@ -151,7 +156,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <button disabled={changeCount > 0} className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
           <button disabled={changeCount > 0} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
         </div>
-        {!changeCount && <p className="sticky top-16 z-[2] bg-white" role="status">{message}</p>}
+        {!changeCount && <p className="sticky top-[var(--brief-header)] z-[2] bg-white" role="status">{message}</p>}
         {pending && blocked && <div ref={recovery} tabIndex={-1} role="alert" className="scroll-mt-24 rounded-lg border p-4">
           <h3 className="font-semibold">Unsaved requirements · {pending.chapterId}</h3>
           <p>Editing stopped or the book changed. Copy these choices before closing. The table below shows saved records.</p>
@@ -163,7 +168,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold">{heading}</h3>
           {checks ? <>
             <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save all changes for one chapter together. Individual permissions stay unchanged.</p>
-            {pending && editable && pending.revision === revision && saveCheck && <div className="sticky top-16 z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
+            {pending && editable && pending.revision === revision && saveCheck && <div className="sticky top-[var(--brief-header)] z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
               {changeCount > 0 && message && <p className="basis-full" role="alert">{message}</p>}
               <span role="status" className="mr-auto font-medium">{pending.chapterId} · {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'}</span>
               <button className={button} disabled={!pending.past.length} onClick={() => {
@@ -174,7 +179,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                 setMessage('');
                 setPending({...pending, changes:pending.future[0], past:[...pending.past,pending.changes], future:pending.future.slice(1)});
               }}>Redo</button>
-              <button className={button} onClick={()=>{ setPending(undefined); setMessage(''); }}>Cancel changes</button>
+              <button className={button} onClick={()=>{ setPending(undefined); setMessage(''); }}>{changeCount === 1 ? 'Cancel change' : 'Cancel changes'}</button>
               <button className={primary} disabled={!changeCount} onClick={()=>run(async()=>{
                 const edits = Object.entries(pending.changes).map(([row,value])=>({check:checks[Number(row)],value}));
                 const first = edits[0].check;
@@ -186,6 +191,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                 setPending(undefined);
                 return pending.chapterId+' · '+(changeCount === 1 ? first.label : changeCount+' requirements')+' saved.';
               })}>{changeCount > 1 ? 'Save chapter statuses' : 'Save status'}</button>
+              {changeCount > 0 && chapters.length > 1 && <p className="basis-full text-sm text-gray-600">Save or cancel before editing another chapter.</p>}
             </div>}
             <div className="overflow-x-auto"><table className="w-full text-left">
               <thead><tr><th>Chapter</th><th>Requirement</th><th>Status</th></tr></thead>
