@@ -31,8 +31,20 @@ export function QuickHelp({topic = ''}: {topic?:string}) {
 function TopicList({topic}: {topic?:string}) {
   return <HelpTopics topic={topic}>
         <div>
+          <h3 className="font-semibold text-gray-900">Chapter details and contributors</h3>
+          <p className="mt-1 leading-relaxed">Check the chapter title, contributor and lead editor before saving. Underlined sections contain unsaved changes. Save Changes covers all edited sections in this chapter.</p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Abstract and bio</h3>
+          <p className="mt-1 leading-relaxed">Enter the chapter abstract and contributor biography separately. Save Changes before leaving the chapter.</p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Editorial work status</h3>
+          <p className="mt-1 leading-relaxed">Choose the chapter group and current work status. For open work, record the next action. Review publisher readiness separately once the work is settled.</p>
+        </div>
+        <div>
           <h3 className="font-semibold text-gray-900">Undo a chapter save</h3>
-          <p className="mt-1 leading-relaxed">While the chapter stays open, choose Undo last save to review earlier field values. Save Changes records a new revision. Stage records, files and publisher sign-off need separate review. Closing the chapter ends undo availability.</p>
+          <p className="mt-1 leading-relaxed">While the chapter stays open, choose Undo last save to review earlier field values. Save Changes records a new revision. File links can change. Actual files, stage records and publisher sign-off need separate review. Closing the chapter ends undo availability.</p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Correspondence</h3>
@@ -92,6 +104,12 @@ function TopicList({topic}: {topic?:string}) {
 function HelpTopics({children,topic}: {children: ReactNode; topic?:string}) {
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(topic ?? '');
+  React.useLayoutEffect(() => {
+    if (topic !== undefined) {
+      search.current?.focus();
+      search.current?.select();
+    }
+  }, [topic]);
   const terms = query.toLowerCase().trim().split(/\s+/);
   const matches = React.Children.toArray(children).filter((topic:ReactNode) => {
     const text = topicText(topic);
@@ -104,7 +122,7 @@ function HelpTopics({children,topic}: {children: ReactNode; topic?:string}) {
       <span role="status">{matches.length === 0 ? 'No matching topics. Try fewer words.' : matches.length+(query.trim() ? ' matching' : '')+(matches.length === 1 ? ' topic' : ' topics')}</span>
       {query && <button type="button" className="text-accent underline" onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</button>}
     </div>
-    <div className="mt-4 grid gap-5 text-sm text-gray-700 sm:grid-cols-2">{matches}</div>
+    <div className={'mt-4 grid gap-5 text-sm text-gray-700 '+(matches.length > 1 ? 'sm:grid-cols-2' : '')}>{matches}</div>
   </>;
 }
 

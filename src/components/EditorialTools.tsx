@@ -154,12 +154,12 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
       renderBrief(brief,format),format==='md'?'text/markdown':'application/msword');
     return result.cancelled ? 'Save cancelled.' : 'Brief exported for revision '+revision+'.';
   });
-  return <dialog ref={dialog} aria-labelledby="editorial-title" onCancel={e=>{e.preventDefault(); dismiss();}}
+  return <dialog ref={dialog} aria-labelledby="editorial-title" onCancel={e=>{if (e.target===e.currentTarget) {e.preventDefault(); void dismiss();}}}
     className="editorial-dialog m-auto max-h-[90vh] w-[min(94vw,60rem)] rounded-xl bg-white text-gray-900 shadow-xl backdrop:bg-black/40">
     <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-5 py-3">
-      <h2 id="editorial-title" className="text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
-      <button type="button" className={button} disabled={busy} onClick={dismiss}>{dashboard ? 'Back to Dashboard' : 'Back to Tasks'}</button>
+      <h2 id="editorial-title" className="mr-auto text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
       <QuickHelp topic={mode==='brief'?'requirements':'correspondence'} />
+      <button type="button" className={button} disabled={busy} data-return onClick={dismiss}>{dashboard ? 'Back to Dashboard' : 'Back to Tasks'}</button>
     </header>
     {decision}
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">

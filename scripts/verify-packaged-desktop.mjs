@@ -239,7 +239,7 @@ async function gateEditorial() {
   let a=await launch('profile');
   const open=async()=>{await enter(a,'#project-editor-name','Reviewer');await click(a,path.basename(file));await click(a,'Tasks & reports');};
   const has=text=>waitFor(()=>a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')'),text,6500);
-  const close=async()=>{await a.evaluate("document.querySelector('dialog[open] header button').click()");await waitFor(()=>a.evaluate("!document.querySelector('dialog[open]')"),'close');};
+  const close=async()=>{await a.evaluate("document.querySelector('dialog[open] header button[data-return]').click()");await waitFor(()=>a.evaluate("!document.querySelector('dialog[open]')"),'close');};
   const save=async(text,name)=>{
     const target=path.join(output,name);
     await click(a,text);
@@ -295,6 +295,9 @@ async function gateEditorial() {
   assert.equal(fs.readFileSync(file,'utf8'),seed);
   pass('template edits, missing field, save, load, preview and source unchanged');
   await enter(a,q+' section input:not([type])','Revision request');
+  await enter(a,q+' input[name=sent]','31/12/2099');
+  await has('Sent date cannot be in the future');
+  assert.equal(await ev("return d.querySelector('input[name=sent]').getAttribute('aria-invalid')"),'true');
   await ev("const t=d.querySelector('section input[type=date]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,'2026-01-01');t.dispatchEvent(new Event('input',{bubbles:true}))");
   await enter(a,q+' input[name=messageReference]','mail/receipt.eml');
   assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText.includes('Record sent')).disabled"));
@@ -315,17 +318,17 @@ async function gateEditorial() {
   await saveDialog(a,prior);
   assert.equal(fs.readFileSync(prior,'utf8'),seed);
   await has('Reference recorded');
-  await has('[CH01] 01/01/2026 · Revision request');
+  await has('[CH01] 01 Jan 2026 · Revision request');
   assert.equal(await ev("return d.querySelector('section fieldset').disabled"),false);
-  await ev("d.querySelector('header button').click()");
+  await ev("d.querySelector('header button[data-return]').click()");
   await has('Discard the unsaved draft');
   await click(a,'Go back');await delay(200);
   assert.ok(await ev("return d.open && !d.querySelector('dialog[open]')"));
-  await ev("d.querySelector('header button').click()");
+  await ev("d.querySelector('header button[data-return]').click()");
   await has('Discard the unsaved draft');await click(a,'Discard changes');
   await waitFor(()=>a.evaluate("!document.querySelector('dialog[open]')"),'discard closes correspondence');
   pass('cancelled dismissal retains draft and explicit discard closes');
-  await click(a,'Close project');await open();await click(a,'Correspondence');await has('[CH01] 01/01/2026 · Revision request');
+  await click(a,'Close project');await open();await click(a,'Correspondence');await has('[CH01] 01 Jan 2026 · Revision request');
   const after=JSON.parse(fs.readFileSync(file,'utf8'));
   assert.deepEqual(after.chapters,JSON.parse(seed).chapters);assert.equal(after.activity.length,1);
   assert.equal(after.projectRevision,1);assert.equal(after.project.recordLinks.length,2);
@@ -383,7 +386,8 @@ async function gateEditorial() {
   await click(a,'Chapter details');
   await enter(a,'#chapter-form input[name=title]','Trial edit');
   await ev("d.querySelector('button').click()");
-  await has('Undo a chapter save');
+  await has('Chapter details and contributors');
+  assert.equal(await a.evaluate("document.activeElement.id"),'quick-help-search');
   await click(a,'Close help');
   assert.equal(await ev("return d.querySelector('input[name=title]').value"),'Trial edit');
   await click(a,'Save Changes');await has('Undo last save');

@@ -1,10 +1,11 @@
 import React, {useRef, useState} from 'react';
+import { formatStageEffectiveDate } from '../domain/chapterStageHistory';
 import { CalendarDays } from 'lucide-react';
 import { feedbackDateForHistory } from '../utils/submissionUtils';
 
 export function displayDate(value = '') {
   const iso = feedbackDateForHistory(value);
-  return iso ? iso.split('-').reverse().join('/') : value;
+  return iso ? formatStageEffectiveDate(iso) : value;
 }
 
 export function ChapterDate({label, name, value, onChange, max}: {
@@ -12,7 +13,8 @@ export function ChapterDate({label, name, value, onChange, max}: {
 }) {
   const [touched,setTouched] = useState(false);
   const iso = feedbackDateForHistory(value);
-  const warning = touched && !!value.trim() && !iso;
+  const future = !!max && !!iso && iso > max;
+  const warning = future || (touched && !!value.trim() && !iso);
   const id = React.useId();
   const picker = useRef<HTMLInputElement>(null);
   const pickerOpened = useRef(false);
@@ -22,7 +24,7 @@ export function ChapterDate({label, name, value, onChange, max}: {
     <div className="flex items-center gap-2">
       <input id={id} type="text" name={name} value={value} placeholder="DD/MM/YYYY"
         className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2"
-        aria-describedby={warning ? id+'-hint' : undefined}
+        aria-invalid={warning || undefined} aria-describedby={warning ? id+'-hint' : undefined}
         onBlur={()=>setTouched(true)} onChange={e=>onChange(name,e.target.value)} />
       <span className="relative inline-flex shrink-0">
         <button type="button" aria-label={'Choose '+label+' from calendar'}
@@ -51,6 +53,6 @@ export function ChapterDate({label, name, value, onChange, max}: {
       </span>
     </div>
     {pickerError && <p role="alert" className="mt-1 text-sm text-red-800">Calendar unavailable. Enter the date as DD/MM/YYYY.</p>}
-    {warning && <p id={id+'-hint'} role="status" className="mt-1 text-sm text-red-800">Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date. </p>}
+    {warning && <p id={id+'-hint'} role="status" className="mt-1 text-sm text-red-800">{future ? 'Sent date cannot be in the future. Enter today or an earlier date.' : 'Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date.'}</p>}
   </div>;
 }

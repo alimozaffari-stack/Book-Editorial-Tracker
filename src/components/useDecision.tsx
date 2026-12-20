@@ -9,7 +9,6 @@ export function useDecision() {
     setPrompt({question,action});
     return new Promise<boolean>(done => {
       resolve.current = done;
-      dialog.current!.returnValue = '';
       dialog.current!.showModal();
     });
   }
@@ -24,8 +23,8 @@ export function useDecision() {
     onCancel={event=>{event.stopPropagation(); event.preventDefault(); finish(false);}}>
     <p id="decision-question" className="mb-5 leading-relaxed">{prompt.question}</p>
     <div className="flex flex-wrap justify-end gap-3">
-      <button type="button" className="rounded-md border px-3 py-2 font-semibold text-accent" onClick={()=>finish(false)}>Go back</button>
-      <button type="button" className="rounded-md bg-accent px-3 py-2 font-semibold text-white" onClick={()=>finish(true)}>{prompt.action}</button>
+      <button type="button" className="rounded-md bg-accent px-3 py-2 font-semibold text-white" onClick={()=>finish(false)}>Go back</button>
+      <button type="button" className="rounded-md border border-red-300 px-3 py-2 font-semibold text-red-800" onClick={()=>finish(true)}>{prompt.action}</button>
     </div>
   </dialog>;
   return {ask,decision};

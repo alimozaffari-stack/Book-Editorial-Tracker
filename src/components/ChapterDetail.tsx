@@ -526,7 +526,7 @@ export function ChapterDetail({
             <h2 id="chapter-detail-title" ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-balance text-base font-semibold text-gray-900 sm:text-xl">
               {formData.id ? `${formData.id} · ${formData.title}` : "Chapter Detail"}
             </h2>
-          <QuickHelp topic={({materials:'permissions',history:'revisions',feedback:'revisions',proofs:'proofs',readiness:'publisher',production:'publisher','publisher-review':'publisher',details:'chapter',abstract:'chapter','editorial-work':'chapter'})[activePanel]} />
+          <QuickHelp topic={({materials:'permissions',history:'revisions',feedback:'revisions',proofs:'proofs',readiness:'publisher manuscript',production:'publisher requirements','publisher-review':'publisher review',details:'chapter details',abstract:'abstract bio','editorial-work':'editorial work status'})[activePanel]} />
           <button
             type="button"
             onClick={requestClose}
@@ -1146,7 +1146,7 @@ export function ChapterDetail({
                 }
                 setFormData(applyPublisherAcceptanceChanges(restored,formData));
                 setMessageIsError(false);
-                setMessage('Review the previous values. Save Changes records a new revision. Files, stage records and earlier sign-offs are not restored.');
+                setMessage('Review the previous values. Save Changes records a new revision. File links may change. Files on disk, stage records and earlier sign-offs are not restored.');
                 setUndo(null);
                 openPanel(panelGroups.flatMap(group=>group.panels).find(([id])=>panelFields[id]?.some(k=>undo.fields.includes(k)))?.[0] ?? 'details');
               }}>Undo last save</button>}
