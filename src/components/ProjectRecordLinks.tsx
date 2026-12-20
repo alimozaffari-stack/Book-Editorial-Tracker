@@ -27,7 +27,7 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
 
-  const [original,setOriginal] = useState<ProjectRecordLink>();
+  const [original,setOriginal] = useState<ProjectRecordLink | undefined>(undefined);
   const dirty = !!draft && (draft.label !== (original?.label ?? '') ||
     draft.reference !== (original?.reference ?? '') || draft.kind !== (original?.kind ?? 'proposal'));
   useDraftProtection(dirty || busy);
