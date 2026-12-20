@@ -349,6 +349,18 @@ async function gateEditorial() {
   assert.deepEqual(updated.project.recordLinks,after.project.recordLinks);
   assert.equal(fs.readFileSync(shared,'utf8'),seed);
   pass('Dashboard brief, no-image chapter, separate saves and reopen');
+  await close();
+  const beforeHandoff = fs.readFileSync(file);
+  await click(a,'Chapters');
+  await a.evaluate("document.querySelector('button[aria-label=\"Edit CH01\"]').click()");
+  await click(a,'Publisher review');
+  await click(a,'Open first submission form');
+  await has('Back to CH01 publisher review');
+  await click(a,'Back to CH01 publisher review');
+  await has('Open first submission form');
+  assert.ok(await a.evaluate("document.querySelector('dialog[open] button[aria-current=true]')?.innerText === 'Publisher review'"));
+  assert.deepEqual(fs.readFileSync(file),beforeHandoff);
+  pass('First submission handoff returns to chapter review without a save');
 }
 
 async function driveSnapshot() {

@@ -48,6 +48,7 @@ interface ChapterDetailProps {
   requirements?: PublisherRequirement[];
   publisherReview?: PublisherReviewAccess;
   proofReview?: ProofReviewAccess;
+  onOpenFirstSubmission?: () => void;
   /** The chapter to edit, or null to create a new one. */
   chapter: Chapter | null;
   /** Optional section to scroll into view and focus when opened. */
@@ -87,6 +88,7 @@ export function ChapterDetail({
   chapter,
   requirements = [],
   publisherReview,
+  onOpenFirstSubmission,
   proofReview,
   initialSection,
   closeLabel,
@@ -1157,7 +1159,17 @@ export function ChapterDetail({
           </form>
           <section hidden={activePanel !== 'publisher-review'} aria-labelledby="publisher-review-heading">
             <h3 id="publisher-review-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold text-gray-900 focus-visible:outline-2 focus-visible:outline-focus">Publisher review</h3>
-            {canEdit && !publisherReview?.events.length && <p className="mb-3 text-sm">To record the first submission, close this chapter and go to Dashboard → Publisher review → Record first submission.</p>}
+            {canEdit && !publisherReview?.events.length && proofReview?.handoff?.action === 'submission' && onOpenFirstSubmission && (
+              <div className="mb-3 text-sm">
+                <button type="button" className="text-accent underline disabled:opacity-50" disabled={busy || hasEditableChanges}
+                  onClick={() => {
+                    if (busy || hasEditableChanges) return;
+                    modalRef.current?.close();
+                    onOpenFirstSubmission();
+                  }}>Open first submission form</button>
+                <p>{hasEditableChanges ? 'Save chapter changes before opening the form.' : 'Review the volume roster on the Dashboard before recording submission.'}</p>
+              </div>
+            )}
             {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">Record publisher decisions here. Use Publisher readiness to check the Word file linked to this chapter.</p>}
             <ChapterPublisherReview events={publisherReview?.events ?? []} revision={publisherReview?.revision ?? 0}
               onRecord={canEdit && publisherReview?.onRecord ? async (command, revision) => {
@@ -1192,7 +1204,7 @@ export function ChapterDetail({
           >
             {closeLabel || "Cancel"}
           </button>
-          {canEdit && (
+          {canEdit && (hasEditableChanges || busy || !['history', 'publisher-review', 'proofs'].includes(activePanel)) && (
             <button
               type="submit"
               form="chapter-form"

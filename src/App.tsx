@@ -36,7 +36,7 @@ import { productionStatus } from '../electron/volume-production.mjs';
 type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
 type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
 type ChapterReturnState = { scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean };
-type ProofReturnState = { chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
+type ProofReturnState = { section: 'proofs' | 'publisher-review'; chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
 
 function localSetupError(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : fallback;
@@ -340,9 +340,9 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
-  const openProductionHandoff = (action: ProductionHandoffAction, fromProofs = false) => {
-    if (fromProofs && editingChapter) {
-      setProofReturn({ chapterId: editingChapter.id, tab: activeTab, closeLabel: editingCloseLabel, origin: chapterReturnState.current });
+  const openProductionHandoff = (action: ProductionHandoffAction, section?: ProofReturnState['section']) => {
+    if (section && editingChapter) {
+      setProofReturn({ section, chapterId: editingChapter.id, tab: activeTab, closeLabel: editingCloseLabel, origin: chapterReturnState.current });
       chapterReturnState.current = null;
       setEditingChapter(null);
     } else if (showCompiler && !proofReturn) {
@@ -355,10 +355,11 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const returnChapter = proofReturn && chapters.find(chapter => chapter.id === proofReturn.chapterId);
   const returnToProofs = proofReturn && returnChapter ? {
     chapterId: returnChapter.id,
+    section: proofReturn.section,
     navigate: () => {
       chapterReturnState.current = proofReturn.origin;
       setEditingChapter(returnChapter);
-      setEditingChapterSection('proofs');
+      setEditingChapterSection(proofReturn.section);
       setEditingCloseLabel(proofReturn.closeLabel);
       setActiveTab(proofReturn.tab);
       setProofReturn(undefined);
@@ -1319,7 +1320,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           {...materialFiles}
           requirements={project?.publisherRequirements}
           publisherReview={publisherReview}
-          proofReview={{ ...proofReview, onOpenHandoff: action => openProductionHandoff(action, true) }}
+          proofReview={{ ...proofReview, onOpenHandoff: action => openProductionHandoff(action, 'proofs') }}
+          onOpenFirstSubmission={() => openProductionHandoff('submission', 'publisher-review')}
           chapter={editingChapter}
           initialSection={editingChapterSection}
           closeLabel={editingCloseLabel}

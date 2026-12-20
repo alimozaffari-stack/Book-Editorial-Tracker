@@ -436,8 +436,9 @@ dialog nav[aria-label="Chapter sections"] button[aria-current] { background: var
 :is(main,dialog) .underline[class*="text-red-"] { text-decoration-color: currentColor; }
 main[tabindex="-1"]:focus-visible:has(h1), :is(h2,h3)[tabindex="-1"]:focus-visible { outline: none; }
 main[tabindex="-1"]:focus-visible h1, :is(h2,h3)[tabindex="-1"]:focus-visible {
-  text-decoration: underline 2px var(--bet-focus);
-  text-underline-offset: .22em;
+  box-shadow: -4px 0 var(--bet-focus);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
 }
 .editorial-dialog input[type="file"]::file-selector-button {
   color: var(--bet-accent);

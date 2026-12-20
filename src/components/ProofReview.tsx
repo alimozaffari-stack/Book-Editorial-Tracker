@@ -281,7 +281,7 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
 
   return <section aria-labelledby="volume-production" className="space-y-4 rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
     <h2 ref={heading} id="volume-production" tabIndex={-1} className="scroll-mt-4 text-xl font-semibold focus-visible:outline-2 focus-visible:outline-focus">Volume production</h2>
-    {returnToProofs && <button type="button" className={textButton} onClick={returnToProofs.navigate}>Back to {returnToProofs.chapterId} proofs</button>}
+    {returnToProofs && <button type="button" className={textButton} onClick={returnToProofs.navigate}>Back to {returnToProofs.chapterId} {returnToProofs.section === 'publisher-review' ? 'publisher review' : 'proofs'}</button>}
     <p role="status" className="font-semibold text-accent">{handoff?.message ?? 'Awaiting production clearance'}</p>
     {production && <div className="space-y-1 text-sm [overflow-wrap:anywhere]">
       <p>Production clearance recorded by {production.clearedBy} on {formatStageEffectiveDate(production.clearedAt.slice(0, 10))}.</p>

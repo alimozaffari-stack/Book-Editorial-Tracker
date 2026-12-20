@@ -5,7 +5,7 @@ export type ProductionHandoffAction = ProductionStatus['action'];
 
 export interface ProductionHandoffRequest { action: ProductionHandoffAction }
 
-export interface ReturnToChapterProofs { chapterId: string; navigate: () => void }
+export interface ReturnToChapterProofs { section?: 'proofs' | 'publisher-review'; chapterId: string; navigate: () => void }
 
 export const handoffActionLabel: Record<ProductionHandoffAction, string> = {
   submission: 'Record first submission',
