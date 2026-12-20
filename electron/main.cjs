@@ -194,8 +194,8 @@ async function requireMaterialUploadAccess(event, request) {
 ipcMain.handle('upload-chapter-material', async (event, request) => {
   const projectFile = chapterMaterialProjectFile(request);
   await requireMaterialUploadAccess(event, request);
-  const options = { title: 'Upload a separate photo, figure or table', properties: ['openFile'],
-    filters: [{ name: 'Images, PDFs and table documents', extensions: CHAPTER_MATERIAL_EXTENSIONS }] };
+  const options = { title: 'Upload a copy to chapter materials', properties: ['openFile'],
+    filters: [{ name: 'Images, PDFs, Word documents and tables', extensions: CHAPTER_MATERIAL_EXTENSIONS }] };
   const parent = BrowserWindow.fromWebContents(event.sender);
   const selected = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
   if (selected.canceled || !selected.filePaths?.[0]) return {};

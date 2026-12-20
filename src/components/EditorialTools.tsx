@@ -66,11 +66,19 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
   const brief = useMemo(()=>mode==='brief' ? projectBrief(project,chapters,revision) : [],[mode,project,chapters,revision]);
   const hasDetails = !!(reference || subject || sent || due || evidence || confirmed);
   type Changes = Record<number, BriefCheck['status']>;
-  const [pending,setPending] = useState<{chapterId:string; revision:number; changes:Changes; past:Changes[]; future:Changes[]} | undefined>(undefined);
+  const [pending,setPending] = useState<{chapterId:string; revision:number; source:BriefCheck[]; changes:Changes; past:Changes[]; future:Changes[]} | undefined>(undefined);
   const changeCount = Object.keys(pending?.changes ?? {}).length;
-  const blocked = !!pending && (!editable || pending.revision !== revision);
+  const blocked = changeCount > 0 && !!pending && (!editable || pending.revision !== revision);
+  const recovery = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!blocked || busy) return;
+    recovery.current?.focus({preventScroll:true});
+    recovery.current?.scrollIntoView({block:'center'});
+  }, [blocked,busy]);
   const unsaved = dirty || hasDetails || changeCount > 0;
-  const discard = () => !unsaved || window.confirm('Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.');
+  const discard = () => !unsaved || window.confirm(mode === 'brief'
+    ? 'Discard the unsaved requirement changes for '+pending?.chapterId+'? Saved records will stay in the book.'
+    : 'Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.');
   const dismiss = () => {
     if (busy || !discard()) return;
     dialog.current?.close();
@@ -143,13 +151,20 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <button disabled={changeCount > 0} className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
           <button disabled={changeCount > 0} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
         </div>
-        <p role="status">{message}</p>
-        {pending && (!editable || pending.revision !== revision) && <p role="alert">Editing has stopped or the book changed. Reopen the brief before making changes. <button className={button} onClick={()=>setPending(undefined)}>Cancel change</button></p>}
+        {!changeCount && <p className="sticky top-16 z-[2] bg-white" role="status">{message}</p>}
+        {pending && blocked && <div ref={recovery} tabIndex={-1} role="alert" className="scroll-mt-24 rounded-lg border p-4">
+          <h3 className="font-semibold">Unsaved requirements · {pending.chapterId}</h3>
+          <p>Editing stopped or the book changed. Copy these choices before closing. The table below shows saved records.</p>
+          <ul className="my-2 list-disc pl-5">{Object.entries(pending.changes).map(([row,value]) =>
+            <li key={row}>{pending.source[Number(row)].label} · {checkLabels[value]}</li>)}</ul>
+          <button className={button} onClick={()=>{if (discard()) {setPending(undefined); setMessage('');}}}>Discard unsaved choices</button>
+        </div>}
         {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
           <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold">{heading}</h3>
           {checks ? <>
             <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save all changes for one chapter together. Individual permissions stay unchanged.</p>
-            {pending && !blocked && saveCheck && <div className="sticky top-16 z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
+            {pending && editable && pending.revision === revision && saveCheck && <div className="sticky top-16 z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
+              {changeCount > 0 && message && <p className="basis-full" role="alert">{message}</p>}
               <span role="status" className="mr-auto font-medium">{pending.chapterId} · {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'}</span>
               <button className={button} disabled={!pending.past.length} onClick={() => {
                 setMessage('');
@@ -189,11 +204,11 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                       onChange={e=>{
                         const value = e.target.value as BriefCheck['status'];
                         setMessage('');
-                        const prior = pending?.chapterId === c.id ? pending : undefined;
+                        const prior = pending?.chapterId === c.id && pending.revision === revision ? pending : undefined;
                         const changes = {...prior?.changes};
                         if (value === status) delete changes[j];
                         else changes[j] = value;
-                        setPending({chapterId:c.id, revision, changes, past:[...(prior?.past ?? []).slice(-49),prior?.changes ?? {}], future:[]});
+                        setPending({chapterId:c.id, revision, source:checks, changes, past:[...(prior?.past ?? []).slice(-49),prior?.changes ?? {}], future:[]});
                       }}>
                       <option value="">To decide</option>
                       <option value="required">Outstanding</option>

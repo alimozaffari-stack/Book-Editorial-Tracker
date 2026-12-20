@@ -453,6 +453,8 @@ dialog nav[aria-label="Chapter sections"] button[aria-current] { background: var
 .editorial-dialog thead { background: var(--bet-accent-soft); color: var(--bet-accent); }
 .editorial-dialog tbody tr:focus-within { background: var(--bet-surface-subtle); }
 .editorial-dialog td select { min-height: var(--bet-action-height); }
+.editorial-dialog td select:disabled { color: var(--bet-ink-muted); background: var(--bet-canvas); border-style: dashed; }
+.editorial-dialog td select { scroll-margin-top: 10rem; }
 .editorial-dialog #brief-requirements { scroll-margin-block-start: 5rem; }
 .editorial-dialog tr[data-status="required"] select { color: var(--bet-warning-ink); background: var(--bet-warning-bg); }
 .editorial-dialog tr[data-status="complete"] select { color: var(--bet-success-ink); background: var(--bet-success-bg); }
