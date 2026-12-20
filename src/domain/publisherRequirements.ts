@@ -59,8 +59,9 @@ export function editDecision(chapter: Chapter, rules: ReturnType<typeof linkedRu
     if (value === 'no-images') return {chapter,links:prior};
     setRule(target.rule,value || undefined);
     if (target.rule === image?.id) links.permissions = 'manual';
-    if (target.rule === index?.id && links.terms !== 'manual' && canDefaultTerms(chapter)) {
+    if (target.rule === index?.id && links.terms !== 'manual') {
       if (value === 'not-applicable') {
+        if (!canDefaultTerms(chapter)) return {chapter:next,links};
         links.terms ??= {previous:chapter.indexingTermsRequirement};
         next.indexingTermsRequirement = 'not-applicable';
       } else if (links.terms) {

@@ -385,6 +385,10 @@ async function gateEditorial() {
   await click(a,'Cancel changes');await click(a,'Discard changes');
   assert.deepEqual(fs.readFileSync(file),beforeDecisions);
   await chooseStatus('Image list','no-images');
+  assert.equal(await readStatus('Image list'),'no-images');
+  await chooseStatus('Image list','not-applicable');
+  assert.equal(await readStatus('Permissions'),'required');
+  await chooseStatus('Image list','no-images');
   await chooseStatus('Image list','required');
   assert.equal(await readStatus('Permissions'),'required');
   await click(a,'Undo');await click(a,'Redo');
@@ -458,9 +462,12 @@ async function gateEditorial() {
   await click(a,'Finalisation');
   assert.equal(await ev("return !!d.querySelector('select[name=imageListRequirement] option[value=no-images]')"),false);
   assert.equal(await ev("return d.querySelector('select[name=indexingTermsRequirement]').value"),'not-applicable');
+  await chapterSelect('select[name=indexingTermsSubmitted]','Yes');
   await click(a,'Publisher readiness');
   await chapterSelect('select[aria-label="Index"]','required');
   await click(a,'Finalisation');
+  assert.equal(await ev("return d.querySelector('select[name=indexingTermsSubmitted]').value"),'Yes');
+  await chapterSelect('select[name=indexingTermsSubmitted]','No');
   assert.equal(await ev("return d.querySelector('select[name=indexingTermsRequirement]').value"),'required');
   await chapterSelect('select[name=imageListRequirement]','required');
   await click(a,'Publisher readiness');

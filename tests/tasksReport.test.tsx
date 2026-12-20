@@ -309,6 +309,12 @@ test('links protect manual choices, restore automatic values and leave other rec
   assert.equal(chapterTasks(index.chapter).some(t=>/indexing terms/i.test(t.action)),false);
   const restored=editDecision(index.chapter,rules,index.links,{rule:'i'},'required');
   assert.ok(chapterTasks(restored.chapter).some(t=>/indexing terms/i.test(t.action)));
+  for (const receipt of ['Yes','N/A']) {
+    const reversed=editDecision({...index.chapter,indexingTermsSubmitted:receipt},rules,index.links,{rule:'i'},'required');
+    assert.equal(reversed.chapter.indexingTermsSubmitted,receipt);
+    assert.equal(reversed.chapter.indexingTermsRequirement,'required');
+    assert.ok(chapterTasks({...reversed.chapter,indexingTermsSubmitted:'No'}).some(t=>/indexing terms/i.test(t.action)));
+  }
   const manual=editDecision(index.chapter,rules,index.links,terms,'');
   assert.equal(editDecision(manual.chapter,rules,manual.links,{rule:'i'},'required').chapter.indexingTermsRequirement,undefined);
   assert.equal(editDecision({...original,indexingTermsSubmitted:'Yes'},rules,{},{rule:'i'},'not-applicable').chapter.indexingTermsRequirement,'required');

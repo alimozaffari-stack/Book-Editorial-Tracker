@@ -1101,7 +1101,7 @@ export function ChapterDetail({
                 {(['imageListRequirement', 'indexingTermsRequirement'] as const).map(key => (
                   <label key={key} className="block text-sm font-medium text-gray-700">
                     {key === 'imageListRequirement' ? 'Image list requirement' : 'Indexing terms requirement'}
-                    <select name={key} value={formData[key] ?? ''} onChange={event=>selectDecision({field:key},event.target.value)} className="mt-1 w-full rounded-lg border p-2">
+                    <select name={key} value={key==='imageListRequirement' && typeof decisionLinks.permissions==='object' && linked.image && canExcludeImages(formData,linked.image,decisionLinks) ? 'no-images' : formData[key] ?? ''} onChange={event=>selectDecision({field:key},event.target.value)} className="mt-1 w-full rounded-lg border p-2">
                       <option value="">To decide</option>
                       <option value="required">Required</option>
                       {key==='imageListRequirement' && linked.image && canExcludeImages(formData,linked.image,decisionLinks) &&

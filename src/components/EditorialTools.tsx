@@ -242,13 +242,15 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
                 const selected = active ? pending.changes[j] : status;
                 const prior = pending?.chapterId === c.id && pending.revision === revision ? pending : undefined;
                 const current = prior?.chapter ?? c;
+                const imageChoice = 'field' in target && target.field==='imageListRequirement' && image && canExcludeImages(current,image,prior?.links ?? {});
+                const automatic = imageChoice && typeof prior?.links.permissions === 'object';
                 return <tr key={j} className="border-t" data-status={selected}>
                   <th scope="row" className="py-2 pr-3">{c.id} · {c.title}</th>
                   <td className="pr-3">{label}</td>
                   <td className="py-2">{!editable || !saveCheck || receipt==='Yes' || receipt==='N/A'
                     ? checkLabels[status]
                     : <select data-requirement={j} onFocus={()=>{lastOpen.current=j;}} className="rounded border bg-white p-2" aria-label={c.id+' '+label}
-                      disabled={blocked || (changeCount > 0 && pending?.chapterId !== c.id)} value={selected}
+                      disabled={blocked || (changeCount > 0 && pending?.chapterId !== c.id)} value={automatic ? 'no-images' : selected}
                       onChange={e=>{
                         const value = e.target.value as BriefCheck['status'] | 'no-images';
                         setMessage('');
@@ -266,8 +268,7 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
                       <option value="">To decide</option>
                       <option value="required">Outstanding</option>
                       {'rule' in target && <option value="complete">Complete</option>}
-                      {'field' in target && target.field==='imageListRequirement' && image && canExcludeImages(current,image,prior?.links ?? {}) &&
-                        <option value="no-images">No images</option>}
+                      {imageChoice && <option value="no-images">No images</option>}
                       <option value="not-applicable">Not applicable</option>
                     </select>}
                     {active && <span className="ml-2 text-sm font-medium">Unsaved</span>}
