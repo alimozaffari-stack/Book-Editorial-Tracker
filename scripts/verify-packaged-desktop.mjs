@@ -354,10 +354,10 @@ async function gateEditorial() {
   await click(a,'Chapters');
   await a.evaluate("document.querySelector('button[aria-label=\"Edit CH01\"]').click()");
   await click(a,'Publisher review');
-  await click(a,'Open first submission form');
+  await click(a,'Record first submission…');
   await has('Back to CH01 publisher review');
   await click(a,'Back to CH01 publisher review');
-  await has('Open first submission form');
+  await has('Record first submission…');
   assert.ok(await a.evaluate("document.querySelector('dialog[open] button[aria-current=true]')?.innerText === 'Publisher review'"));
   assert.deepEqual(fs.readFileSync(file),beforeHandoff);
   pass('First submission handoff returns to chapter review without a save');

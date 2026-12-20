@@ -435,10 +435,18 @@ dialog nav[aria-label="Chapter sections"] button[aria-current] { background: var
 .editorial-dialog [role="status"]:empty { display: none; }
 :is(main,dialog) .underline[class*="text-red-"] { text-decoration-color: currentColor; }
 main[tabindex="-1"]:focus-visible:has(h1), :is(h2,h3)[tabindex="-1"]:focus-visible { outline: none; }
-main[tabindex="-1"]:focus-visible h1, :is(h2,h3)[tabindex="-1"]:focus-visible {
-  box-shadow: -4px 0 var(--bet-focus);
+main[tabindex="-1"]:focus-visible h1, :is(h2,h3,#stage-history-section)[tabindex="-1"]:focus-visible {
+  position: relative;
   outline: 2px solid transparent;
   outline-offset: 2px;
+}
+main[tabindex="-1"]:focus-visible h1::before, :is(h2,h3,#stage-history-section)[tabindex="-1"]:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -.625rem;
+  top: 0;
+  height: 1.4em;
+  border-inline-start: 3px solid var(--bet-focus);
 }
 .editorial-dialog input[type="file"]::file-selector-button {
   color: var(--bet-accent);

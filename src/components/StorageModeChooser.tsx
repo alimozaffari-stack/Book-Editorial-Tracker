@@ -169,14 +169,14 @@ export function StorageModeChooser({
   };
 
   return (
-    <main className="min-h-full bg-slate-50 px-5 pb-12 pt-5 min-[900px]:[@media(min-height:900px)]:pt-16">
+    <main className="min-h-full bg-slate-50 px-5 pb-12 pt-12">
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex items-center gap-2.5 text-sm font-normal text-gray-600">
           <BookOpen className="h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />
           Book Editorial Tracker
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="mt-2 max-w-prose text-sm text-gray-700">Enter your name, then open a recent book or choose a project file. To start a book, choose a project folder.</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Book projects</h1>
 
         <div className="mt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -226,7 +226,7 @@ export function StorageModeChooser({
           </div>
           {!forImport && <p className="mb-3 text-sm text-gray-700">Choose a folder to preview a new book layout or check whether an existing Tracker project can add its Templates folder.</p>}
           {forImport && <div className="mb-4 text-sm text-gray-700">
-            <p>Open the Tracker project that will receive the import. Then choose a source folder in Backups &amp; intake and review the proposed import. For a backup, use Restore from JSON backup above.</p>
+            <p>Open the Tracker project that will receive the import. Then choose a source folder in Backups &amp; intake and review the proposed import. For a backup, use Restore from JSON backup below.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject, undefined, true)} className="rounded-lg border border-gray-300 px-3 py-2 font-medium hover:bg-gray-50 disabled:text-gray-500">Import into a local Tracker project</button>
               <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject, undefined, true)} className="rounded-lg border border-gray-300 px-3 py-2 font-medium hover:bg-gray-50 disabled:text-gray-500">Import into a shared Tracker project</button>

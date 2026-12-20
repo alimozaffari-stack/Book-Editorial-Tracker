@@ -1166,7 +1166,7 @@ export function ChapterDetail({
                     if (busy || hasEditableChanges) return;
                     modalRef.current?.close();
                     onOpenFirstSubmission();
-                  }}>Open first submission form</button>
+                  }}>Record first submission…</button>
                 <p>{hasEditableChanges ? 'Save chapter changes before opening the form.' : 'Review the volume roster on the Dashboard before recording submission.'}</p>
               </div>
             )}
@@ -1204,6 +1204,7 @@ export function ChapterDetail({
           >
             {closeLabel || "Cancel"}
           </button>
+          {canEdit && hasEditableChanges && <span role="status" className="mr-auto self-center text-sm font-medium text-accent">Unsaved chapter changes</span>}
           {canEdit && (hasEditableChanges || busy || !['history', 'publisher-review', 'proofs'].includes(activePanel)) && (
             <button
               type="submit"
