@@ -34,7 +34,7 @@ test('dashboard charts and text summary share derived stages for empty and mixed
   ];
   const html = renderToStaticMarkup(<Dashboard chapters={chapters} onOpenChapter={() => {}} onViewChapters={() => {}} />);
   const legend = html.split('aria-label="Stage chart legend"')[1].split('</section>')[0];
-  const summary = html.split('Production stages</h2>')[1].split('</section>')[0];
+  const summary = html.split('Chapter stages</h2>')[1].split('</section>')[0];
   for (const label of ['No confirmed history', 'Initial manuscript', 'Feedback sent']) {
     assert.ok(legend.includes(label));
     assert.ok(summary.includes(label));
@@ -63,7 +63,7 @@ test('editorial work and actionable classifications appear before stage charts',
   const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
   assert.match(html, /chapter needs editorial classification/);
   assert.match(html, /<button[^>]*>Review CH01: Needs classification<\/button>/);
-  const headings = ['Editorial work</h2>', 'chapter needs editorial classification', 'Publisher readiness', 'Production stages', 'Progress Breakdown', 'Current Production Stages'];
+  const headings = ['Editorial work</h2>', 'chapter needs editorial classification', 'Publisher readiness', 'Chapter stages', 'Progress Breakdown', 'Current chapter stages'];
   let previous = -1;
   for (const heading of headings) {
     const index = html.indexOf(heading);
@@ -102,7 +102,7 @@ test('dashboard stage chart and summary follow canonical editorial order regardl
   ];
   const html = renderToStaticMarkup(<Dashboard chapters={outOfOrder} onOpenChapter={() => {}} onViewChapters={() => {}} />);
   const legend = html.split('aria-label="Stage chart legend"')[1].split('</section>')[0];
-  const summary = html.split('Production stages</h2>')[1].split('</section>')[0];
+  const summary = html.split('Chapter stages</h2>')[1].split('</section>')[0];
   const expectedOrder = [
     'No confirmed history',
     'Abstract',

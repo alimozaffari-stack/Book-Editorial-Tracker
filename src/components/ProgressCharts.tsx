@@ -17,7 +17,7 @@ export function ProgressCharts({ stages, total }: { stages: Map<string, number>;
       {total === 0 && <p className="text-sm text-gray-600 text-center">No chapters to chart yet.</p>}
     </section>
     <section aria-labelledby="production-title" className="min-w-0 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
-      <h2 id="production-title" className="text-base font-bold text-gray-900">Current Production Stages</h2>
+      <h2 id="production-title" className="text-base font-bold text-gray-900">Current chapter stages</h2>
       <p className="text-xs text-slate-600 mt-1">Recorded production stages across all chapters, including the introduction.</p>
       <div className="h-[clamp(11rem,28vh,15rem)] my-4">
         {total > 0 && <ResponsiveContainer width="100%" height="100%"><BarChart data={data} margin={{ top: 20, right: 30, left: -20, bottom: 5 }} barSize={32}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--bet-chart-grid)" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--bet-chart-label)', fontSize: 11, fontWeight: 500 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: 'var(--bet-chart-label)', fontSize: 11, fontWeight: 500 }} /><Tooltip cursor={{ fill: 'var(--bet-chart-hover)' }} /><Bar dataKey="value" name="Chapters" radius={[4, 4, 0, 0]} isAnimationActive={false}>{data.map(item => <Cell key={item.name} fill={item.color} />)}</Bar></BarChart></ResponsiveContainer>}

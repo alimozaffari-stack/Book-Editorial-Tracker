@@ -16,7 +16,7 @@ export function ChapterDate({label, name, value, onChange, max, min, disabled, i
   const iso = feedbackDateForHistory(value);
   const future = !!max && !!iso && iso > max;
   const early = !!min && !!iso && iso < min;
-  const warning = early || future || (touched && !!value.trim() && !iso);
+  const warning = early || future || ((touched || value.length >= 10) && !!value && !iso);
   const id = React.useId();
   const picker = useRef<HTMLInputElement>(null);
   const pickerOpened = useRef(false);
@@ -55,7 +55,7 @@ export function ChapterDate({label, name, value, onChange, max, min, disabled, i
       </span>
     </div>
     {pickerError && <p role="alert" className="mt-1 text-sm text-red-800">Calendar unavailable. Enter the date as DD/MM/YYYY.</p>}
-    {warning && <p id={id+'-hint'} role="alert" className="date-warning mt-1 text-sm">{early ? label+' must be on or after '+displayDate(min)+'.' : future ? label+' cannot be in the future. Enter today or an earlier date.' : 'Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date.'}</p>}
+    {warning && <p id={id+'-hint'} role="alert" className="date-warning mt-1 text-sm">{early ? label+' must be on or after '+displayDate(min)+'.' : future ? label+' cannot be in the future. Enter today or an earlier date.' : label+' · Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date.'}</p>}
   </div>;
 }
 
