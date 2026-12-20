@@ -297,15 +297,16 @@ test('a chapter with no images can exclude its licence and image list without ch
     publisherRequirements:[{id:'a',label:'Image licence'}]};
   const original=chapter('CH01',{requirementChecks:{a:'required'},imageListRequirement:'required',imageListSubmitted:'No'});
   const brief=(c:Chapter)=>projectBrief(project,[c],1);
-  const next=changeCheck(brief(original)[1].checks![0],'not-applicable');
+  assert.deepEqual(brief(original)[1].checks!.map(r=>r.label),['Image list','Permissions','Indexing terms']);
+  const next=changeCheck(brief(original)[1].checks![1],'not-applicable');
   assert.equal(original.requirementChecks!.a,'required');
   assert.equal(next.imageListRequirement,'required');
-  const done=changeCheck(brief(next)[1].checks![1],'not-applicable');
+  const done=changeCheck(brief(next)[1].checks![0],'not-applicable');
   const sections=brief(done);
   assert.equal(sections[1].checks![2].status,'');
   assert.ok(sections[2].rows.includes('Image lists without a receipt · 0'));
   assert.doesNotMatch(sections[3].rows.join(' '),/image list/i);
-  assert.equal(changeCheck(sections[1].checks![0],'').requirementChecks!.a,undefined);
+  assert.equal(changeCheck(sections[1].checks![1],'').requirementChecks!.a,undefined);
   for (const format of ['md','doc'] as const) {
     const text=renderBrief(sections,format);
     assert.equal(text.match(/Not applicable/g)?.length,2);

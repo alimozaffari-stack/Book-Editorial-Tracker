@@ -17,11 +17,30 @@ export function validChecks(value: unknown): value is Record<string, Requirement
     Object.entries(value).every(([id,status]) => /^[a-z0-9-]{1,64}$/i.test(id) && ['required','complete','not-applicable'].includes(status));
 }
 
+// Project rules are user-defined. Never infer a link from an ID or a partial match.
+export function linkedRules(requirements: PublisherRequirement[]) {
+  const images = requirements.filter(r => /^image (licen[cs]e|permissions?)$/i.test(r.label.trim()));
+  const index = requirements.find(r => /^index$/i.test(r.label.trim()));
+  const image = images.length === 1 ? images[0] : undefined;
+  const label = (rule: PublisherRequirement) => rule === image &&
+    !requirements.some(r => /^permissions$/i.test(r.label.trim())) ? 'Permissions' : rule.label;
+  return {image, index, label};
+}
+
+export function canExcludeImages(chapter: Chapter, rule: PublisherRequirement) {
+  return chapter.imageListSubmitted !== 'Yes' && chapter.requirementChecks?.[rule.id] !== 'complete'
+    && !chapter.materials?.some(item => item.kind !== 'table');
+}
+
+export function canDefaultTerms(chapter: Chapter) {
+  return !['Yes','N/A'].includes(chapter.indexingTermsSubmitted);
+}
+
 export function materialsStatus(chapter: Chapter, requirements: PublisherRequirement[]) {
   if (!requirements.length) return 'Publisher requirements not configured';
   const pending = requirements.filter(r => chapter.requirementChecks?.[r.id] === 'required');
   const unreviewed = requirements.filter(r => !chapter.requirementChecks?.[r.id]);
-  return [pending.length && 'Outstanding: ' + pending.map(r => r.label).join(', '), unreviewed.length && unreviewed.length + ' to decide'].filter(Boolean).join(' · ') || 'Chapter checklist complete';
+  return [pending.length && 'Outstanding: ' + pending.map(linkedRules(requirements).label).join(', '), unreviewed.length && unreviewed.length + ' to decide'].filter(Boolean).join(' · ') || 'Chapter checklist complete';
 }
 
 export function nextActionOwner(chapter: Chapter): string {

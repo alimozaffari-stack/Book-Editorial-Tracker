@@ -4,7 +4,7 @@ import { Chapter, ChapterStageRecord } from "../types";
 import { ChapterDate } from './EditorialDate';
 import { QuickHelp } from './ProjectHelpView';
 import { X, Save } from "lucide-react";
-import { materialsStatus, nextActionOwner } from '../domain/publisherRequirements';
+import { canDefaultTerms, canExcludeImages, linkedRules, materialsStatus, nextActionOwner } from '../domain/publisherRequirements';
 import type { PublisherRequirement, RequirementStatus } from '../types';
 import { StageIntakeDialog } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
@@ -127,6 +127,7 @@ export function ChapterDetail({
   recoveryStatus,
 }: ChapterDetailProps) {
   const [formData, setFormData] = useState<Chapter | null>(null);
+  const linked = linkedRules(requirements);
   const [undo,setUndo] = useState<{before:Chapter; after:Chapter; fields:string[]} | null>(null);
   const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
   const [conflict, setConflict] = useState<{ current: Chapter } | null>(null);
@@ -335,6 +336,11 @@ export function ChapterDetail({
       if (!prev) return null;
       const optional = ['editorialWorkStatus', 'editorialWorkScope', 'editorialNextAction', 'editorialActionNote', 'imageListRequirement', 'indexingTermsRequirement', 'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256'];
       const next = { ...prev, [name]: optional.includes(name) && !value ? undefined : value };
+      if (name === 'imageListRequirement' && value === 'no-images') {
+        if (!linked.image || !canExcludeImages(prev,linked.image)) return prev;
+        next.imageListRequirement = 'not-applicable';
+        next.requirementChecks = {...prev.requirementChecks,[linked.image.id]:'not-applicable'};
+      }
       if (name === 'editorialWorkStatus' && value !== 'open' && value !== 'not-started') delete next.editorialNextAction;
       const introductionWork = next.editorialWorkScope === 'introduction' && next.editorialWorkStatus !== 'settled';
       if (next.editorialNextAction !== prev.editorialNextAction || (!next.editorialNextAction && !introductionWork)) delete next.editorialActionNote;
@@ -716,13 +722,15 @@ export function ChapterDetail({
               <h3 id="manuscript-ready-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 mb-2 border-b border-gray-200 pb-2 focus-visible:outline-2 focus-visible:outline-focus">Publisher readiness</h3>
               <fieldset className="mb-4 space-y-2" disabled={!canEdit || busy}>
                 <legend className="font-medium">Publisher requirements</legend>
+                {linked.index && canDefaultTerms(formData) && <p className="text-sm">Choosing Not applicable for Index also excludes indexing terms. You can change this in Finalisation.</p>}
                 <p className="text-sm text-gray-600">{materialsStatus(formData, requirements)}</p>
-                {requirements.map(rule => <label key={rule.id} className="flex items-center justify-between gap-3 text-sm">{rule.label}
-                  <select aria-label={rule.label} className="rounded border p-2" value={formData.requirementChecks?.[rule.id] ?? ''} onChange={event => {
+                {requirements.map(rule => <label key={rule.id} className="flex items-center justify-between gap-3 text-sm">{linked.label(rule)}
+                  <select aria-label={linked.label(rule)} className="rounded border p-2" value={formData.requirementChecks?.[rule.id] ?? ''} onChange={event => {
                     const checks = { ...formData.requirementChecks };
                     if (event.target.value) checks[rule.id] = event.target.value as RequirementStatus;
                     else delete checks[rule.id];
-                    setFormData({ ...formData, requirementChecks: checks });
+                    const excludeTerms = rule === linked.index && event.target.value === 'not-applicable' && canDefaultTerms(formData);
+                    setFormData({ ...formData, requirementChecks: checks, ...(excludeTerms ? {indexingTermsRequirement:'not-applicable' as const} : {}) });
                   }}>
                     <option value="">To decide</option><option value="required">Outstanding</option>
                     <option value="complete">Complete</option><option value="not-applicable">Not applicable</option>
@@ -1099,6 +1107,8 @@ export function ChapterDetail({
                     <select name={key} value={formData[key] ?? ''} onChange={handleChange} className="mt-1 w-full rounded-lg border p-2">
                       <option value="">To decide</option>
                       <option value="required">Required</option>
+                      {key==='imageListRequirement' && linked.image && canExcludeImages(formData,linked.image) &&
+                        <option value="no-images">No images (also excludes permissions)</option>}
                       <option value="not-applicable">Not applicable</option>
                     </select>
                   </label>

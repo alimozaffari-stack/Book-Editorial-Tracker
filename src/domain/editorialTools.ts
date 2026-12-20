@@ -4,6 +4,7 @@ import { validDispatchDate, validateProjectRecordLinks } from '../../electron/pr
 import { currentProductionProof, currentProofApproval, proofStatus } from './proofProduction';
 import { permissionStatuses } from './chapterMaterials';
 import { projectOverview } from './projectOverview';
+import { linkedRules } from './publisherRequirements';
 import { publisherAcceptanceLabel } from './publisherAcceptance';
 import { chapterTasks, evidenceMetrics, filterTaskReport } from './remainingTasks';
 
@@ -43,18 +44,25 @@ export function projectBrief(project: ProjectState, chapters: Chapter[], revisio
   const roster = new Set(handoff.current ? project.production?.chapterIds : []);
   const missing = new Map<Chapter, string[]>();
   const checks: BriefCheck[] = [];
+  const rules = project.publisherRequirements ?? [];
+  const linked = linkedRules(rules);
   for (const chapter of chapters) {
-    for (const rule of project.publisherRequirements ?? []) {
-      checks.push({chapter,label:rule.label,target:{rule:rule.id},
+    const addRule = (rule: typeof rules[number]) => {
+      checks.push({chapter,label:linked.label(rule),target:{rule:rule.id},
         status:Object.hasOwn(chapter.requirementChecks ?? {},rule.id) ? chapter.requirementChecks![rule.id] : ''});
-    }
+    };
     for (const [label,field,receipt] of [
       ['Image list','imageListRequirement',chapter.imageListSubmitted],
       ['Indexing terms','indexingTermsRequirement',chapter.indexingTermsSubmitted],
     ] as const) {
       checks.push({chapter,label,target:{field},status:receipt === 'Yes' ? 'complete'
         : receipt === 'N/A' ? 'not-applicable' : chapter[field] ?? ''});
+      if (field === 'imageListRequirement') {
+        if (linked.image) addRule(linked.image);
+        if (linked.index) addRule(linked.index);
+      }
     }
+    for (const rule of rules) if (rule !== linked.image && rule !== linked.index) addRule(rule);
   }
   const evidence = evidenceMetrics.map(metric => {
     const absent = filterTaskReport(chapters, metric.missing).filter(({chapter}) => {

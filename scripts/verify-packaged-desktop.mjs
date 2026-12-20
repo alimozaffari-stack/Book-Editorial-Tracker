@@ -277,7 +277,7 @@ async function gateEditorial() {
   assert.match(await save('Save Word-compatible','report.doc'),/<h2>CH01 · Harbour &amp; sea<\/h2>/);
   for (const name of ['report.md','report.doc']) {
     const text=fs.readFileSync(path.join(output,name),'utf8');
-    assert.ok(text.includes('Publisher requirements') && /Image licence.*Outstanding/.test(text) && /Index.*To decide/.test(text));
+    assert.ok(text.includes('Publisher requirements') && /Permissions.*Outstanding/.test(text) && /Index.*To decide/.test(text));
   }
   await close();
   await waitFor(()=>a.evaluate("document.activeElement.innerText==='Project status brief'"),'focus restored');
@@ -369,19 +369,26 @@ async function gateEditorial() {
   assert.ok(firstOpen);
   await click(a,'Next open requirement');
   assert.notEqual(await a.evaluate('document.activeElement.dataset.requirement'),firstOpen);
-  for (const label of ['Image licence','Image list']) {
-    await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
-  }
+  const statusFor = label => 'select[aria-label="CH01 '+label+'"]';
+  const chooseStatus = (label,value) => ev("const s=d.querySelector("+JSON.stringify(statusFor(label))+");s.focus();s.value="+JSON.stringify(value)+";s.dispatchEvent(new Event('change',{bubbles:true}))");
+  const readStatus = label => ev("return d.querySelector("+JSON.stringify(statusFor(label))+").value");
+  await chooseStatus('Image list','not-applicable');
+  assert.equal(await readStatus('Permissions'),'required');
+  await chooseStatus('Image list','no-images');
+  assert.equal(await readStatus('Permissions'),'not-applicable');
   await has('2 unsaved changes');
   await click(a,'Next open requirement in CH01');
-  assert.equal(await a.evaluate("document.activeElement.getAttribute('aria-label')"),'CH01 Indexing terms');
-  await click(a,'Next open requirement in CH01');
   assert.equal(await a.evaluate("document.activeElement.getAttribute('aria-label')"),'CH01 Index');
+  await click(a,'Next open requirement in CH01');
+  assert.equal(await a.evaluate("document.activeElement.getAttribute('aria-label')"),'CH01 Indexing terms');
   assert.ok(await ev("return d.querySelector('select[aria-label=\"CH02 Index\"]').disabled"));
   const beforeCompletion=fs.readFileSync(file);
-  for(const label of ['Index','Indexing terms']) {
-    await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
-  }
+  await chooseStatus('Index','not-applicable');
+  assert.equal(await readStatus('Indexing terms'),'not-applicable');
+  await chooseStatus('Indexing terms','required');
+  assert.equal(await readStatus('Index'),'not-applicable');
+  assert.equal(await readStatus('Indexing terms'),'required');
+  await click(a,'Undo');
   await has('4 unsaved changes');
   await click(a,'Next open requirement in CH01');
   await has('No open requirements remain in this chapter. Save or cancel before continuing.');
@@ -391,18 +398,22 @@ async function gateEditorial() {
   assert.deepEqual(fs.readFileSync(file),beforeCompletion);
   writeNew(path.join(output,'completion.png'),Buffer.from((await a.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
   log('1d and 7c: CH01 zero open, four pending, status with Save or cancel, Save chapter statuses focused, original bytes unchanged');
-  await click(a,'Undo');await has('3 unsaved changes');
   await click(a,'Undo');await has('2 unsaved changes');
   await click(a,'Undo');
   await has('1 unsaved change');
   await click(a,'Redo');
   await has('2 unsaved changes');
   assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),after);
+  await chooseStatus('Index','not-applicable');
+  await chooseStatus('Indexing terms','required');
   await click(a,'Save chapter statuses');
-  await has('CH01 · 2 requirements saved.');
+  await has('CH01 · 4 requirements saved.');
   await close();await click(a,'Close project');await open();await click(a,'Project status brief');
   await has('Image lists without a receipt · 1');
   const updated=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(updated.chapters[0].requirementChecks.index,'not-applicable');
+  assert.equal(updated.chapters[0].indexingTermsRequirement,'required');
+  assert.equal(await readStatus('Indexing terms'),'required');
   assert.equal(updated.projectRevision,2);
   assert.equal(updated.activity.length,2);
   assert.equal(updated.chapters[0].requirementChecks.licence,'not-applicable');

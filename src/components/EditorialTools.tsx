@@ -6,6 +6,7 @@ import { askEditor as ask } from './useDecision';
 import type { Chapter, ProjectRecordLink, ProjectState } from '../types';
 import { correspondenceFor, fillTemplate, loadTemplate, saveTemplate, projectBrief, recordSent, renderBrief, templates } from '../domain/editorialTools';
 import { isPublisherEligible } from '../domain/publisherAcceptance';
+import { canDefaultTerms, canExcludeImages, linkedRules } from '../domain/publisherRequirements';
 import { changeCheck, checkLabels, type BriefCheck } from '../domain/editorialTools';
 import { MAX_PROJECT_RECORD_LINKS } from '../../electron/project-record-links.mjs';
 
@@ -81,6 +82,7 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
   const links = project.recordLinks ?? [];
   const [initialChapters] = useState(chapters);
   const chapter = initialChapters[index];
+  const {image,index:indexRule} = linkedRules(project.publisherRequirements ?? []);
   const brief = useMemo(()=>mode==='brief' ? projectBrief(project,chapters,revision) : [],[mode,project,chapters,revision]);
   const hasDetails = !!(reference || subject || sent || due || evidence || confirmed);
   type Changes = Record<number, BriefCheck['status']>;
@@ -194,9 +196,13 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
         </div>}
         {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
           {checks && editable && saveCheck && !changeCount && <button type="button" className={button+' float-right ml-2'} onClick={nextOpen}>Next open requirement</button>}
-          <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold">{heading}</h3>
+          <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold" style={checks ? {scrollMarginTop:'calc(var(--brief-header, 4rem) + 2.5rem)'} : undefined}>{heading}</h3>
           {checks ? <>
-            <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save all changes for one chapter together. Individual permissions stay unchanged.</p>
+            <p className="my-2">
+              {image && 'Choose “No images” to mark both the image list and image permissions as not applicable. Individual records stay unchanged. '}
+              {indexRule && 'If Index is not applicable, indexing terms follow unless you change them. '}
+              Save all changes for one chapter together.
+            </p>
             {pending && editable && pending.revision === revision && saveCheck && <div className="sticky top-[var(--brief-header)] z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
               {changeCount > 0 && message && <p className="basis-full" role={message.startsWith('No open requirements') ? 'status' : 'alert'}>{message}</p>}
               <span role="status" className="mr-auto font-medium">{pending.chapterId} · {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'}</span>
@@ -210,7 +216,7 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
                 setPending({...pending, changes:pending.future[0], past:[...pending.past,pending.changes], future:pending.future.slice(1)});
               }}>Redo</button>
               <button className={button} onClick={async()=>{ if (await discard()) { setPending(undefined); setMessage(''); } }}>{changeCount === 1 ? 'Cancel change' : 'Cancel changes'}</button>
-              <button ref={saveButton} className={primary} disabled={!changeCount} onClick={()=>run(async()=>{
+              <button ref={saveButton} className={changeCount ? primary : button+' opacity-50'} disabled={!changeCount} onClick={()=>run(async()=>{
                 const edits = Object.entries(pending.changes).map(([row,value])=>({check:checks[Number(row)],value}));
                 const first = edits[0].check;
                 const next = edits.reduce((current,{check,value})=>{
@@ -238,17 +244,30 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
                     : <select data-requirement={j} onFocus={()=>{lastOpen.current=j;}} className="rounded border bg-white p-2" aria-label={c.id+' '+label}
                       disabled={blocked || (changeCount > 0 && pending?.chapterId !== c.id)} value={selected}
                       onChange={e=>{
-                        const value = e.target.value as BriefCheck['status'];
+                        const noImages = e.target.value === 'no-images';
+                        const value = noImages ? 'not-applicable' : e.target.value as BriefCheck['status'];
                         setMessage('');
                         const prior = pending?.chapterId === c.id && pending.revision === revision ? pending : undefined;
                         const changes = {...prior?.changes};
-                        if (value === status) delete changes[j];
-                        else changes[j] = value;
+                        const put = (row:number, choice:BriefCheck['status']) => {
+                          if (row < 0) return;
+                          if (choice === checks[row].status) delete changes[row];
+                          else changes[row] = choice;
+                        };
+                        put(j,value);
+                        if (noImages && image && canExcludeImages(c,image)) {
+                          put(checks.findIndex(r=>r.chapter===c && 'rule' in r.target && r.target.rule===image.id),value);
+                        }
+                        if ('rule' in target && target.rule===indexRule?.id && value==='not-applicable' && canDefaultTerms(c)) {
+                          put(checks.findIndex(r=>r.chapter===c && 'field' in r.target && r.target.field==='indexingTermsRequirement'),value);
+                        }
                         setPending({chapterId:c.id, revision, source:checks, changes, past:[...(prior?.past ?? []).slice(-49),prior?.changes ?? {}], future:[]});
                       }}>
                       <option value="">To decide</option>
                       <option value="required">Outstanding</option>
                       {'rule' in target && <option value="complete">Complete</option>}
+                      {'field' in target && target.field==='imageListRequirement' && image && canExcludeImages(c,image) &&
+                        <option value="no-images">No images</option>}
                       <option value="not-applicable">Not applicable</option>
                     </select>}
                     {active && <span className="ml-2 text-sm font-medium">Unsaved</span>}
