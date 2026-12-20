@@ -388,7 +388,8 @@ async function gateEditorial() {
   await ev("d.querySelector('button').click()");
   await has('Chapter details and contributors');
   assert.equal(await a.evaluate("document.activeElement.id"),'quick-help-search');
-  await click(a,'Close help');
+  for (const type of ['keyDown','keyUp']) await a.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await waitFor(()=>a.evaluate("document.querySelectorAll('dialog[open]').length===1 && !!document.querySelector('#chapter-form')"),'Escape closes only help');
   assert.equal(await ev("return d.querySelector('input[name=title]').value"),'Trial edit');
   await click(a,'Save Changes');await has('Undo last save');
   const edited=JSON.parse(fs.readFileSync(file,'utf8'));
