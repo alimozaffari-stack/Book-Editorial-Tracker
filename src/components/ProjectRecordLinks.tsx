@@ -1,4 +1,4 @@
-import { askEditor } from './useDecision';
+import { askEditor, useDraftProtection } from './useDecision';
 import { useState, type FormEvent } from 'react';
 import { MAX_PROJECT_RECORD_LINKS, validateProjectRecordLinks } from '../../electron/project-record-links.mjs';
 import type { ProjectRecordLink } from '../types';
@@ -27,9 +27,15 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
 
+  const [original,setOriginal] = useState<ProjectRecordLink>();
+  const dirty = !!draft && (draft.label !== (original?.label ?? '') ||
+    draft.reference !== (original?.reference ?? '') || draft.kind !== (original?.kind ?? 'proposal'));
+  useDraftProtection(dirty || busy);
+
   function startEdit(link?: ProjectRecordLink) {
     setError('');
     setStatus('');
+    setOriginal(link);
     setDraftRevision(revision);
     setDraft(link ?? { id: crypto.randomUUID(), kind: 'proposal', label: '', reference: '' });
   }
@@ -80,8 +86,10 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
         </div>
       </li>)}
     </ul> : <p className="mt-3 text-sm text-gray-600">No records linked.</p>}
-    {draft && editable && <form onSubmit={saveRecord} className="mt-4 space-y-3 rounded-lg border border-gray-200 p-4 text-sm">
-      <fieldset disabled={busy} className="space-y-3">
+    {draft && <form data-review-dirty={dirty || busy} data-recording={busy} data-record-link onSubmit={saveRecord} className="mt-4 space-y-3 rounded-lg border border-gray-200 p-4 text-sm">
+      {!editable && <p role="alert">Editing stopped. Copy the label and link before leaving.</p>}
+      {dirty && <p role="status">Unsaved record link</p>}
+      <fieldset disabled={busy || !editable} className="space-y-3">
         <label className="block font-medium">Record type
           <select value={draft.kind} onChange={event => setDraft({ ...draft, kind: event.target.value as ProjectRecordLink['kind'] })} className="mt-1 block w-full rounded border border-gray-300 p-2">
             {Object.entries(kindNames).filter(([kind])=>kind!=='sent').map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
@@ -101,7 +109,6 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white">Save record</button>
-          <button type="button" className="rounded-lg border px-3 py-2" onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
           {links.some(link => link.id === draft.id) && <button type="button" className="rounded-lg border px-3 py-2 text-red-800" onClick={async () => {
             if (!await askEditor(`Remove the link to “${draft.label}”?`, "Remove link")) return;
             void run(async () => {
@@ -112,6 +119,11 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
           }}>Remove link</button>}
         </div>
       </fieldset>
+      <button type="button" disabled={busy} className="rounded-lg border px-3 py-2" onClick={async () => {
+        if (dirty && !await askEditor('Discard the unsaved record link? Attached files will stay in the project folder.')) return;
+        setDraft(undefined);
+        setError('');
+      }}>{editable ? 'Cancel' : 'Close draft'}</button>
     </form>}
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
     {status && <p role="status" className="mt-3 text-sm text-emerald-700">{status}</p>}

@@ -1,3 +1,4 @@
+import { askEditor, useDraftProtection } from './useDecision';
 import { IsoDate } from './EditorialDate';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChapterStage, ChapterStageRecord } from '../types';
@@ -72,8 +73,12 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
     return () => { inspectionAllowed.current = false; };
   }, [canEdit]);
 
-  const clearAndClose = () => {
-    if (busy) return;
+  const dirty = !!file || !!inspection || !!words || stage !== (feedbackOnly ? 'feedback-sent' : 'initial-manuscript')
+    || date !== (feedbackOnly ? initialFeedbackDate : '') || round !== (feedbackOnly ? String(initialFeedbackRound) : '')
+    || emailLink !== (isSafeFeedbackEmailLink(initialFeedbackLink) ? initialFeedbackLink : '');
+  useDraftProtection(dirty || busy);
+  const clearAndClose = async () => {
+    if (busy || (dirty && !await askEditor('Discard the unsaved stage entry? The original document will stay in place.'))) return;
     setFile(null);
     setInspection(null);
     onClose();
@@ -86,8 +91,8 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
     if (panel.current) panel.current.inert = suspended;
     if (suspended) return;
     const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (event.key === 'Escape' && !busy) clearAndClose();
+      if (event.defaultPrevented || document.querySelector('dialog[data-decision]')) return;
+      if (event.key === 'Escape' && !busy) { event.preventDefault(); void clearAndClose(); }
       if (event.key !== 'Tab' || !panel.current) return;
       const controls = Array.from(panel.current.querySelectorAll<HTMLElement>(
         'button,input,textarea,select,summary,a[href],[tabindex]'

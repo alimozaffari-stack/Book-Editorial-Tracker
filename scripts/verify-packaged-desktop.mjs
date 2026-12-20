@@ -134,6 +134,10 @@ async function gateMaterials() {
   };
   const choose=async(selector,value)=>ev("const t=document.querySelector("+JSON.stringify(selector)+");t.value="+JSON.stringify(value)+";t.dispatchEvent(new Event('change',{bubbles:true}))");
   await compare(shared,fork);
+  await ev("document.querySelector('details[open] > button').click()");
+  await has('Compare linked documents separately');
+  await ev("document.querySelector('dialog[open] button').click()");
+  log('Comparison help opened in context');
   await has('1 only in B · 1 changed');await has('Only in B · Position 2');
   await summary('Title');await has('Alternate harbour');
   await selectFile(1,other);await click(a,'Compare copies');await has('Different project generations');
@@ -213,7 +217,12 @@ async function gateMaterials() {
   const successor=state(lock);
   await click(a,'Save Changes');await has('Your unsaved draft is still here');
   assert.ok(await a.evaluate("document.querySelector('dialog[open] [role=alert] dl').innerText.includes('Materials')"));
-  assert.ok(await a.evaluate("document.querySelector('dialog[open]').innerText.split('This instance no longer owns the shared lock.').length-1 <= 1"));
+  assert.ok(!await a.evaluate("document.body.innerText.includes('This instance no longer owns the shared lock.')"));
+  await has('Another editor may have taken over');
+  await a.evaluate("document.querySelector('dialog[open] button').click()");
+  await has('Copy unsaved choices or draft text');
+  await a.evaluate("document.querySelector('dialog[open] dialog[open] button').click()");
+  log('Plain ownership warning and contextual chapter recovery help verified');
   await a.evaluate("document.querySelector('dialog[open] [role=alert] details summary').click()");
   assert.ok(await a.evaluate("document.querySelector('dialog[open] [role=alert] details').open"));
   assert.ok(await a.evaluate('document.querySelector(\'textarea[aria-label="Unsaved chapter changes"]\').value.includes("Recovered caption")'));
@@ -394,6 +403,11 @@ async function gateEditorial() {
   await click(a,'Publisher review');
   await click(a,'Record first submission…');
   await has('Back to CH01 publisher review');
+  const publisherDate='fieldset[data-review-dirty] input[placeholder="DD/MM/YYYY"]';
+  await enter(a,publisherDate,'31/02/2026');await has('Check this date.');
+  await enter(a,publisherDate,'19/12/2026');
+  await waitFor(()=>a.evaluate("document.querySelector('fieldset[data-review-dirty] input[type=date]').value==='2026-12-19'"),'publisher calendar');
+  log('Publisher invalid and valid date matched text and calendar');
   await enter(a,'fieldset[data-review-dirty] textarea','Preserve publisher draft');
   await click(a,'Chapters');
   await has('Discard the unsaved review');
@@ -440,7 +454,11 @@ async function gateEditorial() {
   await click(a,'Discard changes');
   await click(a,'Add chapter');
   await enter(a,'dialog[aria-labelledby=chapter-intake-title] input','CH99');
-  await click(a,'Cancel');
+  for (const modifiers of [0,8]) {
+    await a.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers});
+    assert.ok(await a.evaluate("!!document.activeElement.closest('dialog[aria-labelledby=chapter-intake-title]')"));
+  }
+  await a.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await has('Discard the new chapter details');
   await click(a,'Go back');
   assert.equal(await a.evaluate("document.querySelector('dialog[aria-labelledby=chapter-intake-title] input').value"),'CH99');
@@ -737,6 +755,7 @@ async function lostOwnership() {
       })()`));
       fs.renameSync(lock+'.operation',path.join(output,'held-operation'));
       await a.evaluate('document.querySelector(\'[aria-labelledby=stage-intake-title] footer button\').click()');
+      await click(a,'Discard changes');
       await waitFor(()=>a.evaluate('!document.querySelector("#stage-intake-title")'),'cancel intake');
       assert.deepEqual(fs.readFileSync(lock),prior);
       assert.equal(fs.readFileSync(shared,'utf8'),seed);

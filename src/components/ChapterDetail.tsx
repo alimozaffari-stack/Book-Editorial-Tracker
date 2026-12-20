@@ -62,7 +62,7 @@ const SECTION_HEADING_IDS: Record<ChapterPanel, string> = {
 const panelGroups: { label: string; panels: [ChapterPanel, string][] }[] = [
   { label: 'Chapter record', panels: [['details', 'Chapter details'], ['abstract', 'Abstract & bio'], ['materials', 'Figures & permissions']] },
   { label: 'Editorial process', panels: [['editorial-work', 'Editorial work'], ['feedback', 'Feedback & revisions'], ['history', 'Stage history']] },
-  { label: 'Publisher handoff', panels: [['production', 'Finalization'], ['readiness', 'Publisher readiness'], ['publisher-review', 'Publisher review'], ['proofs', 'Proofs']] },
+  { label: 'Publisher handoff', panels: [['production', 'Finalisation'], ['readiness', 'Publisher readiness'], ['publisher-review', 'Publisher review'], ['proofs', 'Proofs']] },
 ];
 
 /** Props for the ChapterDetail component. */
@@ -1071,10 +1071,10 @@ export function ChapterDetail({
                 <ChapterDate label="Date Contacted" name="dateFollowUpContacted" value={formData.dateFollowUpContacted || ''} onChange={updateField} />
               </div>
             </section>
-            {/* Finalization */}
+            {/* Finalisation */}
             <section hidden={activePanel !== 'production'} aria-labelledby="production-heading">
               <h3 id="production-heading" tabIndex={-1} className="scroll-mt-4 text-base font-semibold text-gray-900 mb-4 border-b border-gray-200 pb-2 focus-visible:outline-2 focus-visible:outline-focus">
-                Finalization
+                Finalisation
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <SelectField

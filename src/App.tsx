@@ -165,8 +165,17 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
+  function editorMessage(message: string) {
+    if (/instance .*own.*lock|shared ownership changed|heartbeat failed/i.test(message))
+      return 'Editing stopped. Another editor may have taken over. Keep your draft and reopen the shared file after they finish.';
+    if (/no (shared )?lock exists/i.test(message))
+      return 'Editing stopped. Tracker cannot confirm who is editing this file. Keep your draft and reopen the file.';
+    return message;
+  }
+
   const markSharedOwnershipLost = (message = SHARED_OWNERSHIP_LOST_MESSAGE) => {
     clearSharedHeartbeat();
+    message = editorMessage(message);
     setSharedProjectCanEdit(false);
     setRuntimeError(message);
     if (backendRef.current instanceof SharedFolderTrackerBackend) {
@@ -714,8 +723,9 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     if (token) await window.editorialTracker?.closeProjectRecordContext?.(token);
   };
 
-  const handleProjectChoice = (choice: 'import-csv-json' | 'restore-json-backup' | 'scan-existing-folder') => {
+  const handleProjectChoice = async (choice: 'import-csv-json' | 'restore-json-backup' | 'scan-existing-folder') => {
     if (requirementsDirty) return setRuntimeError(draftWarning);
+    if (reviewPending() && !await leaveReview()) return;
     setProjectSetupFocus(choice === 'restore-json-backup' ? 'restore-json' : choice === 'scan-existing-folder' ? 'scan-folder' : 'import-csv-json');
     setActiveTab('backups');
   };
@@ -840,11 +850,13 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           },
           verifySharedOwnership: (token, instanceId) => {
             if (!window.editorialTracker?.verifySharedProjectLock) throw new Error('Shared lock verification is unavailable.');
-            return window.editorialTracker.verifySharedProjectLock(token, instanceId);
+            return window.editorialTracker.verifySharedProjectLock(token, instanceId)
+              .then(result => result.message ? {...result, message:editorMessage(result.message)} : result);
           },
           saveSharedProjectFile: (token, instanceId, expectedHash, expectedProjectRevision, nextContents) => {
             if (!window.editorialTracker?.saveSharedProjectFile) throw new Error('Shared file saving API is unavailable.');
-            return window.editorialTracker.saveSharedProjectFile(token, instanceId, expectedHash, expectedProjectRevision, nextContents);
+            return window.editorialTracker.saveSharedProjectFile(token, instanceId, expectedHash, expectedProjectRevision, nextContents)
+              .then(result => result.message ? {...result, message:editorMessage(result.message)} : result);
           },
           saveSharedProjectFileAs: (nextContents) => {
             if (!window.editorialTracker?.saveSharedProjectFileAs) throw new Error('Shared file Save As API is unavailable.');
@@ -1100,7 +1112,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                 }}
                 aria-current={activeTab === tab ? 'page' : undefined}
                 data-jump={index+1} aria-keyshortcuts={'Alt+Shift+'+(index+1)} title={label+' · Alt+Shift+'+(index+1)}
-                className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors md:gap-3 md:px-4 md:py-3 ${activeTab === tab
+                className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium md:gap-3 md:px-4 md:py-3 ${activeTab === tab
                   ? 'bg-accent-soft text-accent'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
               >
@@ -1188,7 +1200,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         )}
         {isSharedMode && !sharedProjectCanEdit && sharedProjectLock && sharedProjectLock.instanceId !== sharedInstanceId.current && (
           <div className="px-6 pt-3">
-            <p className="text-sm text-amber-800">Currently editing this file: {sharedProjectLock.editorLabel} (acquired {new Date(sharedProjectLock.acquiredAt).toLocaleString()})</p>
+            <p className="text-sm text-amber-800">Currently editing this file: {sharedProjectLock.editorLabel} (since {new Date(sharedProjectLock.acquiredAt).toLocaleString()})</p>
             <p className="mt-2 text-xs text-amber-900">Last heartbeat {new Date(sharedProjectLock.heartbeatAt).toLocaleString()}. Stay read-only unless all editors have confirmed closure, sync has finished and at least five minutes have passed. A sleeping device may still hold this book.</p>
             <label className="mt-2 block text-xs text-amber-900">
               Type FORCE UNLOCK

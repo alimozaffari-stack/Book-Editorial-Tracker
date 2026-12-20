@@ -501,7 +501,7 @@ main[tabindex="-1"]:focus-visible h1::before, :is(h2,h3)[tabindex="-1"]:focus-vi
   border-inline-start: 4px solid var(--bet-warning-ink);
 }
 .date-warning { color: var(--bet-danger-ink); }
-:is(#help-search, #quick-help-search, #chapter-search-tools input)::-webkit-search-cancel-button { display:none; }
+:is(#help-search, #quick-help-search, #chapter-search-tools input, section[aria-labelledby="rights-index"] input[type="search"])::-webkit-search-cancel-button { display:none; }
 button:disabled { cursor: not-allowed; opacity: .6; }
 dialog nav[aria-label="Chapter sections"] button { min-height: 30px; padding-block: .25rem; }
 :root[data-spacing="compact"] .book-dashboard {

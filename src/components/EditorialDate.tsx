@@ -13,10 +13,11 @@ export function ChapterDate({label, name, value, onChange, max, min, disabled, i
   max?:string; label:string; name:string; value:string; onChange:(name:string,value:string)=>void;
 }) {
   const [touched,setTouched] = useState(false);
+  const [edited,setEdited] = useState(false);
   const iso = feedbackDateForHistory(value);
   const future = !!max && !!iso && iso > max;
   const early = !!min && !!iso && iso < min;
-  const warning = early || future || ((touched || value.length >= 10) && !!value && !iso);
+  const warning = early || future || (edited && (touched || value.length >= 10) && !!value && !iso);
   const id = React.useId();
   const picker = useRef<HTMLInputElement>(null);
   const pickerOpened = useRef(false);
@@ -27,7 +28,7 @@ export function ChapterDate({label, name, value, onChange, max, min, disabled, i
       <input ref={inputRef} disabled={disabled} id={id} aria-label={label} type="text" name={name} value={value} placeholder="DD/MM/YYYY"
         className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2"
         aria-invalid={warning || undefined} aria-describedby={warning ? id+'-hint' : hint}
-        onBlur={()=>setTouched(true)} onChange={e=>onChange(name,e.target.value)} />
+        onBlur={()=>setTouched(true)} onChange={e=>{setEdited(true);onChange(name,e.target.value);}} />
       <span className="relative inline-flex shrink-0">
         <button disabled={disabled} type="button" aria-label={'Choose '+label+' from calendar'}
           className="inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-white text-accent disabled:opacity-50"

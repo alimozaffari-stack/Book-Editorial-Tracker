@@ -53,6 +53,8 @@ export function reviewPending(root: ParentNode = document) {
 
 export function leaveReview(root: ParentNode = document) {
   if (root.querySelector('[data-recording="true"]')) return false;
+  if (root.querySelector('[data-record-link][data-review-dirty="true"]'))
+    return askEditor('Discard the unsaved record link? Attached files will stay in the project folder.');
   return !reviewPending(root) || askEditor('Discard the unsaved review or production entry? Saved records will stay in the book.');
 }
 
