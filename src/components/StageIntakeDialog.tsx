@@ -1,3 +1,4 @@
+import { IsoDate } from './EditorialDate';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChapterStage, ChapterStageRecord } from '../types';
 import { inspectDocx, InspectionResult } from '../utils/docxInspection';
@@ -175,9 +176,7 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
             {(stage === 'revision' || stage === 'feedback-sent') && <label className="block text-sm font-medium">Round
               <input ref={roundRef} type="number" min={stage === 'feedback-sent' ? 0 : 1} step="1" value={round} onChange={event => setRound(event.target.value)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
             </label>}
-            <label className="block text-sm font-medium">{feedbackOnly ? 'Date feedback sent' : 'Effective date'}
-              <input ref={dateRef} type="date" value={date} onChange={event => setDate(event.target.value)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
-            </label>
+            <IsoDate label={feedbackOnly ? 'Date feedback sent' : 'Effective date'} inputRef={dateRef} value={date} onChange={setDate} disabled={busy} />
             {!feedbackOnly && <label className="block text-sm font-medium">Word count
               <input ref={wordsRef} type="number" min="0" step="1" value={words} onChange={event => setWords(event.target.value)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
             </label>}

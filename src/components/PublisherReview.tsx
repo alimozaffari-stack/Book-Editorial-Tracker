@@ -1,3 +1,5 @@
+import { askEditor, resumeEntry, useDraftProtection } from './useDecision';
+import { IsoDate, today, invalidEntry } from './EditorialDate';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatStageEffectiveDate } from '../domain/chapterStageHistory';
 import { publisherDocument } from '../domain/manuscriptCompiler';
@@ -30,7 +32,7 @@ interface SubmissionChoice { chapterId: string; title: string; file?: string }
 function PublisherReviewAction({ kind, revision, onRecord, events, roster = [], historicalRoster = [], chapterId, unavailable, actionTitle, openEntry, children }: {
   kind: PublisherCommand['kind'];
   revision: number;
-  onRecord: NonNullable<PublisherReviewAccess['onRecord']>;
+  onRecord: PublisherReviewAccess['onRecord'];
   events: readonly PublisherEvent[];
   roster?: readonly SubmissionChoice[];
   historicalRoster?: readonly SubmissionChoice[];
@@ -46,6 +48,8 @@ function PublisherReviewAction({ kind, revision, onRecord, events, roster = [], 
   const [chapterIds, setChapterIds] = useState<string[]>([]);
   const [historical, setHistorical] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [dirty,setDirty] = useState(false);
+  useDraftProtection(dirty || saving);
   const [error, setError] = useState('');
   const dateRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -66,9 +70,9 @@ function PublisherReviewAction({ kind, revision, onRecord, events, roster = [], 
   const minimumDate = command ? publisherMinimumDate(events, command) : '';
 
   useEffect(() => {
-    if (!openEntry || handledRequest.current === openEntry) return;
+    if (dirty || saving || !openEntry || handledRequest.current === openEntry) return;
     handledRequest.current = openEntry;
-    if (!unavailable) setBaseline(revision);
+    if (onRecord && !unavailable) setBaseline(revision);
     setEffectiveOn('');
     setNote('');
     setChapterIds([]);
@@ -78,6 +82,7 @@ function PublisherReviewAction({ kind, revision, onRecord, events, roster = [], 
   }, [openEntry, revision, unavailable]);
 
   function closeEntry(restoreFocus: boolean) {
+    setDirty(false);
     setBaseline(undefined);
     setEffectiveOn('');
     setNote('');
@@ -88,9 +93,14 @@ function PublisherReviewAction({ kind, revision, onRecord, events, roster = [], 
   }
 
   async function record() {
-    if (baseline === undefined || saving || unavailable) return;
+    if (!onRecord || baseline === undefined || saving || unavailable) return;
     if (baseline !== revision) {
       setError('This project changed while the entry was open. Cancel and reopen the entry to review the current state.');
+      return;
+    }
+    if (invalidEntry(effectiveOn)) {
+      setError('Enter a valid date no later than today or leave it blank.');
+      dateRef.current?.focus();
       return;
     }
     if (effectiveOn && minimumDate && effectiveOn < minimumDate) {
@@ -116,20 +126,22 @@ function PublisherReviewAction({ kind, revision, onRecord, events, roster = [], 
     }
   }
 
+  if (!onRecord && baseline === undefined) return null;
   if (baseline === undefined) return <div className="space-y-2">
-    <button ref={triggerRef} type="button" className={actionButton} disabled={Boolean(unavailable)} onClick={() => {
+    <button ref={triggerRef} type="button" className={actionButton} disabled={Boolean(unavailable)} onClick={event => {
+      if (resumeEntry(event.currentTarget)) return;
       setBaseline(revision);
       requestAnimationFrame(() => dateRef.current?.focus());
     }}>{title}</button>
     {unavailable && <p className="text-sm text-gray-700">{unavailable}</p>}
   </div>;
 
-  return <fieldset disabled={saving} className="space-y-3 rounded-lg border border-gray-300 p-4">
+  return <fieldset data-review-dirty={dirty || saving} data-recording={saving} onChangeCapture={()=>setDirty(true)} disabled={saving} className="space-y-3 rounded-lg border border-gray-300 p-4">
     <legend className="px-1 text-sm font-semibold">{title}</legend>
+    {dirty && <p role="status">Unsaved entry · Record or cancel before leaving.</p>}
+    {!onRecord && <p role="alert">Editing stopped. Copy this entry before leaving.</p>}
     {children}
-    <label className="block text-sm font-medium">{labels.date}
-      <input ref={dateRef} type="date" min={minimumDate} value={effectiveOn} aria-describedby={dateHelpId} onChange={event => setEffectiveOn(event.target.value)} className={field} />
-    </label>
+    <IsoDate label={labels.date} inputRef={dateRef} min={minimumDate} max={today()} hint={dateHelpId} value={effectiveOn} onChange={setEffectiveOn} />
     <p id={dateHelpId} className="text-sm text-gray-600">Leave the date blank if it is unknown.</p>
     <label className="block text-sm font-medium">{noteLabel}
       <textarea rows={3} maxLength={4000} value={note} onChange={event => setNote(event.target.value)} className={field} />
@@ -164,8 +176,8 @@ function PublisherReviewAction({ kind, revision, onRecord, events, roster = [], 
     {error && <p role="alert" className="break-words text-sm text-red-800">{error}</p>}
     {unavailable && <p className="text-sm text-gray-700">{unavailable}</p>}
     <div className="flex flex-wrap items-center gap-3">
-      <button type="button" className={actionButton} disabled={Boolean(unavailable) || (kind === 'first-submission' && !chapterIds.length)} onClick={() => void record()}>{saving ? 'Recording…' : title}</button>
-      <button type="button" className={textButton} onClick={() => closeEntry(true)}>Cancel entry</button>
+      <button type="button" className={actionButton} disabled={!onRecord || Boolean(unavailable) || (kind === 'first-submission' && !chapterIds.length)} onClick={() => void record()}>{saving ? 'Recording…' : title}</button>
+      <button type="button" className={textButton} onClick={async () => { if (!dirty || await askEditor('Discard this publisher entry?')) closeEntry(true); }}>Cancel entry</button>
     </div>
   </fieldset>;
 }
@@ -276,14 +288,14 @@ export function PublisherReview({ events, revision, onRecord, chapters, onOpenCh
         <button type="button" className={textButton} onClick={event => onOpenChapter(chapter, event.currentTarget, 'readiness')}>{chapter.id} · {chapter.title}</button>
       </li>)}</ul>
     </div>}
-    {onRecord && <PublisherReviewAction key={`${state.round}-${kind}`} kind={kind} revision={revision} onRecord={onRecord} events={events}
+    {<PublisherReviewAction key={`${state.round}-${kind}`} kind={kind} revision={revision} onRecord={onRecord} events={events}
       openEntry={kind === 'first-submission' ? openEntry : undefined}
       historicalRoster={kind === 'first-submission' ? chapters.map(chapter => ({ chapterId: chapter.id, title: chapter.title, file: chapter.manuscriptReadyFile })) : undefined}
       roster={kind === 'first-submission' ? accepted.map(chapter => ({ chapterId: chapter.id, title: chapter.title })) : state.sent.filter(row => chaptersById.has(row.chapterId))} unavailable={unavailable}>
       {kind === 'first-submission' && <p className="text-sm text-gray-600">Confirm that the volume was submitted to the publisher. The entry saves your selected roster and any recorded file evidence.</p>}
       {kind === 'resubmission' && <p className="text-sm text-gray-600">Record the date you resubmitted the volume to the publisher.</p>}
     </PublisherReviewAction>}
-    {onRecord && state.feedback && <PublisherReviewAction
+    {state.feedback && <PublisherReviewAction
       key={`${state.round}-additional`} kind="feedback" actionTitle="Record additional publisher feedback" revision={revision} onRecord={onRecord}
       roster={state.sent.filter(row => chaptersById.has(row.chapterId))} events={events} />}
     <ReviewHistory events={events} />
@@ -323,13 +335,13 @@ export function ChapterPublisherReview({ events, revision, onRecord, chapter, ha
       <button type="button" className={textButton} onClick={onOpenReadiness}>Review publisher readiness</button>
       <button type="button" className={textButton} onClick={onOpenEditorialWork}>Review editorial work</button>
     </div>}
-    {onRecord && reopened && !signed && <PublisherReviewAction
+    {reopened && !signed && <PublisherReviewAction
       key={`${state.round}-${corrected ? 'sign-off' : 'correction'}`} kind={corrected ? 'sign-off' : 'correction'}
       revision={revision} onRecord={onRecord} chapterId={chapter.id} events={events} unavailable={blocked}>
       {corrected && <p className="text-sm text-gray-600">Sign off the correction to restore acceptance for the publisher manuscript.</p>}
       {corrected && !publisherDocument(chapter) && <p className="text-sm text-gray-700">This sign-off will have incomplete file evidence.</p>}
     </PublisherReviewAction>}
-    {onRecord && reopened && corrected && !signed && signature && <PublisherReviewAction
+    {reopened && corrected && !signed && signature && <PublisherReviewAction
       kind="correction" actionTitle="Record another correction" revision={revision} onRecord={onRecord}
       chapterId={chapter.id} events={events} unavailable={hasEditableChanges ? 'Save your chapter changes before recording the correction.' : undefined} />}
     <ReviewHistory events={chapterEvents} chapterId={chapter.id} />

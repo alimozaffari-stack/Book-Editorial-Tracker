@@ -1,31 +1,65 @@
-import { useRef, useState } from 'react';
+import { useEffect } from 'react';
 
-export function useDecision() {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [prompt,setPrompt] = useState({question:'', action:''});
-  const resolve = useRef<((accepted:boolean)=>void) | null>(null);
-  function ask(question:string, action:string) {
-    if (!dialog.current || resolve.current) return Promise.resolve(false);
-    setPrompt({question,action});
-    return new Promise<boolean>(done => {
-      resolve.current = done;
-      dialog.current!.showModal();
-    });
-  }
-  function finish(accepted:boolean) {
-    const done = resolve.current;
-    resolve.current = null;
-    dialog.current?.close();
-    done?.(accepted);
-  }
-  const decision = <dialog ref={dialog} role="alertdialog" aria-label="Confirm changes" aria-describedby="decision-question"
-    className="m-auto w-[min(90vw,28rem)] rounded-xl bg-white p-5 text-sm shadow-xl backdrop:bg-black/40"
-    onCancel={event=>{event.stopPropagation(); event.preventDefault(); finish(false);}}>
-    <p id="decision-question" className="mb-5 leading-relaxed">{prompt.question}</p>
-    <div className="flex flex-wrap justify-end gap-3">
-      <button type="button" className="rounded-md bg-accent px-3 py-2 font-semibold text-white" onClick={()=>finish(false)}>Go back</button>
-      <button type="button" className="rounded-md border border-red-300 px-3 py-2 font-semibold text-red-800" onClick={()=>finish(true)}>{prompt.action}</button>
-    </div>
-  </dialog>;
-  return {ask,decision};
+// Also used by the save-retry callback, outside a component render.
+export function askEditor(question: string, action = 'Discard changes', safe = 'Go back'): Promise<boolean> {
+  if (document.querySelector('dialog[data-decision]')) return Promise.resolve(false);
+  const dialog = document.createElement('dialog');
+  dialog.dataset.decision = '';
+  dialog.setAttribute('role','alertdialog');
+  dialog.setAttribute('aria-label','Confirm changes');
+  dialog.setAttribute('aria-describedby','decision-question');
+  dialog.className = 'm-auto w-[min(90vw,28rem)] rounded-xl bg-white p-5 text-sm shadow-xl backdrop:bg-black/40';
+  const prompt = document.createElement('p');
+  prompt.id = 'decision-question';
+  prompt.className = 'mb-5 leading-relaxed';
+  prompt.textContent = question;
+  const buttons = document.createElement('div');
+  buttons.className = 'flex flex-wrap justify-end gap-3';
+  dialog.append(prompt, buttons);
+  return new Promise(resolve => {
+    function finish(accepted: boolean) {
+      dialog.close();
+      dialog.remove();
+      resolve(accepted);
+    }
+    for (const accepted of [false,true]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'rounded-md px-3 py-2 font-semibold ' + (accepted
+        ? 'border border-red-300 text-red-800' : 'bg-accent text-white');
+      button.textContent = accepted ? action : safe;
+      button.onclick = () => finish(accepted);
+      buttons.append(button);
+    }
+    dialog.oncancel = event => { event.preventDefault(); finish(false); };
+    dialog.onkeydown = event => event.stopPropagation();
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+export function useDraftProtection(dirty:boolean) {
+  useEffect(()=>{
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {event.preventDefault(); event.returnValue = '';};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[dirty]);
+}
+
+export function reviewPending(root: ParentNode = document) {
+  return !!root.querySelector('[data-review-dirty="true"]');
+}
+
+export function leaveReview(root: ParentNode = document) {
+  if (root.querySelector('[data-recording="true"]')) return false;
+  return !reviewPending(root) || askEditor('Discard the unsaved review or production entry? Saved records will stay in the book.');
+}
+
+export function resumeEntry(trigger: HTMLElement) {
+  const entry = trigger.closest('section')?.querySelector<HTMLElement>('fieldset[data-review-dirty]');
+  if (!entry) return false;
+  entry.querySelector<HTMLElement>('input:not(:disabled),button:not(:disabled)')?.focus();
+  entry.scrollIntoView({block:'nearest'});
+  return true;
 }

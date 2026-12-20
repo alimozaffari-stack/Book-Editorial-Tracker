@@ -1,3 +1,4 @@
+import { IsoDate } from './EditorialDate';
 import { Chapter } from "../types";
 import { applyStageHistoryProjections } from "../domain/chapterStageHistory";
 import { deriveChapterProgress } from "../domain/chapterProgress";
@@ -237,18 +238,8 @@ export function ProjectImportPreview({
                         )}
                         {entry.record && (
                           <div className="flex gap-1">
-                            <input
-                              type="date"
-                              value={entry.record.effectiveOn}
-                              disabled={busy}
-                              onChange={(event) =>
-                                onRecordChange(entry.file.relativePath, {
-                                  effectiveOn: event.target.value,
-                                })
-                              }
-                              aria-label="Effective date"
-                              className="rounded border p-1"
-                            />
+                            <IsoDate label="Effective date" value={entry.record.effectiveOn} disabled={busy}
+                              onChange={effectiveOn=>onRecordChange(entry.file.relativePath,{effectiveOn})} />
                             <input
                               type="number"
                               min="0"

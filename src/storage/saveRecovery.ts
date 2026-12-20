@@ -10,7 +10,7 @@ export interface SaveResult {
 
 export interface RecoveryApi {
   readCurrentProject?(token: string, instanceId?: string): Promise<string>;
-  confirmRetry?(message: string): boolean;
+  confirmRetry?(message: string): boolean | Promise<boolean>;
 }
 
 // Retry the already serialized candidate, never the command that created it.
@@ -24,7 +24,7 @@ export async function saveCandidate(api: RecoveryApi, token: string, contents: s
       result = { ok: false, code: 'unknown', message: error instanceof Error ? error.message : 'No save confirmation received.' };
     }
     if (result.ok && result.hash) return result;
-    if (result.code === 'transient-io' && api.confirmRetry?.(result.message)) continue;
+    if (result.code === 'transient-io' && await api.confirmRetry?.(result.message)) continue;
     if (result.code && result.code !== 'unknown') return result;
 
     // A lost IPC reply may follow a successful replacement. Matching the entire

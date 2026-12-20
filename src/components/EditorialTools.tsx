@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { QuickHelp } from './ProjectHelpView';
 import { ChapterDate, displayDate } from './EditorialDate';
 import { feedbackDateForHistory } from '../utils/submissionUtils';
-import { useDecision } from './useDecision';
+import { askEditor as ask } from './useDecision';
 import type { Chapter, ProjectRecordLink, ProjectState } from '../types';
 import { correspondenceFor, fillTemplate, loadTemplate, saveTemplate, projectBrief, recordSent, renderBrief, templates } from '../domain/editorialTools';
 import { isPublisherEligible } from '../domain/publisherAcceptance';
@@ -13,6 +13,7 @@ export interface EditorialAccess {
   project: ProjectState;
   revision: number;
   editable: boolean;
+  ownershipLost?:boolean;
   saveCheck?: (chapter: Chapter, revision: number) => Promise<void>;
   save: (links: readonly ProjectRecordLink[], revision: number) => Promise<void>;
   pick?: () => Promise<string | undefined>;
@@ -46,7 +47,7 @@ export function EditorialTools(props: Props) {
   </div>;
 }
 
-function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard}: Props & {
+function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard}: Props & {
   mode: 'brief'|'letters'; close: ()=>void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -57,12 +58,14 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
   const [selection,setSelection] = useState({kind:0,text:templates[0].text,acceptance:templates[0].acceptance});
   const {kind,text:template,acceptance} = selection;
   const [due,setDue] = useState('');
-  const {ask,decision} = useDecision();
   const lastOpen = useRef(-1);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const [copyMessage,setCopyMessage] = useState('');
   function nextOpen() {
     const options = Array.from(dialog.current?.querySelectorAll<HTMLSelectElement>('select[data-requirement]:enabled') ?? [])
       .filter(item=>!item.value || item.value==='required');
     const next = options.find(item=>Number(item.dataset.requirement)>lastOpen.current) ?? options[0];
+    if (!next && changeCount) saveButton.current?.focus();
     if (!next) return setMessage(changeCount ? 'No open requirements remain in this chapter. Save or cancel before continuing.' : 'No open requirements left to edit.');
     lastOpen.current = Number(next.dataset.requirement);
     next.focus({preventScroll:true});
@@ -158,10 +161,9 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     className="editorial-dialog m-auto max-h-[90vh] w-[min(94vw,60rem)] rounded-xl bg-white text-gray-900 shadow-xl backdrop:bg-black/40">
     <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-5 py-3">
       <h2 id="editorial-title" className="mr-auto text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
-      <QuickHelp topic={mode==='brief'?'requirements':'correspondence'} />
+      <QuickHelp topic={blocked ? 'editing stopped' : mode==='brief'?'requirements':'correspondence'} />
       <button type="button" className={button} disabled={busy} data-return onClick={dismiss}>{dashboard ? 'Back to Dashboard' : 'Back to Tasks'}</button>
     </header>
-    {decision}
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
       {mode==='brief' ? <>
         <p>Includes all saved chapters. Check internal notes and names before sharing.</p>
@@ -175,11 +177,19 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <button disabled={changeCount > 0} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
         </div>
         {!changeCount && <p className="sticky top-[var(--brief-header)] z-[2] bg-white" role="status">{message}</p>}
-        {pending && blocked && <div ref={recovery} tabIndex={-1} role="alert" className="scroll-mt-24 rounded-lg border p-4">
+        {pending && blocked && <div ref={recovery} tabIndex={-1} role="alert" className="recovery-notice scroll-mt-24 rounded-lg border p-4">
           <h3 className="font-semibold">Unsaved requirements · {pending.chapterId}</h3>
-          <p>Editing stopped or the book changed. Copy these choices before closing. The table below shows saved records.</p>
+          <p>{ownershipLost ? 'Editing stopped. You no longer have editing access to the shared file. Reopen it after the other editor finishes.' : editable ? 'The saved book changed. Reopen the brief to review the latest version.' : 'Editing stopped. The project is read-only. Check the file before reopening.'} Copy these choices before closing. The table below shows saved records.</p>
           <ul className="my-2 list-disc pl-5">{Object.entries(pending.changes).map(([row,value]) =>
             <li key={row}>{pending.source[Number(row)].label} · {checkLabels[value]}</li>)}</ul>
+          <button className={primary+' mr-3'} onClick={async()=>{
+            try {
+              await navigator.clipboard.writeText([pending.chapterId,...Object.entries(pending.changes).map(([row,value]) =>
+                pending.source[Number(row)].label+' · '+checkLabels[value])].join('\n'));
+              setCopyMessage('Choices copied. Paste them into a separate note before closing.');
+            } catch { setCopyMessage('Select the choices above and press Ctrl+C to copy them.'); }
+          }}>Copy unsaved choices</button>
+          <span role="status">{copyMessage}</span>
           <button className={button} onClick={async()=>{if (await discard()) {setPending(undefined); setMessage('');}}}>Discard unsaved choices</button>
         </div>}
         {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
@@ -188,7 +198,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           {checks ? <>
             <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save all changes for one chapter together. Individual permissions stay unchanged.</p>
             {pending && editable && pending.revision === revision && saveCheck && <div className="sticky top-[var(--brief-header)] z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
-              {changeCount > 0 && message && <p className="basis-full" role="alert">{message}</p>}
+              {changeCount > 0 && message && <p className="basis-full" role={message.startsWith('No open requirements') ? 'status' : 'alert'}>{message}</p>}
               <span role="status" className="mr-auto font-medium">{pending.chapterId} · {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'}</span>
               {changeCount > 0 && <button type="button" className={button} onClick={nextOpen}>Next open requirement in {pending.chapterId}</button>}
               <button className={button} disabled={!pending.past.length} onClick={() => {
@@ -200,7 +210,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                 setPending({...pending, changes:pending.future[0], past:[...pending.past,pending.changes], future:pending.future.slice(1)});
               }}>Redo</button>
               <button className={button} onClick={async()=>{ if (await discard()) { setPending(undefined); setMessage(''); } }}>{changeCount === 1 ? 'Cancel change' : 'Cancel changes'}</button>
-              <button className={primary} disabled={!changeCount} onClick={()=>run(async()=>{
+              <button ref={saveButton} className={primary} disabled={!changeCount} onClick={()=>run(async()=>{
                 const edits = Object.entries(pending.changes).map(([row,value])=>({check:checks[Number(row)],value}));
                 const first = edits[0].check;
                 const next = edits.reduce((current,{check,value})=>{

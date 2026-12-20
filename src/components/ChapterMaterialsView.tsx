@@ -1,3 +1,4 @@
+import { askEditor } from './useDecision';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Chapter } from '../types';
 import { chapterMaterialsError, permissionStatuses, sameEditableChapterField } from '../domain/chapterMaterials';
@@ -37,8 +38,8 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
     }
   }, [draft]);
 
-  const select = (id: string, fromLink = false) => {
-    if (changed && !window.confirm('Discard unsaved tracker changes? Any files already uploaded stay in the materials folder.')) return;
+  const select = async (id: string, fromLink = false) => {
+    if (changed && !await askEditor('Discard unsaved tracker changes? Any files already uploaded stay in the materials folder.')) return;
     const chapter = chapters.find(row => row.id === id) ?? null;
     setDraft(chapter);
     setBase(chapter);

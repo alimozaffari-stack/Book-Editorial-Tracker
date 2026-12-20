@@ -1,3 +1,4 @@
+import { askEditor } from './useDecision';
 import React, { useState } from 'react';
 import type { ChapterMaterial, ContributorDeclaration } from '../types';
 import { chapterMaterialUrl, materialKinds, MAX_CHAPTER_MATERIALS, MAX_CONTRIBUTOR_DECLARATIONS, permissionStatuses } from '../domain/chapterMaterials';
@@ -98,7 +99,7 @@ export function ChapterMaterialsSection({ materials, declarations, editable, dis
             <textarea className={fieldClass} rows={2} value={row.permissionNotes} maxLength={2000} onChange={e => updateMaterial(row.id, { permissionNotes: e.target.value })} />
           </label>
         </div>
-        {editable && <button type="button" className={`${buttonClass} remove-record`} onClick={() => onMaterials(materials.filter(item => item.id !== row.id))}>Remove item from tracker</button>}
+        {editable && <button type="button" className={`${buttonClass} remove-record`} onClick={async () => await askEditor("Remove this item from the chapter draft? Files on disk will stay in place.", "Remove item") && onMaterials(materials.filter(item => item.id !== row.id))}>Remove item from tracker</button>}
       </fieldset>)}
       {editable && <button type="button" className={buttonClass} disabled={materials.length >= MAX_CHAPTER_MATERIALS}
         onClick={() => onMaterials([...materials, { id: globalThis.crypto.randomUUID(), kind: 'figure', label: '', reference: '', caption: '', credit: '', permissionStatus: 'not-reviewed', permissionReference: '', permissionNotes: '' }])}>Add photo, figure or table</button>}
@@ -127,7 +128,7 @@ export function ChapterMaterialsSection({ materials, declarations, editable, dis
             </div>
           </div>
         </div>
-        {editable && <button type="button" className={`${buttonClass} remove-record`} onClick={() => onDeclarations(declarations.filter(item => item.id !== row.id))}>Remove declaration from tracker</button>}
+        {editable && <button type="button" className={`${buttonClass} remove-record`} onClick={async () => await askEditor("Remove this declaration from the chapter draft? Files on disk will stay in place.", "Remove declaration") && onDeclarations(declarations.filter(item => item.id !== row.id))}>Remove declaration from tracker</button>}
       </fieldset>)}
       {editable && <button type="button" className={buttonClass} disabled={declarations.length >= MAX_CONTRIBUTOR_DECLARATIONS}
         onClick={() => onDeclarations([...declarations, { id: globalThis.crypto.randomUUID(), contributor: '', reference: '' }])}>Add contributor declaration</button>}

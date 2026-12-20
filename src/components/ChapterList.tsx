@@ -1,3 +1,4 @@
+import { askEditor } from './useDecision';
 import { chapterTasks } from '../domain/remainingTasks';
 import { projectOverview } from '../domain/projectOverview';
 import { publisherAcceptanceLabel } from '../domain/publisherAcceptance';
@@ -203,7 +204,7 @@ export function ChapterList({
       selectedChapters.length === 1
         ? `Delete ${selectedChapters[0].id}: ${selectedChapters[0].title}? This removes its tracker record.`
         : `Delete ${selectedChapters.length} selected chapters? This removes their tracker records.`;
-    if (!window.confirm(message + " You can undo this while the project is open.")) return;
+    if (!await askEditor(message + " You can undo this while the project is open.", "Delete selection")) return;
     await deleteChapters(selectedChapters);
   };
 
@@ -325,17 +326,17 @@ export function ChapterList({
         <button type="button" onClick={event => onEdit(chapter, event.currentTarget)}
           className="inline-flex items-center justify-center rounded-lg p-2 text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           title={canEdit ? "Edit chapter" : "Open chapter"} aria-label={canEdit ? `Edit ${chapter.id}` : `Open ${chapter.id}`}>
-          {canEdit ? <Edit className="h-4 w-4" /> : <History className="h-4 w-4" />}
+          {canEdit ? <Edit className="h-4 w-4" /> : <History className="h-4 w-4" />}<span className="ml-1 text-sm">{canEdit ? "Edit" : "Open"}</span>
         </button>
         {canDelete && (
           <button type="button" onClick={async () => {
-            if (window.confirm(`Delete ${chapter.id}: ${chapter.title}? This removes its tracker record.`)) {
+            if (await askEditor(`Delete ${chapter.id}: ${chapter.title}? This removes its tracker record.`, "Delete chapter")) {
               await deleteChapters([chapter]);
             }
           }} disabled={deleteBusy}
             className="inline-flex items-center justify-center rounded-lg p-2 text-gray-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
             title="Delete chapter" aria-label={`Delete ${chapter.id}`}>
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" /><span className="ml-1 text-sm">Delete</span>
           </button>
         )}
       </div>
@@ -379,7 +380,7 @@ export function ChapterList({
       <header className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2 lg:mb-4 lg:gap-3 lg:pb-4">
         <h1 className="text-2xl font-semibold text-gray-900">Chapters</h1>
         <button type="button" className="chapter-tools-toggle rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium" aria-expanded={toolsOpen} aria-controls="chapter-actions chapter-search-tools" onClick={() => setToolsOpen(value => !value)}>{toolsOpen ? 'Hide chapter tools' : 'Search & tools'}</button>
-        <div id="chapter-actions" className="flex flex-wrap items-center gap-2">
+        <div id="chapter-actions" className="flex flex-wrap items-center gap-2 lg:justify-end">
           <button ref={compileButton} type="button" onClick={event => openCompiler(event.currentTarget)} disabled={chapters.length === 0} aria-describedby={chapters.length === 0 ? "chapter-list-empty-help" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50">
             <BookOpen className="h-4 w-4" /> Compile Manuscript
           </button>
@@ -392,7 +393,7 @@ export function ChapterList({
 
       {chapters.length > 0 && (
         <div id="chapter-search-tools" className="mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 lg:mb-3">
-          <label className="block min-w-0 basis-full text-sm font-medium text-gray-700 sm:min-w-56 sm:max-w-xs sm:flex-[1_1_14rem]">
+          <label className="block min-w-0 basis-full text-sm font-medium text-gray-700 sm:min-w-56 sm:max-w-md sm:flex-[1_1_14rem]">
             Find chapters
             <input
               type="search"
@@ -410,6 +411,7 @@ export function ChapterList({
               type="button"
               onClick={() => {
                 setSearch("");
+                document.querySelector<HTMLInputElement>('#chapter-search-tools input[type=search]')?.focus();
                 setSelectedIds(new Set());
               }}
               className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
@@ -479,7 +481,7 @@ export function ChapterList({
                 setBatchField(event.target.value as keyof Chapter);
                 setBatchValue("");
               }}
-              className="px-3 py-2 border border-indigo-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white"
+              className="px-3 py-2 border border-indigo-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus-visible:outline-2 focus-visible:outline-focus bg-white"
             >
               <option value="">Select field to update...</option>
               <option value="initialAbstractSubmitted">

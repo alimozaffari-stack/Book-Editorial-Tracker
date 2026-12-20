@@ -135,7 +135,7 @@ async function gateMaterials() {
   const choose=async(selector,value)=>ev("const t=document.querySelector("+JSON.stringify(selector)+");t.value="+JSON.stringify(value)+";t.dispatchEvent(new Event('change',{bubbles:true}))");
   await compare(shared,fork);
   await has('1 only in B · 1 changed');await has('Only in B · Position 2');
-  await summary('title');await has('Alternate harbour');
+  await summary('Title');await has('Alternate harbour');
   await selectFile(1,other);await click(a,'Compare copies');await has('Different project generations');
   assert.ok(!await a.evaluate("document.body.innerText.includes('Alternate harbour')"));
   await selectFile(1,file);await click(a,'Compare copies');await has('Byte-identical snapshots.');
@@ -309,11 +309,9 @@ async function gateEditorial() {
   assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText.includes('Record sent')).disabled"));
   await ev("d.querySelector('input[type=checkbox]').click()");
   async function confirmCompatibility() {
-    const action=click(a,'Record sent message');
-    const warning=await waitFor(()=>a.dialogs.shift(),'older reader warning');
-    assert.match(warning.message,/v0\.6\.2 cannot open/);
-    await a.send('Page.handleJavaScriptDialog',{accept:true});
-    await action;
+    await click(a,'Record sent message');
+    await has('v0.6.2 cannot open');
+    await click(a,'Save recovery copy');
   }
   await confirmCompatibility();
   nativeAction(a,'cancel');
@@ -521,7 +519,7 @@ async function workflows(a,b,owner,candidate) {
   await enter(b,'#project-editor-name','Reviewer');
   assert.equal((await a.api('acquireSharedProjectLock',a.token,'Alpha',owner)).ok,true);
   await click(b,'Shared.betp.json');
-  await waitFor(()=>b.evaluate("document.body.innerText.includes('Current shared lock owner: Alpha')"),'visible shared owner');
+  await waitFor(()=>b.evaluate("document.body.innerText.includes('Currently editing this file: Alpha')"),'visible shared owner');
   await click(b,'Project & Help');
   await waitFor(()=>b.evaluate("document.body.innerText.includes('Publisher requirements')"),'read-only details');
   assert.equal(await b.evaluate("document.body.innerText.includes('Edit publisher requirements')"),false);
@@ -577,15 +575,13 @@ async function workflows(a,b,owner,candidate) {
       blocker.stdout.once('data',resolve);
       blocker.once('exit',()=>reject(Error('Could not hold the test file')));
     });
-    const saving=click(a,'Save requirements');
-    const dialog=await waitFor(()=>a.dialogs.shift(),'retry confirmation',7000);
-    assert.match(dialog.message,/Retry this exact edit/);
+    await click(a,'Save requirements');
+    await waitFor(()=>a.evaluate("document.body.innerText.includes('Retry this exact edit')"),'retry confirmation',7000);
     assert.equal(fs.readFileSync(file,'utf8'),candidate);
     const released=new Promise(resolve=>blocker.once('exit',resolve));
     blocker.stdin.end('\n');
     await released;
-    await a.send('Page.handleJavaScriptDialog',{accept:true});
-    await saving;
+    await click(a,'Retry save');
   } finally {
     blocker.stdin.end();
   }

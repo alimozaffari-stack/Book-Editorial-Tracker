@@ -1,3 +1,4 @@
+import { askEditor, useDraftProtection } from './useDecision';
 import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Chapter } from "../types";
@@ -40,21 +41,23 @@ export function ChapterIntake({
   const contributorRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
 
-  const close = () => {
-    if (busy) return;
+  const modal = useRef<HTMLDialogElement>(null);
+  const dirty = open && Object.values(form).some(Boolean);
+  useDraftProtection(dirty || busy);
+  const close = async () => {
+    if (busy || (dirty && !await askEditor('Discard the new chapter details?'))) return;
+    setForm(emptyForm);
     setOpen(false);
-    window.setTimeout(() => triggerRef.current?.focus(), 0);
+    triggerRef.current?.focus();
   };
 
   useEffect(() => {
-    if (!open) return;
+    const dialog = modal.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
     idRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) close();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, busy]);
+    return () => dialog.close();
+  }, [open]);
 
   const create = async () => {
     if (!form.id.trim() || !form.title.trim() || !form.contributorName.trim()) {
@@ -92,7 +95,7 @@ export function ChapterIntake({
       setMessage(`Chapter ${form.id.trim()} added.`);
     } catch {
       setMessage(
-        "Could not save the chapter. Check your connection and try again.",
+        "Could not save the chapter. Check that the project file is available and writable and try again.",
       );
     } finally {
       setBusy(false);
@@ -121,7 +124,7 @@ export function ChapterIntake({
       )}
 
       {open && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="chapter-intake-title">
+        <dialog ref={modal} className="m-auto w-[min(96vw,48rem)] rounded-2xl bg-white backdrop:bg-black/50" aria-labelledby="chapter-intake-title" onCancel={event=>{event.preventDefault(); void close();}}>
           <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
             <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-3 sm:px-6">
               <div>
@@ -230,7 +233,7 @@ export function ChapterIntake({
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </>
   );

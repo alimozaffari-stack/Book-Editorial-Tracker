@@ -1,3 +1,5 @@
+import { askEditor, resumeEntry, useDraftProtection } from './useDecision';
+import { IsoDate, today, invalidEntry } from './EditorialDate';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatStageEffectiveDate } from '../domain/chapterStageHistory';
 import type { ProofCorrectionInput, ProofReviewInput, TypesetProofInput } from '../domain/proofProduction';
@@ -32,7 +34,9 @@ interface ProofEntryValues {
   reference: string;
 }
 
-function ProofEntry({ label, revision, onSave, disabledReason, referenceLabel, onComplete, withNote = false, children }: {
+function ProofEntry({ minimum, onCancel, label, revision, onSave, disabledReason, referenceLabel, onComplete, withNote = false, children }: {
+  minimum?: string;
+  onCancel?: () => void;
   label: string;
   revision: number;
   onSave: (values: ProofEntryValues, revision: number) => Promise<void>;
@@ -47,11 +51,14 @@ function ProofEntry({ label, revision, onSave, disabledReason, referenceLabel, o
   const [note, setNote] = useState('');
   const [reference, setReference] = useState('');
   const [saving, setSaving] = useState(false);
+  const [dirty,setDirty] = useState(false);
+  useDraftProtection(dirty || saving);
   const [error, setError] = useState('');
   const dateInput = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
   const closeEntry = () => {
+    setDirty(false);
     setBaseline(undefined);
     setEffectiveOn('');
     setNote('');
@@ -61,6 +68,11 @@ function ProofEntry({ label, revision, onSave, disabledReason, referenceLabel, o
 
   const save = async () => {
     if (baseline === undefined || saving || disabledReason) return;
+    if (invalidEntry(effectiveOn, minimum)) {
+      setError('Check the proof date against the preceding events and today, or leave it blank.');
+      dateInput.current?.focus();
+      return;
+    }
     if (baseline !== revision) {
       setError('The project changed while this entry was open. Cancel and reopen the entry to review the current record.');
       return;
@@ -80,17 +92,16 @@ function ProofEntry({ label, revision, onSave, disabledReason, referenceLabel, o
   };
 
   if (baseline === undefined) return <button ref={trigger} type="button" className="rounded-lg border border-accent bg-white px-4 py-2 text-sm font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"
-    disabled={Boolean(disabledReason)} onClick={() => {
+    disabled={Boolean(disabledReason)} onClick={event => {
+      if (resumeEntry(event.currentTarget)) return;
       setBaseline(revision);
       requestAnimationFrame(() => dateInput.current?.focus());
     }}>{label}</button>;
 
-  return <fieldset disabled={saving} className="space-y-3 rounded-lg border border-gray-300 p-4">
+  return <fieldset data-review-dirty={dirty || saving} data-recording={saving} onChangeCapture={()=>setDirty(true)} disabled={saving} className="space-y-3 rounded-lg border border-gray-300 p-4">
     <legend className="px-1 text-sm font-semibold">{label}</legend>
-    <label className="block text-sm font-medium">Date (optional)
-      <input ref={dateInput} type="date" value={effectiveOn}
-        onChange={event => setEffectiveOn(event.target.value)} className={field} />
-    </label>
+    {dirty && <p role="status">Unsaved entry · Record or cancel before leaving.</p>}
+    <IsoDate label="Date (optional)" inputRef={dateInput} min={minimum} max={today()} value={effectiveOn} onChange={setEffectiveOn} />
     {children}
     {referenceLabel && <label className="block text-sm font-medium">{referenceLabel} (optional)
       <input type="text" maxLength={2048} value={reference} onChange={event => setReference(event.target.value)} className={field} />
@@ -101,7 +112,9 @@ function ProofEntry({ label, revision, onSave, disabledReason, referenceLabel, o
     {error && <p role="alert" className="break-words text-sm text-red-800">{error}</p>}
     <div className="flex flex-wrap gap-3">
       <button type="button" className={actionButton} disabled={Boolean(disabledReason)} onClick={() => void save()}>{saving ? 'Recording…' : label}</button>
-      <button type="button" className={textButton} onClick={() => {
+      <button type="button" className={textButton} onClick={async () => {
+        if (dirty && !await askEditor('Discard this proof entry?')) return;
+        onCancel?.();
         closeEntry();
         requestAnimationFrame(() => trigger.current?.focus());
       }}>Cancel entry</button>
@@ -146,7 +159,7 @@ function ReviewEntry({ role, cycle, chapter, onSave, disabledReason, onComplete 
 }) {
   const [reviewer, setReviewer] = useState('');
   const [status, setStatus] = useState<ProofReviewStatus>('approved');
-  return <ProofEntry label={`Record ${role === 'editor' ? 'editor' : 'contributor'} review`} revision={chapter.dataRevision ?? 0}
+  return <ProofEntry minimum={cycle.proofReceivedOn} onCancel={()=>{setReviewer(''); setStatus('approved');}} label={`Record ${role === 'editor' ? 'editor' : 'contributor'} review`} revision={chapter.dataRevision ?? 0}
     disabledReason={disabledReason} referenceLabel="Review reference" onComplete={onComplete} withNote
     onSave={async (values, revision) => {
       if (!reviewer.trim()) throw new Error('Enter the reviewer’s name.');
@@ -166,7 +179,7 @@ function ReviewEntry({ role, cycle, chapter, onSave, disabledReason, onComplete 
   </ProofEntry>;
 }
 
-export function ChapterProofReview({ chapter, production, handoff, onOpenHandoff, onRecordChapterProof, blocked, actorLabel }: ProofReviewAccess & {
+export function ChapterProofReview({ chapter, production, handoff, onOpenHandoff, onRecordChapterProof: recordProof, blocked, actorLabel }: ProofReviewAccess & {
   chapter: Chapter;
   blocked: boolean;
   actorLabel: string;
@@ -176,27 +189,33 @@ export function ChapterProofReview({ chapter, production, handoff, onOpenHandoff
   const included = Boolean(handoff?.current && production?.chapterIds.includes(chapter.id));
   const heading = useRef<HTMLParagraphElement>(null);
   const onComplete = () => requestAnimationFrame(() => heading.current?.focus());
-  const disabledReason = blocked ? 'Save your chapter changes before recording a proof entry.' : undefined;
+  const wasEditable = useRef(!!recordProof);
+  const onRecordChapterProof = recordProof ?? (wasEditable.current ? async () => { throw Error('Editing stopped. Copy your entry before leaving.'); } : undefined);
+  const disabledReason = !recordProof && wasEditable.current ? 'Editing stopped. Copy your entry before leaving.' : blocked ? 'Save your chapter changes before recording a proof entry.' : undefined;
   const revision = chapter.dataRevision ?? 0;
   const editor = current && latestReview(current, 'editor');
   const author = current && latestReview(current, 'author');
   const needsCorrections = current?.reviews.some(review => review.status === 'corrections-requested');
   const currentApproval = current && currentProofApproval(chapter);
   const ready = current && !proofApprovalBlocker(current);
+  const latest = cycles.flatMap(c=>[c.proofReceivedOn, ...c.reviews.map(r=>r.reviewedOn),
+    ...c.corrections.map(r=>r.returnedOn),c.finalApproval?.approvedOn]).filter(Boolean).sort().at(-1);
   const currentStatus = proofStatus(current, Boolean(currentApproval), cycles.length > 0);
 
   return <div className="space-y-4">
     <p ref={heading} tabIndex={-1} role="status" className="font-semibold text-accent">{included
       ? `${current ? `Proof round ${current.round} · ` : ''}${currentStatus}`
       : handoff?.current ? 'Chapter is outside the saved production roster' : handoff?.message ?? 'Awaiting production clearance'}</p>
-    <ProductionHandoff handoff={handoff} production={production} showStatus={Boolean(handoff?.current)}
-      onOpenHandoff={included ? undefined : onOpenHandoff} disabled={blocked} />
+    {!included && <ProductionHandoff handoff={handoff} production={production} showStatus={Boolean(handoff?.current)}
+      onOpenHandoff={included ? undefined : onOpenHandoff} disabled={blocked} />}
     {included && current?.finalApproval && !currentApproval && <p className="text-sm text-gray-700">{needsCorrections && !current.corrections.length
       ? 'Record the return of outstanding corrections before entering the revised proof.' : 'Record a revised proof receipt to start a fresh review.'}</p>}
     {disabledReason && (onRecordChapterProof || onOpenHandoff) && <p className="text-sm text-gray-700">{disabledReason}</p>}
     {onRecordChapterProof && included && !handoff?.approved && <div className="flex flex-col items-start gap-3 [&>fieldset]:w-full">
-      <p className="text-sm">Save each proof entry in its own form. Final proof approval is a separate decision.</p>
-      {(!current || current.corrections.length > 0 || !needsCorrections) && <ProofEntry key={`receipt-${current?.id ?? 'first'}`}
+      <p className="text-sm">{current && !current.finalApproval && !current.corrections.length && (!editor || !author)
+        ? 'Pending review · '+[!editor && 'Editor',!author && 'Contributor'].filter(Boolean).join(' and ')
+        : 'Save each proof entry separately. Final proof approval is a separate decision.'}</p>
+      {(!current || current.corrections.length > 0 || !needsCorrections) && <ProofEntry minimum={latest} key={`receipt-${current?.id ?? 'first'}`}
         label={cycles.length ? 'Record revised proof receipt' : 'Record typeset proof receipt'} revision={revision} disabledReason={disabledReason}
         referenceLabel="Proof version or file reference" onComplete={onComplete} onSave={(values, baseline) => onRecordChapterProof(chapter.id, { kind: 'receipt', input: {
           proofReceivedOn: values.effectiveOn || undefined, proofReference: values.reference || undefined,
@@ -206,13 +225,13 @@ export function ChapterProofReview({ chapter, production, handoff, onOpenHandoff
           disabledReason={disabledReason} onComplete={onComplete} />}
         {!author && <ReviewEntry key={`${current.id}-author`} role="author" cycle={current} chapter={chapter} onSave={onRecordChapterProof}
           disabledReason={disabledReason} onComplete={onComplete} />}
-        {ready && <ProofEntry label="Record final proof approval" revision={revision} disabledReason={disabledReason}
+        {ready && <ProofEntry minimum={latest} label="Record final proof approval" revision={revision} disabledReason={disabledReason}
           referenceLabel="Approval reference" onComplete={onComplete} onSave={(values, baseline) => onRecordChapterProof(chapter.id, { kind: 'approve', cycleId: current.id, input: {
             approvedBy: actorLabel, approvedOn: values.effectiveOn || undefined, reference: values.reference || undefined,
           } }, baseline)} />}
       </>}
       {current && !current.corrections.length && !currentApproval && needsCorrections && (Boolean(current.finalApproval) || (editor && author)) &&
-        <ProofEntry label="Record corrections returned" revision={revision} disabledReason={disabledReason} withNote
+        <ProofEntry minimum={latest} label="Record corrections returned" revision={revision} disabledReason={disabledReason} withNote
           referenceLabel="Corrections reference" onComplete={onComplete} onSave={(values, baseline) => onRecordChapterProof(chapter.id, { kind: 'corrections', cycleId: current.id, input: {
             returnedOn: values.effectiveOn || undefined, note: values.note || undefined, reference: values.reference || undefined,
           } }, baseline)} />}
@@ -236,6 +255,8 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
   }).length;
   const [selection, setSelection] = useState<{ revision: number; ids: string[]; effectiveOn: string; note: string } | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  const [dirty,setDirty] = useState(false);
+  useDraftProtection(dirty || saving);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const clearButton = useRef<HTMLButtonElement>(null);
@@ -248,7 +269,7 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
   const clearLabel = handoffActionLabel[clearKind];
 
   useEffect(() => {
-    if (!openEntry || handledRequest.current === openEntry) return;
+    if (dirty || saving || !openEntry || handledRequest.current === openEntry) return;
     handledRequest.current = openEntry;
     if (canOpenEntry) {
       setError('');
@@ -259,6 +280,10 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
 
   async function record(kind: ProductionDecisionKind, ids: string[], baseline: number) {
     if (!onRecordProduction || saving) return;
+    if (kind !== 'approve' && selection && invalidEntry(selection.effectiveOn)) {
+      setError('Enter a valid clearance date no later than today or leave it blank.');
+      return;
+    }
     if (baseline !== revision) {
       setError('The project changed while this entry was open. Cancel and reopen the entry to review the current roster.');
       return;
@@ -270,6 +295,7 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
         effectiveOn: selection.effectiveOn || undefined,
         note: selection.note.trim() || undefined,
       } : undefined);
+      setDirty(false);
       setSelection(undefined);
       requestAnimationFrame(() => heading.current?.focus());
     } catch (cause) {
@@ -300,8 +326,10 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
         setSelection({ revision, ids: [], effectiveOn: '', note: '' });
         requestAnimationFrame(() => rosterInput.current?.focus());
       }}>{clearLabel}</button>}
-    {selection && <fieldset disabled={saving} className="space-y-3 rounded-lg border border-gray-300 p-4">
+    {selection && <fieldset data-review-dirty={dirty || saving} data-recording={saving} onChangeCapture={()=>setDirty(true)} disabled={saving} className="space-y-3 rounded-lg border border-gray-300 p-4">
       <legend className="px-1 text-sm font-semibold">Chapters included in production</legend>
+      {!onRecordProduction && <p role="alert">Editing stopped. Copy this entry before leaving.</p>}
+    {dirty && <p role="status">Unsaved entry · Record or cancel before leaving.</p>}
       <p className="text-sm">{clearKind === 'reconcile'
         ? 'Confirm the roster covered by the publisher’s clearance. This records a new clearance and preserves the previous decision and proof history.'
         : 'Select the chapters the publisher cleared for production.'}</p>
@@ -322,10 +350,8 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
           {selection.ids.map(id => <li key={id}>{id} · {byId.get(id)?.title ?? 'Chapter unavailable'}</li>)}
         </ul>}
       </div>
-      <label className="block text-sm font-medium">Clearance date (optional)
-        <input type="date" className={field} value={selection.effectiveOn}
-          onChange={event => setSelection({ ...selection, effectiveOn: event.target.value })} />
-      </label>
+      <IsoDate label="Clearance date (optional)" max={today()} value={selection.effectiveOn}
+        onChange={effectiveOn=>setSelection({...selection,effectiveOn})} />
       {clearKind === 'reconcile' && <label className="block text-sm font-medium">Reconciliation reason (required)
         <textarea maxLength={4000} rows={3} className={field} value={selection.note}
           onChange={event => setSelection({ ...selection, note: event.target.value })} />
@@ -334,7 +360,9 @@ export function VolumeProduction({ production, handoff, revision, onRecordProduc
       <div className="flex flex-wrap gap-3">
         <button type="button" className={actionButton} disabled={!canOpenEntry || !currentSelection || !selection.ids.length || (clearKind === 'reconcile' && !selection.note.trim())}
           onClick={() => void record(clearKind, selection.ids, selection.revision)}>{saving ? 'Recording…' : clearLabel}</button>
-        <button type="button" className={textButton} onClick={() => {
+        <button type="button" className={textButton} onClick={async () => {
+          if (dirty && !await askEditor('Discard this clearance entry?')) return;
+          setDirty(false);
           setSelection(undefined);
           setError('');
           requestAnimationFrame(() => clearButton.current?.focus());

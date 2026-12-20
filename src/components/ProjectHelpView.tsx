@@ -29,6 +29,7 @@ export function QuickHelp({topic = ''}: {topic?:string}) {
         <h2 className="text-lg font-semibold">Quick help</h2>
         <button type="button" className="rounded-md border px-3 py-2 text-accent" onClick={()=>dialog.current?.close()}>Close help</button>
       </div>
+      <p className="text-sm">Ctrl+S saves chapter changes. Escape closes help. Alt+Shift+1–9 opens sidebar sections outside dialogs.</p>
       {open && <TopicList topic={topic} />}
     </dialog>
   </>;
@@ -36,6 +37,11 @@ export function QuickHelp({topic = ''}: {topic?:string}) {
 
 function TopicList({topic}: {topic?:string}) {
   return <HelpTopics topic={topic}>
+    <div><h3 className="font-semibold">Editing stopped</h3><p>Copy unsaved choices or draft text before leaving. If a recovery copy is offered, save it locally under another name. Wait for the current editor to finish, then reopen the shared file and compare both versions.</p></div>
+    <div><h3 className="font-semibold">Compare project copies</h3><p>Choose the original and a separate saved copy of the same book. Expand each changed field. Show exact values reveals identifiers and whitespace. Compare linked documents separately. Neither copy is edited.</p></div>
+    <div><h3 className="font-semibold">Feedback and follow-ups</h3><p>Enter when feedback went out and when the revision arrived. Use Stage history to attach the revised Word document. Record follow-up dates separately.</p></div>
+    <div><h3 className="font-semibold">Publisher readiness and sign-off</h3><p>Settle editorial work and link the final Word file. Check the version before accepting. Reopening for revision removes acceptance when saved.</p></div>
+    <div><h3 className="font-semibold">Finalisation checklist</h3><p>Record submission dates, the decision to proceed and whether image lists and indexing terms apply. Use Not applicable only after checking the chapter.</p></div>
         <div>
           <h3 className="font-semibold text-gray-900">Chapter details and contributors</h3>
           <p className="mt-1 leading-relaxed">Check the chapter title, contributor and lead editor before saving. Underlined sections contain unsaved changes. Save Changes covers all edited sections in this chapter.</p>
@@ -226,9 +232,6 @@ export function ProjectHelpView({
         {sharedFolderMessage && <p className="mt-1 text-xs">{sharedFolderMessage}</p>}
       </section>
     )}
-    {project && onSaveRequirements && <ProjectRequirements onDirtyChange={onRequirementsDirty} key={`requirements-${project.generationId}`} requirements={project.publisherRequirements ?? []} revision={projectRevision} editable={canEditRecords} save={onSaveRequirements} />}
-    {project && <ProjectRecordLinks key={project.generationId} links={project.recordLinks ?? []} revision={projectRevision}
-      editable={canEditRecords} onSave={onSaveRecordLinks} onPick={onPickRecordFile} onOpen={onOpenRecord} />}
     <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200 pb-3">
         <h2 id="help-topics" tabIndex={-1} className="scroll-mt-12 text-lg font-semibold text-gray-900">Help</h2>
@@ -238,6 +241,9 @@ export function ProjectHelpView({
       </div>
       <TopicList />
     </section>
+    {project && onSaveRequirements && <ProjectRequirements onDirtyChange={onRequirementsDirty} key={`requirements-${project.generationId}`} requirements={project.publisherRequirements ?? []} revision={projectRevision} editable={canEditRecords} save={onSaveRequirements} />}
+    {project && <ProjectRecordLinks key={project.generationId} links={project.recordLinks ?? []} revision={projectRevision}
+      editable={canEditRecords} onSave={onSaveRecordLinks} onPick={onPickRecordFile} onOpen={onOpenRecord} />}
     {project ? (
       <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-gray-900">Project identity</h2>

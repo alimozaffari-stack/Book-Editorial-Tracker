@@ -1,3 +1,4 @@
+import { askEditor } from './useDecision';
 import { useState, type FormEvent } from 'react';
 import { MAX_PROJECT_RECORD_LINKS, validateProjectRecordLinks } from '../../electron/project-record-links.mjs';
 import type { ProjectRecordLink } from '../types';
@@ -72,8 +73,8 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
         <div className="flex gap-2 text-sm">
           {onOpen && <button type="button" aria-label={`Open ${link.label}`} disabled={busy} className="rounded-lg border px-3 py-2" onClick={() => void run(() => onOpen(link))}>Open</button>}
           {editable && !draft && !link.dispatch && <button type="button" aria-label={`Edit ${link.label}`} disabled={busy} className="rounded-lg border px-3 py-2" onClick={() => startEdit(link)}>Edit</button>}
-          {editable && !draft && link.dispatch && <button type="button" disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>{
-            if (window.confirm('Remove this confirmed dispatch reference? The linked file will remain.'))
+          {editable && !draft && link.dispatch && <button type="button" disabled={busy} className="rounded-lg border px-3 py-2" onClick={async()=>{
+            if (await askEditor('Remove this confirmed dispatch reference? The linked file will remain.', 'Remove reference'))
               void run(async()=>{ await onSave(links.filter(item=>item.id!==link.id),revision); setStatus('Dispatch reference removed.'); });
           }}>Remove reference</button>}
         </div>
@@ -101,8 +102,8 @@ export function ProjectRecordLinks({ links, revision, editable, onSave, onPick, 
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white">Save record</button>
           <button type="button" className="rounded-lg border px-3 py-2" onClick={() => { setDraft(undefined); setError(''); }}>Cancel</button>
-          {links.some(link => link.id === draft.id) && <button type="button" className="rounded-lg border px-3 py-2 text-red-800" onClick={() => {
-            if (!window.confirm(`Remove the link to “${draft.label}”?`)) return;
+          {links.some(link => link.id === draft.id) && <button type="button" className="rounded-lg border px-3 py-2 text-red-800" onClick={async () => {
+            if (!await askEditor(`Remove the link to “${draft.label}”?`, "Remove link")) return;
             void run(async () => {
               await onSave(links.filter(link => link.id !== draft.id), draftRevision);
               setDraft(undefined);

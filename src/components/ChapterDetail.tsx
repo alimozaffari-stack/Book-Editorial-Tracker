@@ -1,3 +1,4 @@
+import { leaveReview, reviewPending } from './useDecision';
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Chapter, ChapterStageRecord } from "../types";
 import { ChapterDate } from './EditorialDate';
@@ -23,6 +24,14 @@ import { chapterMaterialsError, sameEditableChapterField } from '../domain/chapt
 export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'history' | 'abstract' | 'production' | 'publisher-review' | 'proofs' | 'materials';
 
 type ChapterPanel = ChapterDetailSection | 'details';
+
+function draftSummary(value:unknown):string {
+  if (Array.isArray(value)) return value.map(draftSummary).join('\n') || 'All entries removed';
+  if (!value || typeof value !== 'object') return String(value ?? '');
+  return Object.entries(value).filter(([key,v])=>!/(^id|Id|Sha256)$/.test(key) && v != null && v !== '')
+    .map(([key,v])=>key.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())+' · '+draftSummary(v))
+    .join(' · ') || 'See recovery details';
+}
 
 // Keep imported text verbatim. A calendar choice is an explicit edit, never a migration.
 
@@ -192,8 +201,9 @@ export function ChapterDetail({
     onClose();
   };
 
-  const requestClose = () => {
+  const requestClose = async () => {
     if (busy || recoveryBusy) return;
+    if (modalRef.current && reviewPending(modalRef.current) && !await leaveReview(modalRef.current)) return;
     if (hasEditableChanges) {
       discardTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setConfirmingDiscard(true);
@@ -210,7 +220,7 @@ export function ChapterDetail({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (confirmingDiscard) return;
+      if (confirmingDiscard || document.querySelector('dialog[data-decision]')) return;
       if (event.key === "Escape" && !busy && !showSubmissionDialog && !conflict) {
         event.preventDefault();
         requestClose();
@@ -335,6 +345,18 @@ export function ChapterDetail({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || busy || !formData || !hasEditableChanges) return;
+    const dates = modalRef.current?.querySelectorAll<HTMLInputElement>('input[name][placeholder="DD/MM/YYYY"]');
+    for (const input of Array.from(dates ?? [])) {
+      if (!changedKeys.includes(input.name) || !input.value || feedbackDateForHistory(input.value)) continue;
+      const panel = panelGroups.flatMap(group=>group.panels).find(([id])=>panelFields[id]?.includes(input.name))?.[0];
+      if (!panel) continue;
+      const details = input.closest('details');
+      if (details) details.open = true;
+      setMessageIsError(true);
+      setMessage('Check '+input.getAttribute('aria-label')+'. Enter a valid date or clear the field.');
+      openPanel(panel,input);
+      return;
+    }
     if (!formData.title.trim()) {
       setMessageIsError(true);
       setMessage("Nothing was changed. Enter a chapter title and try again.");
@@ -528,7 +550,7 @@ export function ChapterDetail({
             <h2 id="chapter-detail-title" ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-balance text-base font-semibold text-gray-900 sm:text-xl">
               {formData.id ? `${formData.id} · ${formData.title}` : "Chapter Detail"}
             </h2>
-          <QuickHelp topic={({materials:'permissions',history:'revisions',feedback:'revisions',proofs:'proofs',readiness:'publisher manuscript',production:'publisher requirements','publisher-review':'publisher review',details:'chapter details',abstract:'abstract bio','editorial-work':'editorial work status'})[activePanel]} />
+          <QuickHelp topic={!canEdit && hasEditableChanges ? 'editing stopped' : ({materials:'permissions',history:'revisions',feedback:'feedback and follow-ups',proofs:'proofs',readiness:'publisher readiness and sign-off',production:'finalisation checklist','publisher-review':'publisher review',details:'chapter details',abstract:'abstract bio','editorial-work':'editorial work status'})[activePanel]} />
           <button
             type="button"
             onClick={requestClose}
@@ -539,15 +561,15 @@ export function ChapterDetail({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <label className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-800 sm:[@media(min-height:650px)]:hidden">
+        <label className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-800 xl:[@media(min-height:650px)]:hidden">
           Section
           <select value={activePanel} disabled={busy} onChange={event => openPanel(event.target.value as ChapterPanel)}
             className="min-w-0 rounded-md border border-gray-300 bg-white px-2 py-1.5">
             {panelGroups.map(group => <optgroup key={group.label} label={group.label}>{group.panels.map(([panel, label]) => <option key={panel} value={panel}>{label}{dirtyPanel(panel) ? ' · Unsaved' : ''}</option>)}</optgroup>)}
           </select>
         </label>
-        <nav aria-label="Chapter sections" className="hidden flex-wrap gap-x-5 gap-y-2 border-b border-gray-200 bg-gray-50 px-6 py-2 sm:[@media(min-height:650px)]:flex">
-          {panelGroups.map(group => <div role="group" aria-label={group.label} key={group.label}><p className="px-2 text-xs font-semibold text-gray-600">{group.label}</p><div className="flex flex-wrap gap-1">{group.panels.map(([panel, label]) => (
+        <nav aria-label="Chapter sections" className="hidden flex-wrap gap-x-3 gap-y-1 border-b border-gray-200 bg-gray-50 px-6 py-2 xl:[@media(min-height:650px)]:flex">
+          {panelGroups.map(group => <div role="group" aria-label={group.label} key={group.label}><p className="sr-only">{group.label}</p><div className="flex flex-wrap gap-1">{group.panels.map(([panel, label]) => (
             <button
               key={panel}
               type="button"
@@ -608,7 +630,7 @@ export function ChapterDetail({
           </div>}
           </div>
           {!canEdit && hasEditableChanges && (
-            <div role="alert" className="mb-4 rounded-lg border border-[var(--bet-border)] bg-[var(--bet-surface-subtle)] p-3 text-[var(--bet-ink)]">
+            <div role="alert" className="recovery-notice mb-4 rounded-lg border p-3 text-[var(--bet-ink)]">
               <p>Editing stopped. Your unsaved draft is still here. {onRecoverDraft
                 ? 'Save As conflict copy opens the pending edit in a separate local project. Cancelling keeps the draft and the pending copy here.'
                 : 'No recovery copy is pending. Copy the text before discarding it.'}</p>
@@ -618,7 +640,7 @@ export function ChapterDetail({
                   const label = key === 'title' ? 'Chapter title' : key.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase());
                   return <div key={key}><dt className="font-semibold">{label}</dt>
                     <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value == null || value === '' ? 'Cleared'
-                      : typeof value === 'object' ? 'Review the entries in the chapter or expand the recovery data below.' : String(value)}</dd>
+                      : typeof value === 'object' ? draftSummary(value) : String(value)}</dd>
                   </div>;
                 })}
               </dl>
@@ -628,7 +650,7 @@ export function ChapterDetail({
                   value={JSON.stringify(Object.fromEntries(changedKeys.map(key => [key, formData[key as keyof Chapter] ?? ''])), null, 2)} />
               </details>
               {onRecoverDraft && <button type="button" disabled={recoveryBusy} onClick={onRecoverDraft}
-                className="rounded-lg border border-[var(--bet-border-strong)] bg-[var(--bet-surface)] px-3 py-2">Save As conflict copy</button>}
+                className="rounded-lg bg-accent text-white font-semibold px-3 py-2">Save As conflict copy</button>}
               {onRecoverDraft && recoveryStatus && <p role="status">{recoveryStatus}</p>}
             </div>
           )}
@@ -709,7 +731,7 @@ export function ChapterDetail({
               <p className="mb-2 text-sm font-semibold text-gray-800">{publisherAcceptanceLabel(formData)}{acceptanceChanged ? ' · Save changes to record this decision' : ''}</p>
               {manuscriptAccepted ? (
                 <div className="mb-3 space-y-2">
-                  <p className="text-sm">Saving this change removes manuscript acceptance, opens editorial work for revision and clears the current action note.</p>
+                  <p className="text-sm">If you reopen this chapter and save, Tracker removes manuscript acceptance, opens editorial work for revision and clears the current action note.</p>
                   <button type="button" onClick={reopenForRevision} className="mb-3 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800">Reopen for revision</button>
                 </div>
               ) : reopenedForPublisher ? (
@@ -1108,8 +1130,8 @@ export function ChapterDetail({
             {canEdit && !publisherReview?.events.length && proofReview?.handoff?.action === 'submission' && onOpenFirstSubmission && (
               <div className="mb-3 text-sm">
                 <button type="button" className="text-accent underline disabled:opacity-50" disabled={busy || hasEditableChanges}
-                  onClick={() => {
-                    if (busy || hasEditableChanges) return;
+                  onClick={async () => {
+                    if (busy || hasEditableChanges || (modalRef.current && !await leaveReview(modalRef.current))) return;
                     modalRef.current?.close();
                     onOpenFirstSubmission();
                   }}>Record first submission…</button>
@@ -1129,8 +1151,8 @@ export function ChapterDetail({
           <section hidden={activePanel !== 'proofs'} aria-labelledby="chapter-proofs-heading">
             <h3 id="chapter-proofs-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-focus">Chapter proofs</h3>
             {proofReview && <ChapterProofReview {...proofReview} chapter={lastSavedChapter ?? formData} actorLabel={userEmail ?? ''}
-              onOpenHandoff={proofReview.onOpenHandoff ? action => {
-                if (hasEditableChanges || busy) return;
+              onOpenHandoff={proofReview.onOpenHandoff ? async action => {
+                if (hasEditableChanges || busy || (modalRef.current && !await leaveReview(modalRef.current))) return;
                 modalRef.current?.close();
                 proofReview.onOpenHandoff?.(action);
               } : undefined}

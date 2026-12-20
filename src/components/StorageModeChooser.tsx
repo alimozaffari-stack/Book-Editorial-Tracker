@@ -170,15 +170,15 @@ export function StorageModeChooser({
 
   return (
     <main className="min-h-full bg-slate-50 px-5 pb-12 pt-12">
-      <div className="mx-auto max-w-2xl">
-        <div className="mb-4 flex items-center gap-2.5 text-sm font-normal text-gray-600">
+      <div className="mx-auto max-w-3xl">
+        <div className="mb-2 flex items-center gap-2.5 text-sm font-normal text-gray-600">
           <BookOpen className="h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />
           Book Editorial Tracker
         </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:px-7">
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Book projects</h1>
 
-        <div className="mt-6">
+        <div className="mt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Your name for the edit history</label>
             <span className="text-xs font-normal text-gray-600">Step 1 · Required first</span>
@@ -279,7 +279,7 @@ export function StorageModeChooser({
           </section>}
           {setupError && !error && <p role="alert" className="mt-3 text-sm text-red-700">{setupError}</p>}
         </form>
-        <section className="mt-6 border-t border-gray-200 pt-5" aria-labelledby="restore-backup-heading">
+        <section className="mt-4 border-t border-gray-200 pt-5" aria-labelledby="restore-backup-heading">
           <h2 id="restore-backup-heading" className="text-base font-medium text-gray-900">Restore from JSON backup</h2>
           <p className="mt-1 text-sm text-gray-600">Review a Tracker JSON backup, then save it as a new project copy. Choose a new local filename ending in .betp.json. Existing projects stay unchanged.</p>
           <input ref={backupInput} type="file" accept=".json,application/json" hidden aria-label="Choose Tracker JSON backup" disabled={busyWithSetup} onChange={event => { void previewBackup(event.target.files?.[0]); event.currentTarget.value = ''; }} />

@@ -1,3 +1,4 @@
+import { askEditor, leaveReview, reviewPending } from './components/useDecision';
 import { openUnderSharedLock, releaseOwnedLock } from './storage/sharedProjectLockState';
 import { allTasks, type TaskReportCategory } from './domain/remainingTasks';
 import React, { useRef, useState, useEffect } from 'react';
@@ -55,7 +56,7 @@ const trackerNavigation = [
 ] as const;
 
 function AppContent({ appearanceControls }: { appearanceControls: React.ReactNode }) {
-  const SHARED_OWNERSHIP_LOST_MESSAGE = 'Shared editing access was lost. No further shared saves are permitted until this file is reopened and a lock is acquired.';
+  const SHARED_OWNERSHIP_LOST_MESSAGE = 'Shared editing access was lost. Wait for the other editor to finish, then reopen the file to edit.';
   const isPublicBuild = import.meta.env.VITE_APP_VARIANT === 'public';
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -370,7 +371,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const returnToProofs = proofReturn && returnChapter ? {
     chapterId: returnChapter.id,
     section: proofReturn.section,
-    navigate: () => {
+    navigate: async () => {
+      if (proofReturn.tab !== activeTab && reviewPending() && !await leaveReview()) return;
       chapterReturnState.current = proofReturn.origin;
       setEditingChapter(returnChapter);
       setEditingChapterSection(proofReturn.section);
@@ -792,10 +794,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         if (!window.editorialTracker?.readCurrentProject) throw new Error('Save verification is unavailable.');
         return window.editorialTracker.readCurrentProject(token, instanceId);
       },
-      confirmRetry: (message: string) => window.confirm(message + ' Retry this exact edit? Cancel to keep it for a separate copy.'),
+      confirmRetry: (message: string) => askEditor(message + ' Retry this exact edit? Go back to keep it for a separate copy.', 'Retry save'),
     };
     const preservePriorProject = async (token: string, expectedHash: string) => {
-      if (!window.confirm('Tracker v0.6.2 cannot open the project after this edit. Update all co-editors before continuing. Save a separate recovery copy now? It will contain only the records from before this edit.')) return false;
+      if (!await askEditor('Tracker v0.6.2 cannot open the project after this edit. Update all co-editors before continuing. Save a separate recovery copy now? It will contain only the records from before this edit.', 'Save recovery copy')) return false;
       return await window.editorialTracker?.preservePriorProject(token, expectedHash) ?? false;
     };
     const configuredBackend = createBackend(mode, {
@@ -1057,7 +1059,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     );
   }
   const editorial: EditorialAccess | undefined = project ? {
-    project, revision:projectRevision, editable:canEdit, save:handleSaveProjectRecordLinks,
+    project, revision:projectRevision, editable:canEdit, ownershipLost:isSharedMode && !sharedProjectCanEdit, save:handleSaveProjectRecordLinks,
     pick:window.editorialTracker?.pickProjectRecordFile ? pickProjectRecordFile : undefined, exportFile:saveLocalExport,
     saveCheck: async (chapter, revision) => {
       if (!canEdit || revision !== projectRevision) throw Error('Reopen the brief to check the latest saved chapter.');
@@ -1082,9 +1084,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               {'group' in item && <p className="nav-group">{item.group}</p>}
               <button
                 type="button"
-                onClick={(event) => {
+                onClick={async (event) => {
+                  if (tab !== activeTab && reviewPending() && !await leaveReview()) return;
                   if (tab !== activeTab && requirementsDirty) return setRuntimeError(draftWarning);
-                  if (tab !== activeTab && materialsDirty && !window.confirm('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
+                  if (tab !== activeTab && materialsDirty && !await askEditor('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
                   if (tab === 'tasks') setTaskCategory(allTasks);
                   setMainFocusFromPointer(event.detail > 0);
                   setActiveTab(tab);
@@ -1111,7 +1114,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           <div className="space-y-2 border-t border-gray-100 p-3 md:p-4">
             <button
               type="button"
-              onClick={() => { if (requirementsDirty) return setRuntimeError(draftWarning); if (materialsDirty && !window.confirm('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
+              onClick={async () => { if (reviewPending() && !await leaveReview()) return; if (requirementsDirty) return setRuntimeError(draftWarning); if (materialsDirty && !await askEditor('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
               className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100"
             >
               <LogOut aria-hidden="true" className="h-4 w-4" />
@@ -1185,7 +1188,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         )}
         {isSharedMode && !sharedProjectCanEdit && sharedProjectLock && sharedProjectLock.instanceId !== sharedInstanceId.current && (
           <div className="px-6 pt-3">
-            <p className="text-sm text-amber-800">Current shared lock owner: {sharedProjectLock.editorLabel} (acquired {new Date(sharedProjectLock.acquiredAt).toLocaleString()})</p>
+            <p className="text-sm text-amber-800">Currently editing this file: {sharedProjectLock.editorLabel} (acquired {new Date(sharedProjectLock.acquiredAt).toLocaleString()})</p>
             <p className="mt-2 text-xs text-amber-900">Last heartbeat {new Date(sharedProjectLock.heartbeatAt).toLocaleString()}. Stay read-only unless all editors have confirmed closure, sync has finished and at least five minutes have passed. A sleeping device may still hold this book.</p>
             <label className="mt-2 block text-xs text-amber-900">
               Type FORCE UNLOCK
@@ -1222,7 +1225,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               stageRecordCount={chapters.reduce((total, chapter) => total + (chapter.submissions?.length ?? 0), 0)}
               jsonBackupExportedAt={jsonBackupExportedAt ?? ''}
               storageMode={storageKind ?? 'local-file'}
-              sharedFolderMessage={sharedProjectLock ? `Shared-folder lock held by ${sharedProjectLock.editorLabel} since ${new Date(sharedProjectLock.acquiredAt).toLocaleString()}.` : ''}
+              sharedFolderMessage={sharedProjectLock ? `Shared file open for editing by ${sharedProjectLock.editorLabel} since ${new Date(sharedProjectLock.acquiredAt).toLocaleString()}.` : ''}
               projectRevision={projectRevision}
               canEditRecords={canEdit}
               onRequirementsDirty={dirty => {
@@ -1247,7 +1250,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} publisherReview={publisherReview} proofReview={proofReview}
               bookTools={editorial && <EditorialTools {...editorial} chapters={chapters} dashboard />}
               handoffRequest={handoffRequest} returnToProofs={returnToProofs} onOpenChapter={openChapterFromDashboard}
-              onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
+              onViewChapters={async () => { if (await leaveReview()) setActiveTab('chapters'); }} onReport={async category => { if (!await leaveReview()) return; setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
             {activeTab === 'chapters' && <ChapterList
               chapters={chapters}
               publisherEvents={project?.publisherEvents}

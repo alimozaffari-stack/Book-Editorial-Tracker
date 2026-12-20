@@ -44,8 +44,8 @@ export default function StageSourceActions({ record, compact = false }: StageSou
             <FileText size={16} className="shrink-0" />
             <span className="truncate">{record.sourceFileName || 'Open document'}</span>
           </button>
-          <button type="button" onClick={() => handleAction('reveal')} disabled={isPending} className="grid size-9 shrink-0 place-items-center rounded text-gray-600 hover:bg-accent-soft hover:text-accent disabled:opacity-50" title="Show in folder" aria-label="Show in folder">
-            <FolderOpen size={16} />
+          <button type="button" onClick={() => handleAction('reveal')} disabled={isPending} className="inline-flex min-h-9 shrink-0 gap-1 items-center text-sm underline rounded text-gray-600 hover:bg-accent-soft hover:text-accent disabled:opacity-50" title="Show in folder" aria-label="Show in folder">
+            <FolderOpen size={16} /> Folder
           </button>
         </div>
         {message ? <p role="status" className="mt-1 max-w-[13rem] break-words text-xs leading-4 text-red-600">{message}</p> : null}

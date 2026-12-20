@@ -184,7 +184,7 @@ export function BackupIntakeView({
       setChapterOutcome({ created: result.created.length, skipped: result.skipped.length });
       setPlan(null);
     } catch {
-      setPreviewError('Nothing was changed. Check your connection, then try Add new chapters again.');
+      setPreviewError('Nothing was changed. Check that the project folder is available and writable, then try Add new chapters again.');
     } finally {
       setBusy(false);
     }
