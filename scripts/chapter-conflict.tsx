@@ -23,13 +23,16 @@ import { createRoot } from 'react-dom/client';
 import { ChapterDetail } from '../src/components/ChapterDetail';
 import { createChapter } from '../src/utils/chapterImport';
 
-const chapter = {...createChapter({id:'CH01',title:'Original',contributorName:'Example'}), dateFeedbackReceived:'circa 2025'};
+const chapter = {...createChapter({id:'CH01',title:'Original',contributorName:'Example'}), dateFeedbackReceived:'circa 2025',
+  imageListRequirement:'required' as const, requirementChecks:{rights:'required' as const}};
 const conflict = async (): Promise<never> => {
-  throw {kind:'conflict',current:{...chapter,title:'Successor',dataRevision:2}};
+  throw {kind:'conflict',current:{...chapter,title:'Successor',dataRevision:2,
+    imageListSubmitted:'Yes',imageListRequirement:undefined,requirementChecks:{rights:'complete'}}};
 };
 const root=createRoot(document.getElementById('root')!);
 root.render(
   <ChapterDetail chapter={chapter} initialSection="history" userEmail="Reviewer"
+    requirements={[{id:'rights',label:'Figure permissions'}]}
     onClose={()=>{throw Error('Unexpected close');}} onSave={conflict}
     onAppendStageRecord={conflict} onVoidStageRecord={conflict}/>
 );
@@ -81,6 +84,13 @@ async function probe() {
   await until(()=>find('dialog[data-decision]'),'confirm cancel');
   button('Discard changes')!.click();
   await until(()=>!find(intake),'explicit cancel');
+  button('Finalisation')!.click();
+  const list=find('select[name=imageListRequirement]') as HTMLSelectElement;
+  const permission=find('select[aria-label="Permissions"]') as HTMLSelectElement;
+  await until(()=>list.getClientRects().length,'show image choice');
+  list.value='no-images';
+  list.dispatchEvent(new Event('change',{bubbles:true}));
+  await until(()=>permission.value==='not-applicable','draft exclusion');
   button('Chapter details')!.click();
   await until(()=>find('#chapter-form input[name=title]')?.getClientRects().length,'details');
   const legacy=find('input[name=dateFeedbackReceived]') as HTMLInputElement;
@@ -93,7 +103,10 @@ async function probe() {
     button(action)!.click();
     await until(()=>!find('#conflict-title') && document.activeElement===title,'restore field after '+action);
     if (title.value!==(action==='Return to draft'?'Draft':'Successor')) throw Error('wrong value after '+action);
+    if (action==='Return to draft' && list.value!=='no-images') throw Error('lost linked draft');
   }
+  if (permission.value!=='complete' || list.value!=='') throw Error('discarded defaults altered successor decisions');
+  console.log('PASS conflict preserves linked draft on return and successor decisions on reload');
   root.render(<ImportFixture/>);
   const selector='#import-fixture input[placeholder="DD/MM/YYYY"]';
   await until(()=>find(selector),'import preview date');

@@ -129,9 +129,14 @@ export function ChapterDetail({
   const [formData, setFormData] = useState<Chapter | null>(null);
   const linked = linkedRules(requirements);
   const [undo,setUndo] = useState<{before:Chapter; after:Chapter; fields:string[]} | null>(null);
-  const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
+  const [lastSavedChapter, setBaseline] = useState<Chapter | null>(null);
   const [decisionLinks,setDecisionLinks] = useState<DecisionLinks>({});
-  useLayoutEffect(()=>setDecisionLinks({}),[lastSavedChapter]);
+  // Replace the draft and its defaults together, before evidence checks run.
+  function replaceDraft(saved:Chapter | null) {
+    setDecisionLinks({});
+    setFormData(saved);
+    setBaseline(saved);
+  }
   function selectDecision(target:DecisionTarget, choice:string) {
     if (!canEdit || busy || !formData) return;
     const edit = editDecision(formData,linked,decisionLinks,target,choice as RequirementStatus | '' | 'no-images');
@@ -181,13 +186,7 @@ export function ChapterDetail({
   // Initialise form data from the supplied chapter.
   useEffect(() => {
     setConfirmingDiscard(false);
-    if (chapter) {
-      setFormData({ ...chapter });
-      setLastSavedChapter({ ...chapter });
-    } else {
-      setFormData(null);
-      setLastSavedChapter(null);
-    }
+    replaceDraft(chapter ? {...chapter} : null);
   }, [chapter]);
 
   const editableKeys = formData ? Array.from(new Set([
@@ -419,8 +418,7 @@ export function ChapterDetail({
     setMessage(null);
     try {
       const result = await onSave(formData);
-      setFormData(result.chapter);
-      setLastSavedChapter(result.chapter);
+      replaceDraft(result.chapter);
       if (!result.unchanged) {
         // Never replay identity, stage events or a previous publisher sign-off.
         const fields = changedKeys.filter(key => Object.values(panelFields).some(group=>group?.includes(key))
@@ -467,8 +465,7 @@ export function ChapterDetail({
         submission,
         formData.dataRevision ?? 0,
       );
-      setFormData(saved);
-      setLastSavedChapter(saved);
+      replaceDraft(saved);
       setMessageIsError(false);
       setMessage(manuscriptAccepted && !isPublisherEligible(saved)
         ? 'Revision recorded. Accept the chapter again after review.'
@@ -527,8 +524,7 @@ export function ChapterDetail({
         reason,
         formData.dataRevision ?? 0,
       );
-      setFormData(saved);
-      setLastSavedChapter(saved);
+      replaceDraft(saved);
       setMessageIsError(false);
       setMessage("Stage record marked as entered by mistake.");
       return { ok: true };
@@ -1260,8 +1256,7 @@ export function ChapterDetail({
         <ConflictOverlay
           current={conflict.current}
           onReload={() => {
-            setFormData(conflict.current);
-            setLastSavedChapter(conflict.current);
+            replaceDraft(conflict.current);
             setConflict(null);
             setShowSubmissionDialog(false);
             setMessageIsError(false);
