@@ -1,4 +1,4 @@
-import React, { useState, FormEvent, type ReactNode } from 'react';
+import React, { useRef, useState, FormEvent, type ReactNode } from 'react';
 import { ProjectRecordLink, ProjectState, TeamRole } from '../types';
 import { ProjectRequirements } from './ProjectRequirements';
 import { ProjectRecordLinks } from './ProjectRecordLinks';
@@ -11,7 +11,7 @@ function topicText(content: ReactNode): string {
 }
 
 function HelpTopics({children}: {children: ReactNode}) {
-  const search = React.useRef<HTMLInputElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const terms = query.toLowerCase().trim().split(/\s+/);
   const matches = React.Children.toArray(children).filter((topic:ReactNode) => {
