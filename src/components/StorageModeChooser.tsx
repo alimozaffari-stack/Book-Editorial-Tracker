@@ -195,11 +195,11 @@ export function StorageModeChooser({
           </div>
         {recent.length > 0 && <section aria-labelledby="recent-heading" className="mt-3">
           <h3 id="recent-heading" className="text-sm font-normal text-gray-600">Recent projects</h3>
-          <ul className="mt-2 divide-y divide-gray-200 border-y border-gray-200">
+          <ul className="mt-2 grid gap-1 sm:grid-cols-3">
             {recent.map(item => <li key={item.token}>
               <button type="button" disabled={busyWithSetup}
                 onClick={() => openProject(item.mode === 'shared' ? onOpenSharedProject : onOpenLocalProject, item.token)}
-                className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm text-indigo-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-600">
+                className="flex w-full flex-wrap items-center justify-between gap-1 rounded-lg border border-gray-200 px-2 py-2 text-left text-sm text-indigo-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-600">
                 <span className="min-w-0 break-all">{item.name}{item.folder && <span className="block text-xs text-gray-600">{item.folder}</span>}</span>
                 <span className="shrink-0 text-xs text-gray-600">{item.mode === 'shared' ? 'Shared' : 'Local'}</span>
               </button>

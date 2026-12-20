@@ -91,7 +91,7 @@ function ProofEntry({ minimum, onCancel, label, revision, onSave, disabledReason
     }
   };
 
-  if (baseline === undefined) return <button ref={trigger} type="button" className="rounded-lg border border-accent bg-white px-4 py-2 text-sm font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"
+  if (baseline === undefined) return <button ref={trigger} type="button" className={onCancel ? actionButton : "rounded-lg border border-accent bg-white px-4 py-2 text-sm font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"}
     disabled={Boolean(disabledReason)} onClick={event => {
       if (resumeEntry(event.currentTarget)) return;
       setBaseline(revision);
@@ -206,6 +206,9 @@ export function ChapterProofReview({ chapter, production, handoff, onOpenHandoff
     <p ref={heading} tabIndex={-1} role="status" className="font-semibold text-accent">{included
       ? `${current ? `Proof round ${current.round} · ` : ''}${currentStatus}`
       : handoff?.current ? 'Chapter is outside the saved production roster' : handoff?.message ?? 'Awaiting production clearance'}</p>
+    {included && <details className="text-sm"><summary className="text-accent">Production clearance and roster</summary>
+      <ProductionHandoff handoff={handoff} production={production} />
+    </details>}
     {!included && <ProductionHandoff handoff={handoff} production={production} showStatus={Boolean(handoff?.current)}
       onOpenHandoff={included ? undefined : onOpenHandoff} disabled={blocked} />}
     {included && current?.finalApproval && !currentApproval && <p className="text-sm text-gray-700">{needsCorrections && !current.corrections.length

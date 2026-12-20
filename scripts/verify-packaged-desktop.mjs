@@ -171,6 +171,14 @@ async function gateMaterials() {
   assert.equal(saved.chapters[0].contributorDeclarations[0].reference,'rights/declaration.pdf');
   assert.deepEqual(saved.chapters[0].submissions,chapter.submissions);
   pass('granted rights blocked until referenced, draft preserved, chapter save once, declaration and history');
+  for (const item of ['item','declaration']) {
+    await click(a,'Remove '+item+' from tracker');
+    await has('from the chapter draft?');
+    assert.equal(await a.evaluate("document.activeElement.innerText"),'Go back');
+    await click(a,'Go back');
+    assert.equal(await a.evaluate("document.querySelectorAll('#chapter-form .remove-record').length"),2);
+    assert.equal(fs.readFileSync(file,'utf8'),after);
+  }
   await enterField('Caption','Discard me');await click(a,'Back to Chapters');await click(a,'Discard changes');
   await click(a,'Figures & Tables');
   await has('Permissions by chapter');
@@ -386,6 +394,14 @@ async function gateEditorial() {
   await click(a,'Publisher review');
   await click(a,'Record first submission…');
   await has('Back to CH01 publisher review');
+  await enter(a,'fieldset[data-review-dirty] textarea','Preserve publisher draft');
+  await click(a,'Chapters');
+  await has('Discard the unsaved review');
+  await click(a,'Go back');
+  assert.equal(await a.evaluate("document.querySelector('fieldset[data-review-dirty] textarea').value"),'Preserve publisher draft');
+  await click(a,'Cancel entry');
+  await has('Discard this publisher entry');
+  await click(a,'Discard changes');
   await click(a,'Back to CH01 publisher review');
   await has('Record first submission…');
   assert.ok(await a.evaluate("document.querySelector('dialog[open] button[aria-current=true]')?.innerText === 'Publisher review'"));
@@ -414,6 +430,23 @@ async function gateEditorial() {
   assert.deepEqual(restored.activity.slice(2),updated.activity);
   assert.deepEqual(restored.chapters[0].submissions,updated.chapters[0].submissions);
   assert.deepEqual(restored.chapters[1],updated.chapters[1]);
+  await click(a,'Feedback & revisions');
+  await enter(a,'input[name=dateFeedbackSent]','31/02/2026');
+  await click(a,'Save Changes');
+  await has('Check Date Feedback Sent');
+  assert.equal(await a.evaluate('document.activeElement.name'),'dateFeedbackSent');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),restored);
+  await click(a,'Back to Chapters');
+  await click(a,'Discard changes');
+  await click(a,'Add chapter');
+  await enter(a,'dialog[aria-labelledby=chapter-intake-title] input','CH99');
+  await click(a,'Cancel');
+  await has('Discard the new chapter details');
+  await click(a,'Go back');
+  assert.equal(await a.evaluate("document.querySelector('dialog[aria-labelledby=chapter-intake-title] input').value"),'CH99');
+  await click(a,'Cancel');
+  await click(a,'Discard changes');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),restored);
   pass('Contextual help keeps draft and undo records a new revision with preserved history');
 }
 
