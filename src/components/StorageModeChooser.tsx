@@ -169,14 +169,13 @@ export function StorageModeChooser({
   };
 
   return (
-    <main className="min-h-full bg-slate-50 px-5 pb-12 pt-10 sm:pt-16">
+    <main className="min-h-full bg-slate-50 px-5 pb-12 pt-5 min-[900px]:[@media(min-height:900px)]:pt-16">
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex items-center gap-2.5 text-sm font-normal text-gray-600">
           <BookOpen className="h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />
           Book Editorial Tracker
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Book projects</h1>
         <p className="mt-2 max-w-prose text-sm text-gray-700">Enter your name, then open a recent book or choose a project file. To start a book, choose a project folder.</p>
 
         <div className="mt-6">
@@ -185,11 +184,11 @@ export function StorageModeChooser({
             <span className="text-xs font-normal text-gray-600">Step 1 · Required first</span>
           </div>
           <input ref={nameInput} id="project-editor-name" maxLength={80} value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Enter your name (e.g. Ali)" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
-          <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Enter your name before opening or creating a project. Tracker records it with your edits (up to 80 characters).</p>
+          <p id="project-editor-help" className="mt-2 text-sm text-gray-600">Tracker records this name with your edits. Use up to 80 characters.</p>
           {nameError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">Enter your name above before opening a project.</p>}
         </div>
 
-        <div className="mt-6 border-t border-gray-200 pt-5">
+        <div className="mt-4 border-t border-gray-200 pt-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium text-gray-900">Open a Tracker project</h2>
             {!label && <span className="text-xs text-gray-600">Enter your name above first</span>}
@@ -214,7 +213,7 @@ export function StorageModeChooser({
         <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Detected Google Drive projects open read-only. For any synced folder, wait for sync and edit a separate local copy. Agree with your co-editors who will edit next.</p>
         </div>
 
-        <form className="mt-6 border-t border-gray-200 pt-5" onSubmit={event => event.preventDefault()}>
+        <form className="mt-4 border-t border-gray-200 pt-3" onSubmit={event => event.preventDefault()}>
           <div className="mb-3 flex flex-wrap gap-2">
             {([{ label: 'Start a new book', importMode: false }, { label: 'Import an existing book', importMode: true }]).map(({ label, importMode }) => (
               <button key={label} type="button" aria-pressed={forImport === importMode} disabled={busyWithSetup} onClick={() => {

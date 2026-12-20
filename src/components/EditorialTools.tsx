@@ -219,15 +219,18 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
             });
           }} /></label>
         </div>
-        <label className="block font-semibold">Draft for {chapter.contributorName} · {chapter.contributorEmail || 'No email recorded'}
-          <textarea className={field} rows={4} readOnly value={draft} />
-        </label>
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="correspondence-preview" className="font-semibold">Draft for {chapter.contributorName} · {chapter.contributorEmail || 'No email recorded'}</label>
+            <button className={button} disabled={!draft || stale} onClick={()=>run(async()=>{
+              try { await navigator.clipboard.writeText(draft); }
+              catch { return 'Select the draft text and press Ctrl+C to copy.'; }
+              return 'Draft copied. Nothing sent or recorded.';
+            })}>Copy draft</button>
+          </div>
+          <textarea id="correspondence-preview" className={field} rows={4} readOnly value={draft} />
+        </div>
         {problem && <p role="alert">{problem}</p>}
-        <button className={button} disabled={!draft || stale} onClick={()=>run(async()=>{
-          try { await navigator.clipboard.writeText(draft); }
-          catch { return 'Select the draft text and press Ctrl+C to copy.'; }
-          return 'Draft copied. Nothing sent or recorded.';
-        })}>Copy draft</button>
         <p role="status">{message}</p>
         <section className="space-y-3 border-t pt-4">
           <h3 className="text-base font-semibold">Sent correspondence · {chapter.id}</h3>
