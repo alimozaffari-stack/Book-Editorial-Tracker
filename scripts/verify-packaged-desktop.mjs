@@ -177,6 +177,7 @@ async function gateMaterials() {
   await has('Figure 1 · Granted');
   await click(a,'CH01 ·');
   await has('Back to permissions by chapter');
+  await delay(180);
   await waitFor(()=>a.evaluate("document.activeElement.innerText==='Back to permissions by chapter'"),'permissions return focus');
   await click(a,'Back to permissions by chapter');
   await waitFor(()=>a.evaluate("document.activeElement.dataset.chapter==='CH01'"),'chapter link focus');
@@ -394,6 +395,8 @@ async function gateEditorial() {
   pass('First submission handoff returns to chapter review without a save');
   await click(a,'Chapter details');
   await enter(a,'#chapter-form input[name=title]','Trial edit');
+  await delay(180);
+  assert.equal(await a.evaluate("document.activeElement.name"),'title');
   await ev("d.querySelector('button').click()");
   await has('Chapter details and contributors');
   assert.equal(await a.evaluate("document.activeElement.id"),'quick-help-search');

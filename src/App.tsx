@@ -1089,7 +1089,11 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                   setMainFocusFromPointer(event.detail > 0);
                   setActiveTab(tab);
                   setNavigationOpen(false);
-                  requestAnimationFrame(() => mainContent.current?.focus({ preventScroll: true }));
+                  const origin = document.activeElement;
+                  requestAnimationFrame(() => {
+                    if (document.activeElement === origin || document.activeElement === document.body)
+                      mainContent.current?.focus({ preventScroll: true });
+                  });
                 }}
                 aria-current={activeTab === tab ? 'page' : undefined}
                 data-jump={index+1} aria-keyshortcuts={'Alt+Shift+'+(index+1)} title={label+' · Alt+Shift+'+(index+1)}

@@ -268,6 +268,8 @@ export function ChapterDetail({
     let innerFrame = 0;
     const outerFrame = requestAnimationFrame(() => {
       innerFrame = requestAnimationFrame(() => {
+        // A fast editor may already have entered a field or opened Help.
+        if (document.activeElement !== headingRef.current && document.activeElement !== modalRef.current) return;
         if (initialSection) {
           const targetId = SECTION_HEADING_IDS[initialSection];
           const heading = document.getElementById(targetId);
