@@ -441,19 +441,19 @@ export function BackupIntakeView({
             <tbody>
               {inventoryRows.map((row, index) => (
                 <tr key={`${row.chapterId || index}`} className="border-b">
-                  <td className="py-2 align-top"><input type="checkbox" checked={row.selected} onChange={event => updateInventoryRow(index, { selected: event.target.checked })} /></td>
+                  <td className="py-2 align-top"><input aria-label={`Include inventory row ${index + 1}`} type="checkbox" checked={row.selected} onChange={event => updateInventoryRow(index, { selected: event.target.checked })} /></td>
                   <td className="py-2 align-top">
-                    <input value={row.chapterId} onChange={event => updateInventoryRow(index, { chapterId: event.target.value })} className="w-full rounded border p-1" />
+                    <input aria-label={`Chapter ID, row ${index + 1}`} aria-describedby={`inventory-error-${index}`} value={row.chapterId} onChange={event => updateInventoryRow(index, { chapterId: event.target.value })} className="w-full rounded border p-2" />
                   </td>
                   <td className="py-2 align-top">
-                    <input value={row.title} onChange={event => updateInventoryRow(index, { title: event.target.value })} className="w-full rounded border p-1" />
+                    <input aria-label={`Title, row ${index + 1}`} aria-describedby={`inventory-error-${index}`} value={row.title} onChange={event => updateInventoryRow(index, { title: event.target.value })} className="w-full rounded border p-2" />
                   </td>
                   <td className="py-2 align-top">
-                    <input value={row.contributorName} onChange={event => updateInventoryRow(index, { contributorName: event.target.value })} className="w-full rounded border p-1" />
+                    <input aria-label={`Contributor, row ${index + 1}`} aria-describedby={`inventory-error-${index}`} value={row.contributorName} onChange={event => updateInventoryRow(index, { contributorName: event.target.value })} className="w-full rounded border p-2" />
                   </td>
                   <td className="max-w-52 break-all py-2 align-top">{row.submissionReference || '-'}</td>
                   <td className="py-2 align-top">{row.discoveredFileCount}</td>
-                  <td className="py-2 align-top text-red-700">{row.validationError}</td>
+                  <td id={`inventory-error-${index}`} className="py-2 align-top text-red-700">{row.validationError}</td>
                 </tr>
               ))}
             </tbody>

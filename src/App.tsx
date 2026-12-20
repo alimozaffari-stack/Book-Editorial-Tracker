@@ -43,13 +43,13 @@ function localSetupError(error: unknown, fallback: string): string {
 }
 
 const trackerNavigation = [
-  { tab: 'project', label: 'Project & Help', Icon: CircleHelp },
-  { tab: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+  { tab: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard, group: 'Workspace' },
   { tab: 'chapters', label: 'Chapters', Icon: List },
-  { tab: 'materials', label: 'Figures & Tables', Icon: Image },
   { tab: 'tasks', label: 'Tasks & reports', Icon: CheckSquare },
+  { tab: 'materials', label: 'Figures & Tables', Icon: Image, group: 'Book materials' },
   { tab: 'bios', label: 'Bios', Icon: Users },
   { tab: 'abstracts', label: 'Abstracts', Icon: FileText },
+  { tab: 'project', label: 'Project & Help', Icon: CircleHelp, group: 'Project' },
   { tab: 'activity', label: 'Activity', Icon: ClipboardList },
   { tab: 'backups', label: 'Backups & intake', Icon: FileText },
 ] as const;
@@ -1061,9 +1061,11 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         </div>
         <div id="tracker-menu" className={`min-h-0 overflow-y-auto overscroll-contain md:flex md:flex-1 md:flex-col ${navigationOpen ? 'block' : 'hidden'}`}>
           <nav aria-label="Project navigation" className="grid grid-cols-2 gap-1 p-2 md:block md:flex-1 md:space-y-1 md:p-4">
-            {trackerNavigation.map(({ tab, label, Icon }) => (
+            {trackerNavigation.map(item => {
+              const { tab, label, Icon } = item;
+              return <div key={tab} className="contents">
+              {'group' in item && <p className="nav-group">{item.group}</p>}
               <button
-                key={tab}
                 type="button"
                 onClick={(event) => {
                   if (tab !== activeTab && requirementsDirty) return setRuntimeError(draftWarning);
@@ -1082,7 +1084,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                 <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
                 {label}
               </button>
-            ))}
+              </div>;
+            })}
           </nav>
           <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-sm md:hidden">{appearanceControls}</div>
           <div className="space-y-2 border-t border-gray-100 p-3 md:p-4">
@@ -1221,8 +1224,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
-            {activeTab === 'dashboard' && editorial && <EditorialTools {...editorial} chapters={chapters} dashboard />}
             {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} publisherReview={publisherReview} proofReview={proofReview}
+              bookTools={editorial && <EditorialTools {...editorial} chapters={chapters} dashboard />}
               handoffRequest={handoffRequest} returnToProofs={returnToProofs} onOpenChapter={openChapterFromDashboard}
               onViewChapters={() => setActiveTab('chapters')} onReport={category => { setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
             {activeTab === 'chapters' && <ChapterList

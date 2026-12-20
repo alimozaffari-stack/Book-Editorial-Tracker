@@ -176,7 +176,8 @@ export function StorageModeChooser({
           Book Editorial Tracker
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-3xl font-medium tracking-tight text-gray-900">Book projects</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Book projects</h1>
+        <p className="mt-2 max-w-prose text-sm text-gray-700">Enter your name, then open a recent book or choose a project file. To start a book, choose a project folder.</p>
 
         <div className="mt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

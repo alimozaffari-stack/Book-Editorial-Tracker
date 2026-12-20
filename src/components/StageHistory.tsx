@@ -130,7 +130,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
             <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>
           )}
           <div className="mt-3 flex gap-3">
-            <button type="button" disabled={busy} onClick={() => setVoidingId(null)}>
+            <button type="button" className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium" disabled={busy} onClick={() => setVoidingId(null)}>
               Cancel
             </button>
             <button 

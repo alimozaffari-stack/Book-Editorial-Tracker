@@ -16,6 +16,7 @@ import type { ProductionHandoffRequest, ReturnToChapterProofs } from './Producti
 const editorialStatusLabels = { open: 'Open', settled: 'Settled', 'not-started': 'Not started' };
 
 interface DashboardProps {
+  bookTools?: React.ReactNode;
   chapters: Chapter[];
   project?: ProjectState | null;
   publisherReview?: PublisherReviewAccess;
@@ -28,7 +29,7 @@ interface DashboardProps {
   onOpenCompiler?: (trigger?: HTMLElement | null) => void;
 }
 
-export function Dashboard({ chapters, project, publisherReview, proofReview, handoffRequest, returnToProofs,
+export function Dashboard({ chapters, project, bookTools, publisherReview, proofReview, handoffRequest, returnToProofs,
   onOpenChapter, onViewChapters, onReport, onOpenCompiler }: DashboardProps) {
   const progress = chapters.map(chapter => ({ chapter, ...deriveChapterProgress(chapter) }));
   const overview = projectOverview(chapters);
@@ -92,11 +93,17 @@ export function Dashboard({ chapters, project, publisherReview, proofReview, han
       <span className="text-sm font-semibold text-gray-600">{c.id}</span><div>
       <button className={link} onClick={e => onOpenChapter(c,e.currentTarget,'editorial-work')}>{c.title}</button>
       <p className="mt-1 font-semibold">{chapterTasks(c)[0]?.action}{c.editorialNextAction==='send-feedback' && <> · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'feedback')}>Record sent feedback</button></>}</p></div></li>);
-    return <div className="max-w-[122rem] space-y-3 p-3 sm:p-4 lg:space-y-8 lg:p-8 xl:px-14 xl:py-10">
-      <header className="border-b border-gray-200 pb-2 lg:pb-6"><p className="hidden lg:block mb-2 text-sm text-gray-600">Dashboard</p>
-        <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl lg:text-3xl font-semibold">{project?.name || 'Dashboard'}</h1><div className="flex flex-wrap items-center gap-x-4 gap-y-1">{project && publisherReview && <a className={link+' lg:hidden'} href="#publisher-review" onClick={jumpToReview}>Publisher review</a>}<button className={link} onClick={onViewChapters}>{chapters.length ? 'View chapters' : 'Go to chapters'}</button></div></div></header>
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
-        <section><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-2xl font-semibold">Editorial work</h2>{onReport && <button className={link} onClick={()=>onReport(allTasks)}>Open Tasks &amp; reports</button>}</div>
+    return <div className="book-dashboard mx-auto max-w-[92rem] space-y-6 p-4 sm:p-6 xl:p-8">
+      <header className="space-y-4 border-b border-gray-200 pb-5">
+        <h1 className="text-2xl lg:text-3xl font-semibold">{project?.name || 'Dashboard'}</h1>
+        <div role="group" aria-label="Book actions" className="book-actions">
+          {bookTools}
+          <button onClick={onViewChapters}>{chapters.length ? 'View chapters' : 'Go to chapters'}</button>
+          {onReport && <button onClick={()=>onReport(allTasks)}>Open Tasks &amp; reports</button>}
+        </div>
+      </header>
+      <div className="dashboard-columns">
+        <section className="worklist"><h2>Editorial work</h2>
           <p className="mt-2 text-gray-600">{overview.open.length} open contributor {overview.open.length === 1 ? 'chapter' : 'chapters'}</p>
           <EditorialWorkReview chapters={chapters} onReview={(c,t)=>onOpenChapter(c,t,'editorial-work')} />
           <ul className="mt-2 lg:mt-4 border-t border-gray-200">{workRows(overview.open.slice(0,5))}</ul>
@@ -104,7 +111,7 @@ export function Dashboard({ chapters, project, publisherReview, proofReview, han
           {chapters.filter(c=>c.editorialWorkScope==='introduction').map(c=><p className="border-b border-gray-200 py-4" key={c.id}>Introduction · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'editorial-work')}>{c.id} · {c.title}</button> · {c.editorialWorkStatus ? editorialStatusLabels[c.editorialWorkStatus] : 'Unclassified'}</p>)}
           <p className="mt-4 text-sm text-gray-600">{overview.settled.length} contributor {overview.settled.length===1?'chapter':'chapters'} marked settled</p>
         </section>
-        <section aria-label="Publisher readiness" className="space-y-4 rounded-lg border border-gray-200 bg-white p-6"><div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <section aria-label="Publisher readiness" className="readiness"><div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <h2 className="text-xl font-semibold">Publisher readiness</h2>
             {project && publisherReview && <a href="#publisher-review" className={link} onClick={jumpToReview}>Publisher review</a>}
             {project && proofReview && <a href="#volume-production" className={link} onClick={event => {
@@ -112,7 +119,7 @@ export function Dashboard({ chapters, project, publisherReview, proofReview, han
               if (heading) { event.preventDefault(); heading.focus({preventScroll:true}); heading.scrollIntoView({block:'start'}); }
             }}>Volume production</a>}
           </div>
-          <p className="text-2xl font-semibold text-accent">{eligible.length} accepted for publisher manuscript</p>
+          <p className="text-lg font-semibold">{eligible.length} accepted for publisher manuscript</p>
           {eligible.length===1 && <ul>{readinessRows(eligible, true)}</ul>}
           <p className="text-pretty text-sm">{overview.references.length} approved file {overview.references.length === 1 ? 'reference' : 'references'} recorded · {overview.missingReferences.length} still needed. Compile Manuscript verifies files on disk.</p>
           <details className="border-t border-gray-200 pt-3 text-sm" open={underRevision.length > 0}>
@@ -131,11 +138,13 @@ export function Dashboard({ chapters, project, publisherReview, proofReview, han
           {eligible.length>1 && overview.references.length>0 && <details><summary className="cursor-pointer text-accent">View chapters with file references</summary><ul>{readinessRows(overview.references, true)}</ul></details>}
         </section>
       </div>
+      <div className="dashboard-columns production-pair">
       {project && publisherReview && <PublisherReview key={`publisher-${project.generationId}`} {...publisherReview} chapters={chapters}
         openEntry={handoffRequest?.action === 'submission' ? handoffRequest : undefined} returnToProofs={showPublisherAction ? returnToProofs : undefined}
         onOpenChapter={onOpenChapter} />}
       {project && proofReview && <VolumeProduction key={`production-${project.generationId}`} {...proofReview} chapters={chapters} onOpenChapter={onOpenChapter}
         openEntry={!showPublisherAction ? handoffRequest : undefined} returnToProofs={!showPublisherAction ? returnToProofs : undefined} />}
+      </div>
       <div className="grid gap-8 border-t border-gray-200 pt-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]"><section><h2 className="text-xl font-semibold">Production stages</h2><p className="mt-1 text-sm text-gray-600">{chapters.length} chapters in total</p>
         <dl className="mt-4 max-w-3xl space-y-3">{[...stages].map(([label,n])=><div className="grid grid-cols-[minmax(7rem,1fr)_minmax(3rem,2fr)_4rem] items-center gap-3 text-sm" key={label}><dt>{label}</dt><dd aria-hidden="true" className="h-2 rounded bg-accent-soft"><div className="h-full rounded bg-accent" style={{width:(100*n/chapters.length)+'%'}} /></dd><dd>{n} · {Math.round(100*n/chapters.length)}%</dd></div>)}</dl></section>
         <section><h2 className="text-lg font-semibold">Recorded milestones</h2>{flagged.length?<ul>{attentionRows}</ul>:<p className="mt-2 text-sm">{chapters.length?'No conflicts found.':'Add or import chapters to begin.'}</p>}</section></div>

@@ -530,6 +530,7 @@ export function ChapterDetail({
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:p-6">
           <div hidden={activePanel !== 'history'}>
+          {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">Use the controls here to record a stage. Save Changes applies to the chapter form.</p>}
           <div id="stage-history-section" tabIndex={-1} className="scroll-mt-4 focus-visible:outline-2 focus-visible:outline-focus">
             <StageHistory
               records={formData.submissions}
@@ -1162,6 +1163,7 @@ export function ChapterDetail({
               onOpenEditorialWork={() => { if (!busy) openPanel('editorial-work'); }} />
           </section>
           <section hidden={activePanel !== 'proofs'} aria-labelledby="chapter-proofs-heading">
+            {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">Save each proof entry in its own form. Final proof approval is a separate decision.</p>}
             <h3 id="chapter-proofs-heading" tabIndex={-1} className="mb-3 scroll-mt-4 border-b border-gray-200 pb-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-focus">Chapter proofs</h3>
             {proofReview && <ChapterProofReview {...proofReview} chapter={lastSavedChapter ?? formData} actorLabel={userEmail ?? ''}
               onOpenHandoff={proofReview.onOpenHandoff ? action => {

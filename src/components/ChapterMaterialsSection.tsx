@@ -86,7 +86,7 @@ export function ChapterMaterialsSection({ materials, declarations, editable, dis
             <textarea className={fieldClass} rows={2} value={row.permissionNotes} maxLength={2000} onChange={e => updateMaterial(row.id, { permissionNotes: e.target.value })} />
           </label>
         </div>
-        {editable && <button type="button" className={`${buttonClass} mt-3`} onClick={() => onMaterials(materials.filter(item => item.id !== row.id))}>Remove item from tracker</button>}
+        {editable && <button type="button" className={`${buttonClass} remove-record`} onClick={() => onMaterials(materials.filter(item => item.id !== row.id))}>Remove item from tracker</button>}
       </fieldset>)}
       {editable && <button type="button" className={buttonClass} disabled={materials.length >= MAX_CHAPTER_MATERIALS}
         onClick={() => onMaterials([...materials, { id: globalThis.crypto.randomUUID(), kind: 'figure', label: '', reference: '', caption: '', credit: '', permissionStatus: 'not-reviewed', permissionReference: '', permissionNotes: '' }])}>Add photo, figure or table</button>}
@@ -105,7 +105,7 @@ export function ChapterMaterialsSection({ materials, declarations, editable, dis
           <ReferenceField label="Contributor declaration letter" value={row.reference}
             onChange={reference => onDeclarations(declarations.map(item => item.id === row.id ? { ...item, reference } : item))} />
         </div>
-        {editable && <button type="button" className={`${buttonClass} mt-3`} onClick={() => onDeclarations(declarations.filter(item => item.id !== row.id))}>Remove declaration from tracker</button>}
+        {editable && <button type="button" className={`${buttonClass} remove-record`} onClick={() => onDeclarations(declarations.filter(item => item.id !== row.id))}>Remove declaration from tracker</button>}
       </fieldset>)}
       {editable && <button type="button" className={buttonClass} disabled={declarations.length >= MAX_CONTRIBUTOR_DECLARATIONS}
         onClick={() => onDeclarations([...declarations, { id: globalThis.crypto.randomUUID(), contributor: '', reference: '' }])}>Add contributor declaration</button>}

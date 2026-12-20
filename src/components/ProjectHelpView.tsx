@@ -115,6 +115,11 @@ export function ProjectHelpView({
           </p>
         </div>
         <div>
+          <h3 className="font-semibold text-gray-900">Publisher review and proofs</h3>
+          <p className="mt-1 leading-relaxed">On the Dashboard, use Publisher review to record a submission or feedback. Open the affected chapter to review its manuscript and record a fresh sign-off after corrections.</p>
+          <p className="mt-2 leading-relaxed">Use Volume production to check which chapters are cleared. Open Proofs in a chapter to record each round, review and final approval separately.</p>
+        </div>
+        <div>
           <h3 className="font-semibold text-gray-900">Attaching a Word document</h3>
           <p className="mt-1 leading-relaxed text-pretty">
             Open a chapter from <strong>Tasks &amp; reports</strong>, <strong>Chapters</strong>, or <strong>Dashboard</strong>. Under <strong>Stage history</strong>, select <strong>Attach Word document</strong> and review the details before adding. Use <strong>Mark as entered by mistake</strong> to correct an entry while preserving the audit trail.

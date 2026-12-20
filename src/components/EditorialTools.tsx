@@ -35,9 +35,9 @@ export function EditorialTools(props: Props) {
     setMode(undefined);
     trigger.current?.focus({preventScroll:true});
   }
-  return <div className="flex flex-wrap gap-2">
-    <button type="button" className={button} onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
-    {!props.dashboard && <button type="button" className={button} disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>}
+  return <div className={props.dashboard ? 'contents' : 'book-actions'}>
+    <button type="button" className="brief-trigger" onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
+    <button type="button" disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>
     {mode && <ReviewDialog {...props} mode={mode} close={close} />}
   </div>;
 }
@@ -123,7 +123,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     return result.cancelled ? 'Save cancelled.' : 'Brief exported for revision '+revision+'.';
   });
   return <dialog ref={dialog} aria-labelledby="editorial-title" onCancel={e=>{e.preventDefault(); dismiss();}}
-    className="m-auto max-h-[90vh] w-[min(94vw,54rem)] rounded-xl bg-white text-gray-900 shadow-xl backdrop:bg-black/40">
+    className="editorial-dialog m-auto max-h-[90vh] w-[min(94vw,60rem)] rounded-xl bg-white text-gray-900 shadow-xl backdrop:bg-black/40">
     <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-5 py-3">
       <h2 id="editorial-title" className="text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
       <button type="button" className={button} disabled={busy} onClick={dismiss}>{dashboard ? 'Back to Dashboard' : 'Back to Tasks'}</button>
@@ -131,7 +131,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
       {mode==='brief' ? <>
         <p>All saved chapters, independent of report filters. Review internal notes and names before sharing.</p>
-        <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
           <button disabled={!!pending} className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
           <button disabled={!!pending} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
         </div>
@@ -176,7 +176,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                 </tr>;
               })}</tbody>
             </table></div>
-          </> : <ul className="mt-2 list-disc space-y-1 pl-5">{rows.map((row,j)=><li key={j}>{row}</li>)}</ul>}
+          </> : <ul className={i===0 ? 'brief-overview' : 'mt-2 list-disc space-y-1 pl-5'}>{rows.map((row,j)=><li key={j}>{row}</li>)}</ul>}
         </section>)}
       </> : chapter && <>
         <p>Draft only. Review the facts and send through your own email app. Copying never records dispatch.</p>

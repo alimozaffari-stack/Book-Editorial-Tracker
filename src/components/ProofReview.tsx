@@ -79,7 +79,7 @@ function ProofEntry({ label, revision, onSave, disabledReason, referenceLabel, o
     }
   };
 
-  if (baseline === undefined) return <button ref={trigger} type="button" className={actionButton}
+  if (baseline === undefined) return <button ref={trigger} type="button" className="rounded-lg border border-accent bg-white px-4 py-2 text-sm font-semibold text-accent hover:bg-accent-soft disabled:opacity-50"
     disabled={Boolean(disabledReason)} onClick={() => {
       setBaseline(revision);
       requestAnimationFrame(() => dateInput.current?.focus());
@@ -194,7 +194,7 @@ export function ChapterProofReview({ chapter, production, handoff, onOpenHandoff
     {included && current?.finalApproval && !currentApproval && <p className="text-sm text-gray-700">{needsCorrections && !current.corrections.length
       ? 'Record the return of outstanding corrections before entering the revised proof.' : 'Record a revised proof receipt to start a fresh review.'}</p>}
     {disabledReason && (onRecordChapterProof || onOpenHandoff) && <p className="text-sm text-gray-700">{disabledReason}</p>}
-    {onRecordChapterProof && included && !handoff?.approved && <div className="space-y-3">
+    {onRecordChapterProof && included && !handoff?.approved && <div className="flex flex-col items-start gap-3 [&>fieldset]:w-full">
       {(!current || current.corrections.length > 0 || !needsCorrections) && <ProofEntry key={`receipt-${current?.id ?? 'first'}`}
         label={cycles.length ? 'Record revised proof receipt' : 'Record typeset proof receipt'} revision={revision} disabledReason={disabledReason}
         referenceLabel="Proof version or file reference" onComplete={onComplete} onSave={(values, baseline) => onRecordChapterProof(chapter.id, { kind: 'receipt', input: {
