@@ -13,24 +13,28 @@ function topicText(content: ReactNode): string {
 export function QuickHelp({topic = ''}: {topic?:string}) {
   const [open,setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  function closeHelp() {
+    setOpen(false);
+    dialog.current?.close();
+  }
   return <>
     <button type="button" className="shrink-0 px-2 py-1 text-sm font-semibold text-accent underline"
       onClick={()=>{ setOpen(true); dialog.current?.showModal(); }}>Quick help</button>
-    <dialog ref={dialog} aria-label="Quick help" onClose={()=>setOpen(false)}
+    <dialog ref={dialog} aria-label="Quick help" onClose={event=>{ if (!event.currentTarget.open) setOpen(false); }}
       onKeyDown={event=>{
         event.stopPropagation();
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault();
-          event.currentTarget.close();
+          closeHelp();
         }
       }} onCancel={event=>event.stopPropagation()}
       className="m-auto max-h-[82vh] w-[min(92vw,48rem)] rounded-xl bg-white p-5 text-left text-sm text-gray-800 shadow-xl backdrop:bg-black/40">
       <div className="sticky top-0 flex items-center justify-between border-b bg-white pb-2">
         <h2 className="text-lg font-semibold">Quick help</h2>
-        <button type="button" className="rounded-md border px-3 py-2 text-accent" onClick={()=>dialog.current?.close()}>Close help</button>
+        <button type="button" className="rounded-md border px-3 py-2 text-accent" onClick={closeHelp}>Close help</button>
       </div>
       <p className="text-sm">Ctrl+S saves chapter changes. Escape closes help. Alt+Shift+1–9 opens sidebar sections outside dialogs.</p>
-      {open && <TopicList topic={topic} />}
+      {open && <TopicList key={topic} topic={topic} />}
     </dialog>
   </>;
 }
