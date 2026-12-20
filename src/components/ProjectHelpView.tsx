@@ -11,6 +11,7 @@ function topicText(content: ReactNode): string {
 }
 
 function HelpTopics({children}: {children: ReactNode}) {
+  const search = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const terms = query.toLowerCase().trim().split(/\s+/);
   const matches = React.Children.toArray(children).filter((topic:ReactNode) => {
@@ -19,10 +20,10 @@ function HelpTopics({children}: {children: ReactNode}) {
   });
   return <>
     <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-      <label className="font-medium">Search help <input id="help-search" type="search" className="ml-2 rounded-md border bg-white p-2" value={query}
+      <label className="font-medium">Search help <input ref={search} id="help-search" type="search" className="ml-2 rounded-md border bg-white p-2" value={query}
         placeholder="Try rights or revisions" onChange={event => setQuery(event.target.value)} /></label>
       <span role="status">{matches.length === 0 ? 'No matching topics. Try fewer words.' : matches.length+(query.trim() ? ' matching' : '')+(matches.length === 1 ? ' topic' : ' topics')}</span>
-      {query && <button type="button" className="text-accent underline" onClick={() => setQuery('')}>Clear search</button>}
+      {query && <button type="button" className="text-accent underline" onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</button>}
     </div>
     <div className="mt-4 grid gap-5 text-sm text-gray-700 sm:grid-cols-2">{matches}</div>
   </>;
