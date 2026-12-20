@@ -1,3 +1,4 @@
+import { displayDate } from './EditorialDate';
 import { useState } from 'react';
 import { ChapterStageRecord } from '../types';
 import { deriveCurrentStage } from '../domain/chapterStageHistory';
@@ -73,7 +74,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
                         <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Conflict</span>
                       ) : null}
                     </td>
-                    <td>{record.effectiveOn}</td>
+                    <td>{displayDate(record.effectiveOn)}</td>
                      <td>
                        {record.sourceFileName || record.sourceSha256 ? (
                          <StageSourceActions record={record} compact={true} />

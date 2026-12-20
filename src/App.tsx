@@ -23,7 +23,7 @@ import { BackupSizeError, buildProjectBackup, chaptersToCsv, serializeProjectBac
 import { restoreBackup } from './storage/restoreBackup';
 import { ProjectImportPlan, ProjectImportResult } from './domain/projectImportPlan';
 import { ActivityViewEvent } from './domain/activityView';
-import { ProjectHelpView } from './components/ProjectHelpView';
+import { ProjectHelpView, QuickHelp } from './components/ProjectHelpView';
 import CompileManuscriptModal from './components/CompileManuscriptModal';
 import { hashPortableProjectContents, MAX_PORTABLE_PROJECT_BYTES, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
@@ -1391,6 +1391,7 @@ export default function App({ initialAppearance = 'warm', initialSpacing = 'rela
   }
 
   const appearanceControls = <>
+          <QuickHelp />
 <span className="font-semibold">Version {appVersion} · Built by Ali Mozaffari, 2026</span>
           <label className="flex items-center gap-2">
             Appearance

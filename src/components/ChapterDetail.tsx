@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Chapter, ChapterStageRecord } from "../types";
-import { X, Save, CalendarDays } from "lucide-react";
+import { ChapterDate } from './EditorialDate';
+import { QuickHelp } from './ProjectHelpView';
+import { X, Save } from "lucide-react";
 import { materialsStatus, nextActionOwner } from '../domain/publisherRequirements';
 import type { PublisherRequirement, RequirementStatus } from '../types';
 import { StageIntakeDialog } from "./StageIntakeDialog";
@@ -23,53 +25,6 @@ export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' |
 type ChapterPanel = ChapterDetailSection | 'details';
 
 // Keep imported text verbatim. A calendar choice is an explicit edit, never a migration.
-function ChapterDate({label, name, value, onChange}: {
-  label:string; name:string; value:string; onChange:(name:string,value:string)=>void;
-}) {
-  const [touched,setTouched] = useState(false);
-  const iso = feedbackDateForHistory(value);
-  const warning = touched && !!value.trim() && !iso;
-  const id = React.useId();
-  const picker = useRef<HTMLInputElement>(null);
-  const pickerOpened = useRef(false);
-  const [pickerError,setPickerError] = useState(false);
-  return <div className="text-sm font-medium text-gray-700">
-    <label className="mb-1 block" htmlFor={id}>{label}</label>
-    <div className="flex items-center gap-2">
-      <input id={id} type="text" name={name} value={value} placeholder="DD/MM/YYYY"
-        className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2"
-        aria-describedby={warning ? id+'-hint' : undefined}
-        onBlur={()=>setTouched(true)} onChange={e=>onChange(name,e.target.value)} />
-      <span className="relative inline-flex shrink-0">
-        <button type="button" aria-label={'Choose '+label+' from calendar'}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-white text-accent disabled:opacity-50"
-          onBlur={()=>{pickerOpened.current = false;}}
-          onKeyDown={event=>{
-            if (event.key === 'Escape' && pickerOpened.current) {
-              event.stopPropagation();
-              pickerOpened.current = false;
-            }
-          }}
-          onClick={()=>{
-            try { picker.current!.showPicker(); pickerOpened.current = true; setPickerError(false); }
-            catch { setPickerError(true); }
-          }}>
-          <CalendarDays size={18} aria-hidden="true" />
-        </button>
-        <input ref={picker} tabIndex={-1} aria-hidden="true" type="date" value={iso}
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
-          onChange={e=>{
-            pickerOpened.current = false;
-            if (!e.target.value) return;
-            const [year,month,day] = e.target.value.split('-');
-            onChange(name,day+'/'+month+'/'+year);
-          }} />
-      </span>
-    </div>
-    {pickerError && <p role="alert" className="mt-1 text-sm text-red-800">Calendar unavailable. Enter the date as DD/MM/YYYY.</p>}
-    {warning && <p id={id+'-hint'} role="status" className="mt-1 text-sm text-red-800">Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date. Imported text is preserved.</p>}
-  </div>;
-}
 
 const panelFields: Partial<Record<ChapterPanel, string[]>> = {
   details: ['title','contributorName','contributorEmail','institutionalAffiliation','folderUrl','leadEditor','contactPerson'],
@@ -163,6 +118,7 @@ export function ChapterDetail({
   recoveryStatus,
 }: ChapterDetailProps) {
   const [formData, setFormData] = useState<Chapter | null>(null);
+  const [undo,setUndo] = useState<{before:Chapter; after:Chapter; fields:string[]} | null>(null);
   const [lastSavedChapter, setLastSavedChapter] = useState<Chapter | null>(null);
   const [conflict, setConflict] = useState<{ current: Chapter } | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -423,6 +379,13 @@ export function ChapterDetail({
       const result = await onSave(formData);
       setFormData(result.chapter);
       setLastSavedChapter(result.chapter);
+      if (!result.unchanged) {
+        // Never replay identity, stage events or a previous publisher sign-off.
+        const fields = changedKeys.filter(key => Object.values(panelFields).some(group=>group?.includes(key))
+          && key !== 'publisherManuscriptAcceptance'
+          && !(['feedbackSent','dateFeedbackSent','feedbackLink'].includes(key) && currentFeedbackRecord(result.chapter.submissions)));
+        setUndo(lastSavedChapter && fields.length ? {before:lastSavedChapter, after:result.chapter, fields} : null);
+      }
       setMessageIsError(false);
       if (result.unchanged) {
         setMessage('No chapter fields changed.');
@@ -560,9 +523,10 @@ export function ChapterDetail({
       <div ref={dialogRef}
         className="flex max-h-[calc(100dvh-1rem)] min-h-0 w-full flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <div className="flex shrink-0 items-start justify-between gap-2 border-b border-gray-200 px-4 py-2 sm:px-6 sm:py-4">
-            <h2 id="chapter-detail-title" ref={headingRef} tabIndex={-1} className="min-w-0 break-words text-balance text-base font-semibold text-gray-900 sm:text-xl">
+            <h2 id="chapter-detail-title" ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 break-words text-balance text-base font-semibold text-gray-900 sm:text-xl">
               {formData.id ? `${formData.id} · ${formData.title}` : "Chapter Detail"}
             </h2>
+          <QuickHelp topic={({materials:'permissions',history:'revisions',feedback:'revisions',proofs:'proofs',readiness:'publisher',production:'publisher','publisher-review':'publisher',details:'chapter',abstract:'chapter','editorial-work':'chapter'})[activePanel]} />
           <button
             type="button"
             onClick={requestClose}
@@ -1171,6 +1135,21 @@ export function ChapterDetail({
           >
             {closeLabel || "Cancel"}
           </button>
+          {undo && canEdit && !hasEditableChanges && !conflict && undo.after.id === formData.id &&
+            undo.after.dataRevision === formData.dataRevision && <button type="button" disabled={busy}
+              className="rounded-lg border px-3 py-2 text-sm font-semibold text-accent"
+              onClick={()=>{
+                const restored = {...formData};
+                for (const key of undo.fields) {
+                  if (Object.hasOwn(undo.before,key)) Object.assign(restored,{[key]:undo.before[key as keyof Chapter]});
+                  else Reflect.deleteProperty(restored,key);
+                }
+                setFormData(applyPublisherAcceptanceChanges(restored,formData));
+                setMessageIsError(false);
+                setMessage('Review the previous values. Save Changes records a new revision. Files, stage records and earlier sign-offs are not restored.');
+                setUndo(null);
+                openPanel(panelGroups.flatMap(group=>group.panels).find(([id])=>panelFields[id]?.some(k=>undo.fields.includes(k)))?.[0] ?? 'details');
+              }}>Undo last save</button>}
           {canEdit && hasEditableChanges && <span role="status" className="mr-auto self-center text-sm font-medium text-accent">Unsaved chapter changes · underlined sections</span>}
           {canEdit && (hasEditableChanges || busy || !['history', 'publisher-review', 'proofs'].includes(activePanel)) && (
             <button

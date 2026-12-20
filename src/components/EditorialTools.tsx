@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { QuickHelp } from './ProjectHelpView';
+import { ChapterDate, displayDate } from './EditorialDate';
+import { feedbackDateForHistory } from '../utils/submissionUtils';
+import { useDecision } from './useDecision';
 import type { Chapter, ProjectRecordLink, ProjectState } from '../types';
 import { correspondenceFor, fillTemplate, loadTemplate, saveTemplate, projectBrief, recordSent, renderBrief, templates } from '../domain/editorialTools';
 import { isPublisherEligible } from '../domain/publisherAcceptance';
@@ -53,6 +57,17 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
   const [selection,setSelection] = useState({kind:0,text:templates[0].text,acceptance:templates[0].acceptance});
   const {kind,text:template,acceptance} = selection;
   const [due,setDue] = useState('');
+  const {ask,decision} = useDecision();
+  const lastOpen = useRef(-1);
+  function nextOpen() {
+    const options = Array.from(dialog.current?.querySelectorAll<HTMLSelectElement>('select[data-requirement]:enabled') ?? [])
+      .filter(item=>!item.value || item.value==='required');
+    const next = options.find(item=>Number(item.dataset.requirement)>lastOpen.current) ?? options[0];
+    if (!next) return setMessage('No open requirements left to edit.');
+    lastOpen.current = Number(next.dataset.requirement);
+    next.focus({preventScroll:true});
+    next.scrollIntoView({block:'center'});
+  }
   const [evidence,setEvidence] = useState('');
   const [subject,setSubject] = useState('');
   const [reference,setReference] = useState('');
@@ -76,11 +91,11 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     recovery.current?.scrollIntoView({block:'center'});
   }, [blocked,busy]);
   const unsaved = dirty || hasDetails || changeCount > 0;
-  const discard = () => !unsaved || window.confirm(mode === 'brief'
+  const discard = () => !unsaved || ask(mode === 'brief'
     ? 'Discard the unsaved requirement changes for '+pending?.chapterId+'? Saved records will stay in the book.'
-    : 'Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.');
-  const dismiss = () => {
-    if (busy || !discard()) return;
+    : 'Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.', 'Discard changes');
+  const dismiss = async () => {
+    if (busy || !await discard()) return;
     dialog.current?.close();
     close();
   };
@@ -112,15 +127,15 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
   function resetLog() {
     setSubject(''); setReference(''); setSent(''); setConfirmed(false);
   }
-  function chooseChapter(chapterIndex: number) {
+  async function chooseChapter(chapterIndex: number) {
     if (hasDetails &&
-        !window.confirm('Clear the current chapter’s dates, evidence and unsaved message details?')) return;
+        !await ask('Clear the current chapter’s dates, evidence and unsaved message details?', 'Change chapter')) return;
     resetLog();
     setDue(''); setEvidence(''); setMessage('');
     setIndex(chapterIndex);
   }
-  function chooseTemplate(next: number) {
-    if (next<0 || (dirty && !window.confirm('Replace your edited template?'))) return;
+  async function chooseTemplate(next: number) {
+    if (next<0 || (dirty && !await ask('Replace your edited template?', 'Replace template'))) return;
     setDirty(false); setMessage(''); setConfirmed(false);
     setSelection({kind:next,text:templates[next].text,acceptance:templates[next].acceptance});
   }
@@ -129,7 +144,8 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     try {
       if (acceptance && !isPublisherEligible(chapter))
         throw Error('Record publisher acceptance before using this template.');
-      draft = fillTemplate(template,chapter,due,evidence);
+      if (due && !feedbackDateForHistory(due)) throw Error('Enter a valid due date or clear the date.');
+      draft = fillTemplate(template,chapter,displayDate(due),evidence);
     }
     catch (error) { problem = (error as Error).message; }
   }
@@ -143,7 +159,9 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
     <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-5 py-3">
       <h2 id="editorial-title" className="text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
       <button type="button" className={button} disabled={busy} onClick={dismiss}>{dashboard ? 'Back to Dashboard' : 'Back to Tasks'}</button>
+      <QuickHelp topic={mode==='brief'?'requirements':'correspondence'} />
     </header>
+    {decision}
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
       {mode==='brief' ? <>
         <p>Includes all saved chapters. Check internal notes and names before sharing.</p>
@@ -162,9 +180,10 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <p>Editing stopped or the book changed. Copy these choices before closing. The table below shows saved records.</p>
           <ul className="my-2 list-disc pl-5">{Object.entries(pending.changes).map(([row,value]) =>
             <li key={row}>{pending.source[Number(row)].label} · {checkLabels[value]}</li>)}</ul>
-          <button className={button} onClick={()=>{if (discard()) {setPending(undefined); setMessage('');}}}>Discard unsaved choices</button>
+          <button className={button} onClick={async()=>{if (await discard()) {setPending(undefined); setMessage('');}}}>Discard unsaved choices</button>
         </div>}
         {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
+          {checks && editable && saveCheck && <button type="button" disabled={changeCount>0} className={button+' float-right ml-2'} onClick={nextOpen}>Next open requirement</button>}
           <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold">{heading}</h3>
           {checks ? <>
             <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save all changes for one chapter together. Individual permissions stay unchanged.</p>
@@ -179,7 +198,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                 setMessage('');
                 setPending({...pending, changes:pending.future[0], past:[...pending.past,pending.changes], future:pending.future.slice(1)});
               }}>Redo</button>
-              <button className={button} onClick={()=>{ if (discard()) { setPending(undefined); setMessage(''); } }}>{changeCount === 1 ? 'Cancel change' : 'Cancel changes'}</button>
+              <button className={button} onClick={async()=>{ if (await discard()) { setPending(undefined); setMessage(''); } }}>{changeCount === 1 ? 'Cancel change' : 'Cancel changes'}</button>
               <button className={primary} disabled={!changeCount} onClick={()=>run(async()=>{
                 const edits = Object.entries(pending.changes).map(([row,value])=>({check:checks[Number(row)],value}));
                 const first = edits[0].check;
@@ -205,7 +224,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
                   <td className="pr-3">{label}</td>
                   <td className="py-2">{!editable || !saveCheck || receipt==='Yes' || receipt==='N/A'
                     ? checkLabels[status]
-                    : <select className="rounded border bg-white p-2" aria-label={c.id+' '+label}
+                    : <select data-requirement={j} onFocus={()=>{lastOpen.current=j;}} className="rounded border bg-white p-2" aria-label={c.id+' '+label}
                       disabled={blocked || (changeCount > 0 && pending?.chapterId !== c.id)} value={selected}
                       onChange={e=>{
                         const value = e.target.value as BriefCheck['status'];
@@ -239,7 +258,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
             {kind===-1 && <option value={-1}>{acceptance?'Imported final acceptance':'Custom template'}</option>}
             {templates.map((t,i)=><option key={t.label} value={i} disabled={t.acceptance && !isPublisherEligible(chapter)}>{t.label}</option>)}
           </select></label>
-          <label>Due date supplied by editor<input className={field} type="date" value={due} onChange={e=>setDue(e.target.value)} /></label>
+          <ChapterDate label="Due date supplied by editor" name="due" value={due} onChange={(_,value)=>setDue(value)} />
           <label>Outstanding evidence supplied by editor<input className={field} value={evidence} onChange={e=>setEvidence(e.target.value)} /></label>
         </div>
         <label className="block font-semibold">Editable template
@@ -252,10 +271,10 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
             if (!result.cancelled) setDirty(false);
             return result.cancelled ? 'Save cancelled.' : 'Template saved with placeholders.';
           })}>Save template</button>
-          <label>Load template <input className="max-w-full" type="file" accept=".md,.txt" onChange={e=>{
+          <label>Load template <input className="max-w-full" type="file" accept=".md,.txt" onChange={async e=>{
             const file = e.target.files?.[0];
             e.target.value='';
-            if (!file || (dirty && !window.confirm('Replace your edited template?'))) return;
+            if (!file || (dirty && !await ask('Replace your edited template?', 'Replace template'))) return;
             void run(async()=>{
               if (file.size>65000 || !/\.(md|txt)$/i.test(file.name)) throw Error('Choose a small Markdown or text template.');
               const loaded = loadTemplate(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
@@ -281,10 +300,10 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           <h3 className="text-base font-semibold">Sent correspondence · {chapter.id}</h3>
           <p>The published version 0.6.2 cannot open a book with confirmed correspondence. Keep the separate recovery copy when prompted. {links.length} of {MAX_PROJECT_RECORD_LINKS} project links used.</p>
           <p>Earlier links remain unverified in Project &amp; Help. Choosing a file outside the project copies it into the book folder immediately.</p>
-          {correspondenceFor(links,chapter.id).map(link=><p key={link.id}><strong>[{chapter.id}] {link.dispatch?.sentOn} · {link.label}</strong><br/>{link.reference}</p>)}
+          {correspondenceFor(links,chapter.id).map(link=><p key={link.id}><strong>[{chapter.id}] {displayDate(link.dispatch?.sentOn)} · {link.label}</strong><br/>{link.reference}</p>)}
           {!editable ? <p>This book is read-only.</p> : <fieldset disabled={stale || links.length>=MAX_PROJECT_RECORD_LINKS} className="min-w-0 space-y-3">
             <label className="block">Subject as sent<input className={field} value={subject} onChange={e=>{setSubject(e.target.value);setConfirmed(false);}} /></label>
-            <label className="block">Sent date<input type="date" className={field} max={dateToday()} value={sent} onChange={e=>{setSent(e.target.value);setConfirmed(false);}} /></label>
+            <ChapterDate label="Sent date" name="sent" max={dateToday()} value={sent} onChange={(_,value)=>{setSent(value);setConfirmed(false);}} />
             <label className="block">HTTPS link or project-relative message file<input className={field} value={reference} onChange={e=>{setReference(e.target.value);setConfirmed(false);}} /></label>
             {pick && <button className={button} onClick={()=>run(async()=>{
               const path = await pick();
@@ -292,8 +311,8 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
               return path ? 'File selected.' : 'Selection cancelled.';
             })}>Choose file</button>}
             <label className="block"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} /> I sent this message for {chapter.id} and checked the reference.</label>
-            <button className={primary} disabled={!confirmed || !subject.trim() || !sent || !reference.trim()} onClick={()=>run(async()=>{
-              const next = recordSent(links,chapter.id,sent,subject,reference,confirmed,dateToday());
+            <button className={primary} disabled={!confirmed || !subject.trim() || !feedbackDateForHistory(sent) || feedbackDateForHistory(sent)>dateToday() || !reference.trim()} onClick={()=>run(async()=>{
+              const next = recordSent(links,chapter.id,feedbackDateForHistory(sent),subject,reference,confirmed,dateToday());
               await save(next,startRevision);
               setStartRevision(startRevision+1);
               resetLog();

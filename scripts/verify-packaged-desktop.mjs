@@ -315,18 +315,17 @@ async function gateEditorial() {
   await saveDialog(a,prior);
   assert.equal(fs.readFileSync(prior,'utf8'),seed);
   await has('Reference recorded');
-  await has('[CH01] 2026-01-01 · Revision request');
+  await has('[CH01] 01/01/2026 · Revision request');
   assert.equal(await ev("return d.querySelector('section fieldset').disabled"),false);
-  const closing=close();
-  const confirm=await waitFor(()=>a.dialogs.shift(),'unsaved data confirmation');
-  assert.match(confirm.message,/Discard the unsaved draft/);
-  await a.send('Page.handleJavaScriptDialog',{accept:false});await delay(200);
-  assert.ok(await ev("return d.open"));
-  const discard=a.evaluate("document.querySelector('dialog[open] header button').click()");
-  await waitFor(()=>a.dialogs.shift(),'second confirmation');
-  await a.send('Page.handleJavaScriptDialog',{accept:true});await discard;await closing;
+  await ev("d.querySelector('header button').click()");
+  await has('Discard the unsaved draft');
+  await click(a,'Go back');await delay(200);
+  assert.ok(await ev("return d.open && !d.querySelector('dialog[open]')"));
+  await ev("d.querySelector('header button').click()");
+  await has('Discard the unsaved draft');await click(a,'Discard changes');
+  await waitFor(()=>a.evaluate("!document.querySelector('dialog[open]')"),'discard closes correspondence');
   pass('cancelled dismissal retains draft and explicit discard closes');
-  await click(a,'Close project');await open();await click(a,'Correspondence');await has('[CH01] 2026-01-01 · Revision request');
+  await click(a,'Close project');await open();await click(a,'Correspondence');await has('[CH01] 01/01/2026 · Revision request');
   const after=JSON.parse(fs.readFileSync(file,'utf8'));
   assert.deepEqual(after.chapters,JSON.parse(seed).chapters);assert.equal(after.activity.length,1);
   assert.equal(after.projectRevision,1);assert.equal(after.project.recordLinks.length,2);
@@ -341,6 +340,11 @@ async function gateEditorial() {
   await has('Back to Dashboard');
   await click(a,'Go to publisher requirements');
   assert.ok(await a.evaluate("document.activeElement.id==='brief-requirements' && document.activeElement.getBoundingClientRect().top >= document.querySelector('dialog[open] header').getBoundingClientRect().bottom"));
+  await click(a,'Next open requirement');
+  const firstOpen=await a.evaluate('document.activeElement.dataset.requirement');
+  assert.ok(firstOpen);
+  await click(a,'Next open requirement');
+  assert.notEqual(await a.evaluate('document.activeElement.dataset.requirement'),firstOpen);
   for (const label of ['Image licence','Image list']) {
     await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
   }
@@ -376,6 +380,26 @@ async function gateEditorial() {
   assert.ok(await a.evaluate("document.querySelector('dialog[open] button[aria-current=true]')?.innerText === 'Publisher review'"));
   assert.deepEqual(fs.readFileSync(file),beforeHandoff);
   pass('First submission handoff returns to chapter review without a save');
+  await click(a,'Chapter details');
+  await enter(a,'#chapter-form input[name=title]','Trial edit');
+  await ev("d.querySelector('button').click()");
+  await has('Undo a chapter save');
+  await click(a,'Close help');
+  assert.equal(await ev("return d.querySelector('input[name=title]').value"),'Trial edit');
+  await click(a,'Save Changes');await has('Undo last save');
+  const edited=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(edited.chapters[0].title,'Trial edit');
+  await click(a,'Undo last save');await has('Review the previous values');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),edited);
+  assert.equal(await ev("return d.querySelector('input[name=title]').value"),updated.chapters[0].title);
+  await click(a,'Save Changes');await has('Changes saved.');
+  const restored=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(restored.chapters[0].title,updated.chapters[0].title);
+  assert.equal(restored.projectRevision,updated.projectRevision+2);
+  assert.deepEqual(restored.activity.slice(2),updated.activity);
+  assert.deepEqual(restored.chapters[0].submissions,updated.chapters[0].submissions);
+  assert.deepEqual(restored.chapters[1],updated.chapters[1]);
+  pass('Contextual help keeps draft and undo records a new revision with preserved history');
 }
 
 async function driveSnapshot() {
