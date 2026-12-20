@@ -64,7 +64,11 @@ Only one copy should edit a local project file at a time.
 
 ### Shared-folder project
 
-Use this when the project file is in a folder synchronized or shared between editors, for example a shared drive. It is sequential editing, not live multi-user editing.
+Use shared-folder mode when editors take turns opening the same file on a shared filesystem. Agree who will edit next and close the book before handing it over.
+
+**Google Drive and other synced folders.** Tracker opens recognised Google Drive projects as read-only snapshots. For any synced folder, wait for sync to finish and save a separate local copy outside the synced folder before editing. Keep linked documents in the same relative folder layout. Two computers can each acquire a lock on their own replica before the changes sync. Agree on one current copy and one editor at a time.
+
+For a shared file on a single filesystem, follow these steps.
 
 1. Enter your name.
 2. Select **Open shared project file**.

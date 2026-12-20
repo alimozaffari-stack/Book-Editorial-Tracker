@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 — local qualification candidate
+## 0.7.0 — 21 December 2026
 
 - Open the project status brief from the Dashboard, review publisher requirements and override linked choices for permissions and indexing terms.
 - Prepare correspondence from templates, track chapter materials and compare conflict copies without changing the originals.
