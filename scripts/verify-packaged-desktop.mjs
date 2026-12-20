@@ -173,6 +173,11 @@ async function gateMaterials() {
   pass('granted rights blocked until referenced, draft preserved, chapter save once, declaration and history');
   await enterField('Caption','Discard me');await click(a,'Back to Chapters');await click(a,'Discard changes');
   await click(a,'Figures & Tables');
+  await has('Permissions by chapter');
+  await has('Figure 1 · Granted');
+  await click(a,'CH01 ·');
+  await has('Back to permissions by chapter');
+  await click(a,'Back to permissions by chapter');
   await choose('section[aria-labelledby=materials-view-title] select','CH01');
   await has('Figure 1');
   assert.equal(await a.evaluate("document.querySelector('section[aria-labelledby=materials-view-title] textarea[maxlength=\"4000\"]').value"),'Harbour at dusk');
@@ -336,19 +341,27 @@ async function gateEditorial() {
   assert.ok(await a.evaluate("document.activeElement.id==='brief-requirements' && document.activeElement.getBoundingClientRect().top >= document.querySelector('dialog[open] header').getBoundingClientRect().bottom"));
   for (const label of ['Image licence','Image list']) {
     await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
-    await click(a,'Save status');
-    await has('CH01 · '+label+' saved.');
   }
+  await has('2 unsaved changes');
+  assert.ok(await ev("return d.querySelector('select[aria-label=\"CH02 Index\"]').disabled"));
+  await click(a,'Undo');
+  await has('1 unsaved change');
+  await click(a,'Redo');
+  await has('2 unsaved changes');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),after);
+  await click(a,'Save chapter statuses');
+  await has('CH01 · 2 requirements saved.');
   await close();await click(a,'Close project');await open();await click(a,'Project status brief');
   await has('Image lists without a receipt · 1');
   const updated=JSON.parse(fs.readFileSync(file,'utf8'));
-  assert.equal(updated.projectRevision,3);
+  assert.equal(updated.projectRevision,2);
+  assert.equal(updated.activity.length,2);
   assert.equal(updated.chapters[0].requirementChecks.licence,'not-applicable');
   assert.equal(updated.chapters[0].imageListRequirement,'not-applicable');
   assert.deepEqual(updated.chapters[1],after.chapters[1]);
   assert.deepEqual(updated.project.recordLinks,after.project.recordLinks);
   assert.equal(fs.readFileSync(shared,'utf8'),seed);
-  pass('Dashboard brief, no-image chapter, separate saves and reopen');
+  pass('Dashboard brief, no-image chapter, undo, redo, one atomic save and reopen');
   await close();
   const beforeHandoff = fs.readFileSync(file);
   await click(a,'Chapters');

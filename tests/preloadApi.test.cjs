@@ -77,6 +77,9 @@ test('desktop appearance uses dedicated preference channels without project data
   await exposed.api.getAppearance();
   await exposed.api.setAppearance('classic');
   assert.deepEqual(calls, [['get-appearance'], ['set-appearance', 'classic']]);
+  await exposed.api.getSpacing();
+  await exposed.api.setSpacing('compact');
+  assert.deepEqual(calls.slice(2), [['get-spacing'], ['set-spacing', 'compact']]);
 });
 
 test('desktop preload forwards bounded manuscript compiler requests', async () => {

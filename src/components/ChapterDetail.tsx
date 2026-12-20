@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Chapter, ChapterStageRecord } from "../types";
-import { X, Save } from "lucide-react";
+import { X, Save, CalendarDays } from "lucide-react";
 import { materialsStatus, nextActionOwner } from '../domain/publisherRequirements';
 import type { PublisherRequirement, RequirementStatus } from '../types';
 import { StageIntakeDialog } from "./StageIntakeDialog";
@@ -21,6 +21,47 @@ import { chapterMaterialsError, sameEditableChapterField } from '../domain/chapt
 export type ChapterDetailSection = 'editorial-work' | 'readiness' | 'feedback' | 'history' | 'abstract' | 'production' | 'publisher-review' | 'proofs' | 'materials';
 
 type ChapterPanel = ChapterDetailSection | 'details';
+
+// Keep imported text verbatim. A calendar choice is an explicit edit, never a migration.
+function ChapterDate({label, name, value, onChange}: {
+  label:string; name:string; value:string; onChange:(name:string,value:string)=>void;
+}) {
+  const [touched,setTouched] = useState(false);
+  const iso = feedbackDateForHistory(value);
+  const warning = touched && !!value.trim() && !iso;
+  const id = React.useId();
+  return <div className="text-sm font-medium text-gray-700">
+    <label className="mb-1 block" htmlFor={id}>{label}</label>
+    <div className="flex items-center gap-2">
+      <input id={id} type="text" name={name} value={value} placeholder="DD/MM/YYYY"
+        className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2"
+        aria-describedby={warning ? id+'-hint' : undefined}
+        onBlur={()=>setTouched(true)} onChange={e=>onChange(name,e.target.value)} />
+      <label className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white text-accent focus-within:outline-2 focus-within:outline-focus">
+        <CalendarDays size={18} aria-hidden="true" />
+        <input aria-label={'Choose '+label+' from calendar'} type="date" value={iso}
+          className="chapter-calendar absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          onChange={e=>{
+            if (!e.target.value) return;
+            const [year,month,day] = e.target.value.split('-');
+            onChange(name,day+'/'+month+'/'+year);
+          }} />
+      </label>
+    </div>
+    {warning && <p id={id+'-hint'} role="status" className="mt-1 text-sm">Check this date. Use DD/MM/YYYY or YYYY-MM-DD for a complete date. Imported text is preserved.</p>}
+  </div>;
+}
+
+const panelFields: Partial<Record<ChapterPanel, string[]>> = {
+  details: ['title','contributorName','contributorEmail','institutionalAffiliation','folderUrl','leadEditor','contactPerson'],
+  materials: ['materials','contributorDeclarations'],
+  abstract: ['abstractText','bioText'],
+  'editorial-work': ['editorialWorkScope','editorialWorkStatus','editorialNextAction','editorialActionNote'],
+  readiness: ['requirementChecks','publisherManuscriptAcceptance','manuscriptReadyFile','manuscriptReadyFileSha256'],
+  history: ['initialAbstractSubmitted','abstractRevision','updatedAbstractSubmitted','updatedAbstractDate','initialChapterSubmission','chapterRevision','initialChapterDate','submittedWordCount','biographicalStatement'],
+  feedback: ['feedbackSent','dateFeedbackSent','feedbackRevision','feedbackLink','feedbackReceived','dateFeedbackReceived','revision01Submitted','dateRevision01Submitted','followUpForInitialSubmission','followUpDate','followUpContacted','dateFollowUpContacted'],
+  production: ['manuscriptSubmission','manuscriptSubmissionDate','publisherSubmission','publisherSubmissionDate','typesetSubmission','typesetSubmissionDate','decisionToProceed','reasonIfNo','imageListSubmitted','imagesMeetQc','indexingTermsSubmitted','imageListRequirement','indexingTermsRequirement'],
+};
 
 const SECTION_HEADING_IDS: Record<ChapterPanel, string> = {
   details: 'basic-information-heading',
@@ -159,6 +200,7 @@ export function ChapterDetail({
     return current !== saved;
   });
   const hasEditableChanges = changedKeys.length > 0;
+  const dirtyPanel = (panel:ChapterPanel) => panelFields[panel]?.some(field=>changedKeys.includes(field));
 
   useEffect(() => {
     if (!hasEditableChanges && !showSubmissionDialog) return;
@@ -298,7 +340,10 @@ export function ChapterDetail({
     >,
   ) => {
     if (!canEdit || busy) return;
-    const { name, value } = e.target;
+    updateField(e.target.name, e.target.value);
+  };
+  const updateField = (name:string,value:string) => {
+    if (!canEdit || busy) return;
     setFormData((prev) => {
       if (!prev) return null;
       const optional = ['editorialWorkStatus', 'editorialWorkScope', 'editorialNextAction', 'editorialActionNote', 'imageListRequirement', 'indexingTermsRequirement', 'manuscriptReadiness', 'manuscriptReadyFile', 'manuscriptReadyFileSha256'];
@@ -513,7 +558,7 @@ export function ChapterDetail({
           Section
           <select value={activePanel} disabled={busy} onChange={event => openPanel(event.target.value as ChapterPanel)}
             className="min-w-0 rounded-md border border-gray-300 bg-white px-2 py-1.5">
-            {panelGroups.map(group => <optgroup key={group.label} label={group.label}>{group.panels.map(([panel, label]) => <option key={panel} value={panel}>{label}</option>)}</optgroup>)}
+            {panelGroups.map(group => <optgroup key={group.label} label={group.label}>{group.panels.map(([panel, label]) => <option key={panel} value={panel}>{label}{dirtyPanel(panel) ? ' · Unsaved' : ''}</option>)}</optgroup>)}
           </select>
         </label>
         <nav aria-label="Chapter sections" className="hidden flex-wrap gap-x-5 gap-y-2 border-b border-gray-200 bg-gray-50 px-6 py-2 sm:[@media(min-height:650px)]:flex">
@@ -524,6 +569,8 @@ export function ChapterDetail({
               disabled={busy}
               onClick={() => openPanel(panel)}
               aria-current={activePanel === panel ? 'true' : undefined}
+              data-dirty={dirtyPanel(panel) || undefined}
+              aria-label={dirtyPanel(panel) ? label+' · Unsaved' : undefined}
               className={'rounded-md border px-2 py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-focus ' + (activePanel === panel ? 'border-indigo-300 bg-accent-soft text-accent' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:text-accent')}
             >
               {label}
@@ -808,17 +855,7 @@ export function ChapterDetail({
               value={formData.updatedAbstractSubmitted || ""}
               onChange={handleChange}
             />
-            <label className="block text-sm font-medium text-gray-700">
-              <span className="block mb-1">Updated Abstract Date</span>
-              <input
-                type="text"
-                placeholder="DD/MM/YYYY"
-                name="updatedAbstractDate"
-                value={formData.updatedAbstractDate || ""}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              />
-            </label>
+            <ChapterDate label="Updated Abstract Date" name="updatedAbstractDate" value={formData.updatedAbstractDate || ''} onChange={updateField} />
             <SelectField
               label="Initial Chapter"
               name="initialChapterSubmission"
@@ -836,17 +873,7 @@ export function ChapterDetail({
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
             </label>
-            <label className="block text-sm font-medium text-gray-700">
-              <span className="block mb-1">Initial Chapter Date</span>
-              <input
-                type="text"
-                placeholder="DD/MM/YYYY"
-                name="initialChapterDate"
-                value={formData.initialChapterDate || ""}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              />
-            </label>
+            <ChapterDate label="Initial Chapter Date" name="initialChapterDate" value={formData.initialChapterDate || ''} onChange={updateField} />
             <label className="block text-sm font-medium text-gray-700">
               <span className="block mb-1">Word Count</span>
               <input
@@ -918,17 +945,7 @@ export function ChapterDetail({
                     value={formData.feedbackSent || ""}
                     onChange={handleChange}
                   />
-                  <label className="block text-sm font-medium text-gray-700">
-                    <span className="block mb-1">Date Feedback Sent</span>
-                    <input
-                      type="text"
-                      placeholder="DD/MM/YYYY"
-                      name="dateFeedbackSent"
-                      value={formData.dateFeedbackSent || ""}
-                      onChange={handleChange}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                    />
-                  </label>
+                  <ChapterDate label="Date Feedback Sent" name="dateFeedbackSent" value={formData.dateFeedbackSent || ''} onChange={updateField} />
                   <label className="block text-sm font-medium text-gray-700">
                     <span className="block mb-1">Feedback Revision</span>
                     <input
@@ -963,17 +980,7 @@ export function ChapterDetail({
                       value={formData.feedbackReceived || ""}
                       onChange={handleChange}
                     />
-                    <label className="block text-sm font-medium text-gray-700">
-                      <span className="block mb-1">Date Feedback Received</span>
-                      <input
-                        type="text"
-                        placeholder="DD/MM/YYYY"
-                        name="dateFeedbackReceived"
-                        value={formData.dateFeedbackReceived || ""}
-                        onChange={handleChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                      />
-                    </label>
+                    <ChapterDate label="Date Feedback Received" name="dateFeedbackReceived" value={formData.dateFeedbackReceived || ''} onChange={updateField} />
                   </div>
                 </fieldset>
               </div>
@@ -987,17 +994,7 @@ export function ChapterDetail({
                       value={formData.revision01Submitted || ""}
                       onChange={handleChange}
                     />
-                    <label className="block text-sm font-medium text-gray-700">
-                      <span className="block mb-1">Date Revision 01</span>
-                      <input
-                        type="text"
-                        placeholder="DD/MM/YYYY"
-                        name="dateRevision01Submitted"
-                        value={formData.dateRevision01Submitted || ""}
-                        onChange={handleChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                      />
-                    </label>
+                    <ChapterDate label="Date Revision 01" name="dateRevision01Submitted" value={formData.dateRevision01Submitted || ''} onChange={updateField} />
                   </div>
                 </fieldset>
               </div>
@@ -1014,51 +1011,21 @@ export function ChapterDetail({
                   value={formData.manuscriptSubmission || ""}
                   onChange={handleChange}
                 />
-                <label className="block text-sm font-medium text-gray-700">
-                  <span className="block mb-1">Manuscript Submission Date</span>
-                  <input
-                    type="text"
-                    placeholder="DD/MM/YYYY"
-                    name="manuscriptSubmissionDate"
-                    value={formData.manuscriptSubmissionDate || ""}
-                    onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                  />
-                </label>
+                <ChapterDate label="Manuscript Submission Date" name="manuscriptSubmissionDate" value={formData.manuscriptSubmissionDate || ''} onChange={updateField} />
                 <SelectField
                   label="Publisher Submission"
                   name="publisherSubmission"
                   value={formData.publisherSubmission || ""}
                   onChange={handleChange}
                 />
-                <label className="block text-sm font-medium text-gray-700">
-                  <span className="block mb-1">Publisher Submission Date</span>
-                  <input
-                    type="text"
-                    placeholder="DD/MM/YYYY"
-                    name="publisherSubmissionDate"
-                    value={formData.publisherSubmissionDate || ""}
-                    onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                  />
-                </label>
+                <ChapterDate label="Publisher Submission Date" name="publisherSubmissionDate" value={formData.publisherSubmissionDate || ''} onChange={updateField} />
                 <SelectField
                   label="Typeset Submission"
                   name="typesetSubmission"
                   value={formData.typesetSubmission || ""}
                   onChange={handleChange}
                 />
-                <label className="block text-sm font-medium text-gray-700">
-                  <span className="block mb-1">Typeset Submission Date</span>
-                  <input
-                    type="text"
-                    placeholder="DD/MM/YYYY"
-                    name="typesetSubmissionDate"
-                    value={formData.typesetSubmissionDate || ""}
-                    onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                  />
-                </label>
+                <ChapterDate label="Typeset Submission Date" name="typesetSubmissionDate" value={formData.typesetSubmissionDate || ''} onChange={updateField} />
               </div>
             </section>
             {/* Follow-ups */}
@@ -1073,34 +1040,14 @@ export function ChapterDetail({
                   value={formData.followUpForInitialSubmission}
                   onChange={handleChange}
                 />
-                <label className="block text-sm font-medium text-gray-700">
-                  <span className="block mb-1">Follow-up Date</span>
-                  <input
-                    type="text"
-                    placeholder="DD/MM/YYYY"
-                    name="followUpDate"
-                    value={formData.followUpDate}
-                    onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                  />
-                </label>
+                <ChapterDate label="Follow-up Date" name="followUpDate" value={formData.followUpDate || ''} onChange={updateField} />
                 <SelectField
                   label="Follow-up Contacted"
                   name="followUpContacted"
                   value={formData.followUpContacted}
                   onChange={handleChange}
                 />
-                <label className="block text-sm font-medium text-gray-700">
-                  <span className="block mb-1">Date Contacted</span>
-                  <input
-                    type="text"
-                    placeholder="DD/MM/YYYY"
-                    name="dateFollowUpContacted"
-                    value={formData.dateFollowUpContacted}
-                    onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg placeholder:text-slate-600 focus:ring-2 focus:ring-focus focus:border-focus"
-                  />
-                </label>
+                <ChapterDate label="Date Contacted" name="dateFollowUpContacted" value={formData.dateFollowUpContacted || ''} onChange={updateField} />
               </div>
             </section>
             {/* Finalization */}

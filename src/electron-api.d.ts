@@ -72,6 +72,8 @@ interface ProjectRecordContext {
 interface Window {
   editorialTracker?: {
     getAppearance: () => Promise<'warm' | 'classic'>;
+    getSpacing: () => Promise<'compact' | 'relaxed'>;
+    setSpacing: (value: 'compact' | 'relaxed') => Promise<void>;
     setAppearance: (appearance: 'warm' | 'classic') => Promise<void>;
     saveLocalExport: (filename: string, contents: string) => Promise<{ cancelled: boolean; filePath?: string }>;
     compileManuscript: (request: CompileManuscriptRequest) => Promise<CompileManuscriptResult>;

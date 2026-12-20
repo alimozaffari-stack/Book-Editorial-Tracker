@@ -81,7 +81,17 @@ export function ChapterMaterialsSection({ materials, declarations, editable, dis
               {Object.entries(permissionStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
-          <ReferenceField label="Rights-holder permission letter / evidence" value={row.permissionReference} onChange={permissionReference => updateMaterial(row.id, { permissionReference })} />
+          <div>
+            <ReferenceField label="Rights-holder permission letter / evidence" value={row.permissionReference} onChange={permissionReference => updateMaterial(row.id, { permissionReference })} />
+            {editable && row.permissionStatus === 'granted' && !row.permissionReference.trim() &&
+              <p role="status" className="mt-1 text-sm text-red-800">Add the permission reference before saving a granted permission.</p>}
+            {editable && onUpload && !row.permissionReference.trim() && <button type="button" className={buttonClass} onClick={() => void fileAction(async () => {
+              const permissionReference = await onUpload();
+              if (permissionReference) updateMaterial(row.id, { permissionReference });
+            })}>Upload permission letter</button>}
+            {editable && onReveal && row.permissionReference.startsWith('Tracker chapter materials/') &&
+              <button type="button" className={buttonClass} onClick={() => void fileAction(() => onReveal(row.permissionReference))}>Show permission letter in folder</button>}
+          </div>
           <label className="text-sm font-medium md:col-span-2">Permission scope, conditions or notes
             <textarea className={fieldClass} rows={2} value={row.permissionNotes} maxLength={2000} onChange={e => updateMaterial(row.id, { permissionNotes: e.target.value })} />
           </label>
@@ -102,8 +112,16 @@ export function ChapterMaterialsSection({ materials, declarations, editable, dis
             <input className={fieldClass} value={row.contributor} maxLength={250}
               onChange={e => onDeclarations(declarations.map(item => item.id === row.id ? { ...item, contributor: e.target.value } : item))} />
           </label>
-          <ReferenceField label="Contributor declaration letter" value={row.reference}
-            onChange={reference => onDeclarations(declarations.map(item => item.id === row.id ? { ...item, reference } : item))} />
+          <div>
+            <ReferenceField label="Contributor declaration letter" value={row.reference}
+              onChange={reference => onDeclarations(declarations.map(item => item.id === row.id ? { ...item, reference } : item))} />
+            {editable && onUpload && !row.reference.trim() && <button type="button" className={buttonClass} onClick={() => void fileAction(async () => {
+              const reference = await onUpload();
+              if (reference) onDeclarations(declarations.map(item => item.id === row.id ? { ...item, reference } : item));
+            })}>Upload declaration letter</button>}
+            {editable && onReveal && row.reference.startsWith('Tracker chapter materials/') &&
+              <button type="button" className={buttonClass} onClick={() => void fileAction(() => onReveal(row.reference))}>Show declaration letter in folder</button>}
+          </div>
         </div>
         {editable && <button type="button" className={`${buttonClass} remove-record`} onClick={() => onDeclarations(declarations.filter(item => item.id !== row.id))}>Remove declaration from tracker</button>}
       </fieldset>)}

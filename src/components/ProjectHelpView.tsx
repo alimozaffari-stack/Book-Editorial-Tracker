@@ -1,9 +1,32 @@
-import { useState, FormEvent } from 'react';
+import React, { useState, FormEvent, type ReactNode } from 'react';
 import { ProjectRecordLink, ProjectState, TeamRole } from '../types';
 import { ProjectRequirements } from './ProjectRequirements';
 import { ProjectRecordLinks } from './ProjectRecordLinks';
 
 type ProjectChoice = 'import-csv-json' | 'restore-json-backup' | 'scan-existing-folder';
+
+function topicText(content: ReactNode): string {
+  return React.Children.toArray(content).map((part:ReactNode) => React.isValidElement(part)
+    ? topicText(part.props.children) : String(part)).join(' ').toLowerCase();
+}
+
+function HelpTopics({children}: {children: ReactNode}) {
+  const [query, setQuery] = useState('');
+  const terms = query.toLowerCase().trim().split(/\s+/);
+  const matches = React.Children.toArray(children).filter((topic:ReactNode) => {
+    const text = topicText(topic);
+    return terms.every(term => text.includes(term));
+  });
+  return <>
+    <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+      <label className="font-medium">Search help <input id="help-search" type="search" className="ml-2 rounded-md border bg-white p-2" value={query}
+        placeholder="Try rights or revisions" onChange={event => setQuery(event.target.value)} /></label>
+      <span role="status">{matches.length === 0 ? 'No matching topics. Try fewer words.' : matches.length+' matching topics'}</span>
+      {query && <button type="button" className="text-accent underline" onClick={() => setQuery('')}>Clear search</button>}
+    </div>
+    <div className="mt-4 grid gap-5 text-sm text-gray-700 sm:grid-cols-2">{matches}</div>
+  </>;
+}
 
 interface Props {
   project: ProjectState | null;
@@ -88,6 +111,7 @@ export function ProjectHelpView({
 
   return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Project &amp; Help</h1>
+    <button type="button" className="text-sm text-accent underline" onClick={() => document.getElementById('help-search')?.focus()}>Search help topics</button>
     {storageMode === 'shared-folder' && (
       <section className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         Agree who edits next. Synced folders can let two computers edit at once. Wait for sync, then save a separate local working copy. Detected Google Drive books open read-only.
@@ -99,12 +123,20 @@ export function ProjectHelpView({
       editable={canEditRecords} onSave={onSaveRecordLinks} onPick={onPickRecordFile} onOpen={onOpenRecord} />}
     <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-gray-200 pb-3">
-        <h2 className="text-lg font-semibold text-gray-900">Help</h2>
+        <h2 id="help-topics" tabIndex={-1} className="scroll-mt-12 text-lg font-semibold text-gray-900">Help</h2>
         <span className="text-xs font-medium text-gray-600">
           Current mode: {storageMode === 'shared-folder' ? (canEditRecords ? 'Shared-folder mode' : 'Shared folder (read-only)') : 'Local file mode'}
         </span>
       </div>
-      <div className="mt-4 grid gap-5 text-sm text-gray-700 sm:grid-cols-2">
+      <HelpTopics>
+        <div>
+          <h3 className="font-semibold text-gray-900">Keyboard shortcuts and spacing</h3>
+          <p className="mt-1 leading-relaxed">Outside a form field or dialog, press Alt+Shift and a number from 1 to 9 to open a sidebar destination in order. Dashboard is 1, Chapters is 2 and Figures &amp; Tables is 4. In a chapter, Ctrl+S saves chapter changes. Use Spacing beside Appearance to switch between Relaxed and Compact on this device.</p>
+        </div>
+        <div>
+          <h3 className="font-semibold text-gray-900">Publisher requirements and rights</h3>
+          <p className="mt-1 leading-relaxed">Open Project status brief under the book title. For a chapter with no images, mark both the image licence and the image list Not applicable. Undo and redo affect pending changes for that chapter. Save before switching chapters. Check individual rights in Figures &amp; Tables.</p>
+        </div>
         <div>
           <h3 className="font-semibold text-gray-900">Opening or creating a project</h3>
           <p className="mt-1 leading-relaxed text-pretty">
@@ -120,7 +152,7 @@ export function ProjectHelpView({
           <p className="mt-2 leading-relaxed">Use Volume production to check which chapters are cleared. Open Proofs in a chapter to record each round, review and final approval separately.</p>
         </div>
         <div>
-          <h3 className="font-semibold text-gray-900">Attaching a Word document</h3>
+          <h3 className="font-semibold text-gray-900">Attaching a Word document for revisions</h3>
           <p className="mt-1 leading-relaxed text-pretty">
             Open a chapter from <strong>Tasks &amp; reports</strong>, <strong>Chapters</strong>, or <strong>Dashboard</strong>. Under <strong>Stage history</strong>, select <strong>Attach Word document</strong> and review the details before adding. Use <strong>Mark as entered by mistake</strong> to correct an entry while preserving the audit trail.
           </p>
@@ -145,7 +177,7 @@ export function ProjectHelpView({
             Tracker never edits, moves, or deletes your source Word documents or folders. Linked files use project-relative paths so they remain portable. Keep a separate copy of your project file and linked documents for full recovery. Use <strong className="font-medium text-gray-900">Save JSON backup</strong> from <strong className="font-medium text-gray-900">Backups &amp; intake</strong> before resetting. Importing that JSON brings back chapters only.
           </p>
         </div>
-      </div>
+      </HelpTopics>
     </section>
     {project ? (
       <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5">

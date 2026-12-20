@@ -28,7 +28,7 @@ import CompileManuscriptModal from './components/CompileManuscriptModal';
 import { hashPortableProjectContents, MAX_PORTABLE_PROJECT_BYTES, preparePortableProjectOpen, PortableProjectFile, serializePortableProjectFile } from './storage/projectFileFormat';
 import { SharedFolderTrackerBackend } from './storage/SharedFolderTrackerBackend';
 import { LocalFileTrackerBackend } from './storage/LocalFileTrackerBackend';
-import { saveAppearance, type Appearance } from './appearance';
+import { saveAppearance, saveSpacing, type Appearance, type Spacing } from './appearance';
 import type { ProofReviewAccess } from './components/ProofReview';
 import type { ProductionHandoffAccess, ProductionHandoffAction, ProductionHandoffRequest } from './components/ProductionHandoff';
 import { productionStatus } from '../electron/volume-production.mjs';
@@ -66,6 +66,20 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const [materialsDirty, setMaterialsDirty] = useState(false);
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
+  useEffect(() => {
+    const jump = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.isComposing || !event.altKey || !event.shiftKey ||
+          event.metaKey || event.ctrlKey || !/^Digit[1-9]$/.test(event.code) ||
+          document.querySelector('dialog[open], [aria-modal="true"]') ||
+          (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+      const target = document.querySelector<HTMLButtonElement>('#tracker-menu [data-jump="'+event.code.slice(-1)+'"]');
+      if (!target || target.disabled) return;
+      event.preventDefault();
+      target.click();
+    };
+    window.addEventListener('keydown', jump);
+    return () => window.removeEventListener('keydown', jump);
+  }, []);
   const [mainFocusFromPointer, setMainFocusFromPointer] = useState(false);
   const mainContent = useRef<HTMLElement>(null);
   const chapterReturnState = useRef<ChapterReturnState | null>(null);
@@ -1062,7 +1076,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         </div>
         <div id="tracker-menu" className={`min-h-0 overflow-y-auto overscroll-contain md:flex md:flex-1 md:flex-col ${navigationOpen ? 'block' : 'hidden'}`}>
           <nav aria-label="Project navigation" className="grid grid-cols-2 gap-1 p-2 md:block md:flex-1 md:space-y-1 md:p-4">
-            {trackerNavigation.map(item => {
+            {trackerNavigation.map((item, index) => {
               const { tab, label, Icon } = item;
               return <div key={tab} className="contents">
               {'group' in item && <p className="nav-group">{item.group}</p>}
@@ -1078,6 +1092,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                   requestAnimationFrame(() => mainContent.current?.focus({ preventScroll: true }));
                 }}
                 aria-current={activeTab === tab ? 'page' : undefined}
+                data-jump={index+1} aria-keyshortcuts={'Alt+Shift+'+(index+1)} title={label+' · Alt+Shift+'+(index+1)}
                 className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors md:gap-3 md:px-4 md:py-3 ${activeTab === tab
                   ? 'bg-accent-soft text-accent'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
@@ -1340,7 +1355,21 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   );
 }
 
-export default function App({ initialAppearance = 'warm' }: { initialAppearance?: Appearance }) {
+export default function App({ initialAppearance = 'warm', initialSpacing = 'relaxed' }: { initialAppearance?: Appearance; initialSpacing?: Spacing }) {
+  const [spacing, setSpacing] = useState(initialSpacing);
+  const [spacingBusy, setSpacingBusy] = useState(false);
+  const [spacingError, setSpacingError] = useState(false);
+  async function changeSpacing(next: Spacing) {
+    if (spacingBusy) return;
+    setSpacingBusy(true);
+    setSpacingError(false);
+    try {
+      await saveSpacing(next);
+      document.documentElement.dataset.spacing = next;
+      setSpacing(next);
+    } catch { setSpacingError(true); }
+    finally { setSpacingBusy(false); }
+  }
   const appVersion = import.meta.env.VITE_APP_VERSION;
   const [appearance, setAppearance] = useState(initialAppearance);
   const [appearanceSaving, setAppearanceSaving] = useState(false);
@@ -1372,6 +1401,14 @@ export default function App({ initialAppearance = 'warm' }: { initialAppearance?
             </select>
           </label>
           {appearanceError && <span role="status" className="text-red-700">Could not save appearance. Try again.</span>}
+          <label className="flex items-center gap-2">Spacing
+            <select className="rounded-md border border-slate-300 bg-white px-2 py-1 text-gray-900" value={spacing}
+              disabled={spacingBusy} onChange={e => void changeSpacing(e.currentTarget.value === 'compact' ? 'compact' : 'relaxed')}>
+              <option value="relaxed">Relaxed</option>
+              <option value="compact">Compact</option>
+            </select>
+          </label>
+          {spacingError && <span role="alert">Could not save spacing. Try again.</span>}
   </>;
   return (
     <ErrorBoundary>

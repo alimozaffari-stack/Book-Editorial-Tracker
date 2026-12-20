@@ -263,6 +263,17 @@ if (isPortableBuild) {
 
 app.setName(productName);
 const appearancePreferencePath = () => path.join(app.getPath('userData'), 'appearance.txt');
+const spacingPath = () => path.join(app.getPath('userData'), 'spacing.txt');
+ipcMain.handle('get-spacing', () => {
+  try {
+    return fs.readFileSync(spacingPath(), 'utf8') === 'compact' ? 'compact' : 'relaxed';
+  } catch { return 'relaxed'; }
+});
+ipcMain.handle('set-spacing', (_event, value) => {
+  if (value !== 'compact' && value !== 'relaxed') throw new Error('Unknown spacing.');
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(spacingPath(), value, 'utf8');
+});
 
 ipcMain.handle('get-appearance', () => {
   try {

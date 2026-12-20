@@ -274,6 +274,18 @@
   --bet-reading-leading: 1.55;
   --bet-section-space: 1.5rem;
 }
+:root[data-spacing="compact"] {
+  --bet-row-space: .375rem;
+  --bet-action-height: 2.125rem;
+  --bet-reading-size: .875rem;
+  --bet-reading-leading: 1.4;
+  --bet-section-space: 1rem;
+}
+:root[data-spacing="compact"] :is(.editorial-dialog td, .editorial-dialog th, .project-sidebar nav button) {
+  padding-block: .375rem;
+}
+:root[data-spacing="compact"] :is(main, dialog) .space-y-4 > :not(:last-child) { margin-block-end: .625rem; }
+:root[data-spacing="compact"] dialog nav[aria-label="Chapter sections"] { row-gap: .25rem; padding-block: .25rem; }
 body { font-family: "Segoe UI", system-ui, sans-serif; }
 main, dialog { font-variant-numeric: tabular-nums; }
 main :is(h1,h2,h3), dialog :is(h2,h3) { text-wrap: balance; overflow-wrap: anywhere; }
@@ -414,9 +426,23 @@ main :is(button,a,summary,input,select,textarea), dialog :is(button,a,summary,in
 .production-pair > section > p { max-width: 68ch; }
 .production-pair :is(input,select,textarea) { min-width: 0; max-width: 100%; }
 .chapter-page tbody td { padding-block: var(--bet-row-space); }
+.rights-index :is(th,td) { padding: var(--bet-row-space) .875rem; vertical-align: top; overflow-wrap: anywhere; }
+.rights-index thead { color: var(--bet-accent); background: var(--bet-accent-soft); }
+.rights-index tbody tr { border-top: 1px solid var(--bet-border); }
+.rights-index tbody tr:focus-within { background: var(--bet-surface-subtle); }
 .chapter-page tbody button[aria-label^="Delete "] { color: var(--bet-danger-ink); margin-inline-start: .375rem; }
 .chapter-page tbody button[aria-label^="Edit "] { background: var(--bet-accent-soft); color: var(--bet-accent); }
 dialog nav[aria-label="Chapter sections"] button { min-height: 2.125rem; }
+dialog nav button[data-dirty] { box-shadow: inset 0 -3px currentColor; }
+dialog .chapter-calendar::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
 dialog nav[aria-label="Chapter sections"] button[aria-current] { background: var(--bet-accent); color: white; }
 .editorial-dialog { color: var(--bet-ink); }
 .editorial-dialog :is(header, section, tr) { border-color: var(--bet-border); }

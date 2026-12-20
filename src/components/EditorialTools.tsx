@@ -65,8 +65,11 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
   const chapter = initialChapters[index];
   const brief = useMemo(()=>mode==='brief' ? projectBrief(project,chapters,revision) : [],[mode,project,chapters,revision]);
   const hasDetails = !!(reference || subject || sent || due || evidence || confirmed);
-  const [pending,setPending] = useState<{row:number; value:BriefCheck['status']; revision:number} | undefined>(undefined);
-  const unsaved = dirty || hasDetails || !!pending;
+  type Changes = Record<number, BriefCheck['status']>;
+  const [pending,setPending] = useState<{chapterId:string; revision:number; changes:Changes; past:Changes[]; future:Changes[]} | undefined>(undefined);
+  const changeCount = Object.keys(pending?.changes ?? {}).length;
+  const blocked = !!pending && (!editable || pending.revision !== revision);
+  const unsaved = dirty || hasDetails || changeCount > 0;
   const discard = () => !unsaved || window.confirm('Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.');
   const dismiss = () => {
     if (busy || !discard()) return;
@@ -137,46 +140,67 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
             heading?.focus({preventScroll:true});
             heading?.scrollIntoView({block:'start'});
           }}>Go to publisher requirements</button>}
-          <button disabled={!!pending} className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
-          <button disabled={!!pending} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
+          <button disabled={changeCount > 0} className={primary} onClick={()=>exportBrief('doc')}>Save Word-compatible .doc</button>
+          <button disabled={changeCount > 0} className={button} onClick={()=>exportBrief('md')}>Save Markdown</button>
         </div>
         <p role="status">{message}</p>
         {pending && (!editable || pending.revision !== revision) && <p role="alert">Editing has stopped or the book changed. Reopen the brief before making changes. <button className={button} onClick={()=>setPending(undefined)}>Cancel change</button></p>}
         {brief.map(({heading,rows,checks},i)=><section className="border-t pt-3" key={i}>
           <h3 id={checks ? 'brief-requirements' : undefined} tabIndex={checks ? -1 : undefined} className="text-base font-semibold">{heading}</h3>
           {checks ? <>
-            <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save each change separately. Individual permissions stay unchanged.</p>
+            <p className="my-2">For chapters without images, choose <strong>Not applicable</strong> for both the image licence and image list. Save all changes for one chapter together. Individual permissions stay unchanged.</p>
+            {pending && !blocked && saveCheck && <div className="sticky top-16 z-[1] flex flex-wrap items-center gap-2 border-y bg-white py-2">
+              <span role="status" className="mr-auto font-medium">{pending.chapterId} · {changeCount} unsaved {changeCount === 1 ? 'change' : 'changes'}</span>
+              <button className={button} disabled={!pending.past.length} onClick={() => {
+                setMessage('');
+                setPending({...pending, changes:pending.past[pending.past.length-1], past:pending.past.slice(0,-1), future:[pending.changes,...pending.future]});
+              }}>Undo</button>
+              <button className={button} disabled={!pending.future.length} onClick={() => {
+                setMessage('');
+                setPending({...pending, changes:pending.future[0], past:[...pending.past,pending.changes], future:pending.future.slice(1)});
+              }}>Redo</button>
+              <button className={button} onClick={()=>{ setPending(undefined); setMessage(''); }}>Cancel changes</button>
+              <button className={primary} disabled={!changeCount} onClick={()=>run(async()=>{
+                const edits = Object.entries(pending.changes).map(([row,value])=>({check:checks[Number(row)],value}));
+                const first = edits[0].check;
+                const next = edits.reduce((current,{check,value})=>{
+                  if (check.chapter.id !== pending.chapterId) throw Error('The chapter changed. Reopen the brief.');
+                  return changeCheck({...check, chapter:current},value);
+                },first.chapter);
+                await saveCheck(next,pending.revision);
+                setPending(undefined);
+                return pending.chapterId+' · '+(changeCount === 1 ? first.label : changeCount+' requirements')+' saved.';
+              })}>{changeCount > 1 ? 'Save chapter statuses' : 'Save status'}</button>
+            </div>}
             <div className="overflow-x-auto"><table className="w-full text-left">
               <thead><tr><th>Chapter</th><th>Requirement</th><th>Status</th></tr></thead>
               <tbody>{checks.map((check,j)=>{
                 const {chapter:c,target,status,label} = check;
                 const receipt = 'field' in target && (target.field==='imageListRequirement' ? c.imageListSubmitted : c.indexingTermsSubmitted);
-                const active = pending?.row === j && pending.revision === revision;
-                return <tr key={j} className="border-t" data-status={active ? pending.value : status}>
+                const active = !blocked && pending?.chapterId === c.id && Object.hasOwn(pending.changes,j);
+                const selected = active ? pending.changes[j] : status;
+                return <tr key={j} className="border-t" data-status={selected}>
                   <th scope="row" className="py-2 pr-3">{c.id} · {c.title}</th>
                   <td className="pr-3">{label}</td>
                   <td className="py-2">{!editable || !saveCheck || receipt==='Yes' || receipt==='N/A'
                     ? checkLabels[status]
                     : <select className="rounded border bg-white p-2" aria-label={c.id+' '+label}
-                      disabled={!!pending && !active} value={active ? pending.value : status}
+                      disabled={blocked || (changeCount > 0 && pending?.chapterId !== c.id)} value={selected}
                       onChange={e=>{
                         const value = e.target.value as BriefCheck['status'];
                         setMessage('');
-                        setPending(value === status ? undefined : {row:j,value,revision});
+                        const prior = pending?.chapterId === c.id ? pending : undefined;
+                        const changes = {...prior?.changes};
+                        if (value === status) delete changes[j];
+                        else changes[j] = value;
+                        setPending({chapterId:c.id, revision, changes, past:[...(prior?.past ?? []).slice(-49),prior?.changes ?? {}], future:[]});
                       }}>
                       <option value="">To decide</option>
                       <option value="required">Outstanding</option>
                       {'rule' in target && <option value="complete">Complete</option>}
                       <option value="not-applicable">Not applicable</option>
                     </select>}
-                    {active && editable && saveCheck && pending.revision===revision && <div className="mt-1 flex gap-1">
-                      <button className={primary} onClick={()=>run(async()=>{
-                        await saveCheck(changeCheck(check,pending.value),pending.revision);
-                        setPending(undefined);
-                        return c.id+' · '+label+' saved.';
-                      })}>Save status</button>
-                      <button className={button} onClick={()=>setPending(undefined)}>Cancel</button>
-                    </div>}
+                    {active && <span className="ml-2 text-sm font-medium">Unsaved</span>}
                   </td>
                 </tr>;
               })}</tbody>

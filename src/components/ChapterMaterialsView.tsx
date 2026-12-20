@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { Chapter } from '../types';
-import { chapterMaterialsError, sameEditableChapterField } from '../domain/chapterMaterials';
+import { chapterMaterialsError, permissionStatuses, sameEditableChapterField } from '../domain/chapterMaterials';
 import { MaterialsExportPanel } from './MaterialsExportPanel';
 import { ChapterMaterialsSection } from './ChapterMaterialsSection';
 
@@ -16,6 +16,8 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
   const [draft, setDraft] = useState<Chapter | null>(null);
   const [base, setBase] = useState<Chapter | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const [onlyOpen, setOnlyOpen] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string } | undefined>(undefined);
   const changed = Boolean(draft && (!sameEditableChapterField('materials', draft, base) || !sameEditableChapterField('contributorDeclarations', draft, base)));
   useEffect(() => { onDirtyChange(changed || busy); }, [changed, busy, onDirtyChange]);
@@ -50,6 +52,12 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
   };
 
   const chaptersWithMaterials = chapters.filter(chapter => (chapter.materials?.length ?? 0) > 0).length;
+  const visible = chapters.filter(chapter => {
+    const items = chapter.materials ?? [];
+    const open = items.some(item => !['granted','not-required'].includes(item.permissionStatus));
+    const search = [chapter.id, chapter.title, ...items.map(item => item.label)].join(' ').toLowerCase();
+    return (!onlyOpen || open) && search.includes(query.trim().toLowerCase());
+  });
 
   return <section className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6" aria-labelledby="materials-view-title">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -73,6 +81,27 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
         </label>
         {draft && <button type="button" className="px-1 py-2 text-sm font-medium text-accent underline underline-offset-2" disabled={busy} onClick={() => select(draft.id)}>Reload chapter records</button>}
       </div>}
+    {!draft && chapters.length > 0 && <section className="space-y-3" aria-labelledby="rights-index">
+      <h2 id="rights-index" className="text-lg font-semibold">Permissions by chapter</h2>
+      <p className="text-sm">Saved items only. A contributor declaration does not clear third-party rights. Check publisher requirements in the project status brief.</p>
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <label>Find a chapter or item <input type="search" className="rounded-md border bg-white p-2" value={query} onChange={e => setQuery(e.target.value)} /></label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} />Not reviewed, pending or refused</label>
+        <span role="status">{visible.length} of {chapters.length} chapters</span>
+      </div>
+      {visible.length === 0 ? <p>No chapters match. Clear the search or filter.</p> :
+        <div className="overflow-x-auto rounded-lg border bg-white"><table className="rights-index w-full text-left text-sm">
+          <thead><tr><th>Chapter</th><th>Item permissions</th><th>Declarations</th></tr></thead>
+          <tbody>{visible.map(chapter => <tr key={chapter.id}>
+            <th scope="row"><button className="text-left text-accent underline" type="button" onClick={() => select(chapter.id)}>{chapter.id} · {chapter.title}</button></th>
+            <td>{chapter.materials?.length ? chapter.materials.map(item => <div key={item.id}>
+              {item.label} · <span className={['granted','not-required'].includes(item.permissionStatus) ? '' : 'font-semibold'}>{permissionStatuses[item.permissionStatus]}</span>
+            </div>) : 'No items recorded'}</td>
+            <td>{chapter.contributorDeclarations?.length ?? 0}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>}
+    {draft && <button type="button" disabled={busy} className="text-sm text-accent underline" onClick={() => select('')}>Back to permissions by chapter</button>}
     {draft && <form onSubmit={save}>
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 bg-slate-50 px-3 py-2">
         {editable && <button type="submit" disabled={!changed || busy} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-slate-200 disabled:text-slate-600">Save materials</button>}

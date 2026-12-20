@@ -1,4 +1,16 @@
 export type Appearance = 'warm' | 'classic';
+export type Spacing = 'relaxed' | 'compact';
+const spacingKey = 'book-editorial-tracker:spacing';
+export async function readSpacing(): Promise<Spacing> {
+  try {
+    const value = window.editorialTracker ? await window.editorialTracker.getSpacing() : localStorage.getItem(spacingKey);
+    return value === 'compact' ? 'compact' : 'relaxed';
+  } catch { return 'relaxed'; }
+}
+export async function saveSpacing(value: Spacing) {
+  if (window.editorialTracker) await window.editorialTracker.setSpacing(value);
+  else localStorage.setItem(spacingKey, value);
+}
 
 const storageKey = 'book-editorial-tracker:appearance';
 

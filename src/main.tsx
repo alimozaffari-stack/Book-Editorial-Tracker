@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { readAppearance } from './appearance';
+import { readAppearance, readSpacing } from './appearance';
 import { renderRendererStartupFailure } from './rendererStartup';
 import './index.css';
 
@@ -29,11 +29,12 @@ if (!root) {
   throw error;
 }
 
-void readAppearance().then(appearance => {
+void Promise.all([readAppearance(), readSpacing()]).then(([appearance, spacing]) => {
   document.documentElement.dataset.appearance = appearance;
+  document.documentElement.dataset.spacing = spacing;
   createRoot(root).render(
     <React.StrictMode>
-      <App initialAppearance={appearance} />
+      <App initialAppearance={appearance} initialSpacing={spacing} />
     </React.StrictMode>
   );
 }).catch(showStartupFailure);
