@@ -83,6 +83,22 @@ test('exports chapter data as an Excel-compatible CSV with escaped values', () =
   assert.match(csv, /CH01,"A ""quoted"", chapter","Ali, M\."/);
 });
 
+test('chapter CSV summarises nested records without exposing file details or changing the source', () => {
+  const chapters = [
+    { id: 'CH01', submissions: [{ path: 'private.docx' }, { voided: true }],
+      proofCycles: [{ reviews: [] }], requirementChecks: { index: 'outstanding', images: 'na' },
+      materials: [{ file: 'private.png' }], extra: { internal: true } },
+    { id: 'CH02', submissions: [] },
+    { id: 'CH03' },
+  ];
+  const original = structuredClone(chapters);
+  assert.equal(chaptersToCsv(chapters), [
+    'id,Stage records (including voided),Proof cycles,Recorded requirement decisions',
+    'CH01,2,1,2', 'CH02,0,0,0', 'CH03,0,0,0',
+  ].join('\r\n'));
+  assert.deepEqual(chapters, original);
+});
+
 test('uses a Windows-safe timestamped backup filename', () => {
   assert.equal(
     timestampedBackupFilename('json', new Date('2026-08-11T12:34:56.789Z')),

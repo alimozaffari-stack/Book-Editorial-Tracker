@@ -48,13 +48,24 @@ function escapeCsv(value: unknown): string {
 }
 
 export function chaptersToCsv(chapters: ExportDocument[]): string {
+  // This is a flat report. Keep detailed records and private file references in JSON.
+  const summaries = new Map<string, string>([
+    ['submissions', 'Stage records (including voided)'],
+    ['proofCycles', 'Proof cycles'],
+    ['requirementChecks', 'Recorded requirement decisions'],
+  ]);
   const headers = Array.from(new Set(chapters.flatMap(chapter => Object.keys(chapter))))
-    .filter(key => key !== 'materials' && key !== 'contributorDeclarations' && key !== 'historyResolutions');
+    .filter(key => !['materials', 'contributorDeclarations', 'historyResolutions'].includes(key))
+    .filter(key => summaries.has(key) || chapters.every(chapter => chapter[key] == null || typeof chapter[key] !== 'object'));
   if (headers.length === 0) return '';
 
   return [
-    headers.join(','),
-    ...chapters.map(chapter => headers.map(header => escapeCsv(chapter[header])).join(',')),
+    headers.map(key => escapeCsv(summaries.get(key) ?? key)).join(','),
+    ...chapters.map(chapter => headers.map(key => {
+      const value = chapter[key];
+      if (!summaries.has(key)) return escapeCsv(value);
+      return String(value && typeof value === 'object' ? Object.keys(value).length : 0);
+    }).join(',')),
   ].join('\r\n');
 }
 
