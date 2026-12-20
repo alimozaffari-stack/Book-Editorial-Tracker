@@ -304,7 +304,7 @@ function ReviewDialog({project,revision,editable,save,saveCheck,pick,exportFile,
           {!editable ? <p>This book is read-only.</p> : <fieldset disabled={stale || links.length>=MAX_PROJECT_RECORD_LINKS} className="min-w-0 space-y-3">
             <label className="block">Subject as sent<input className={field} value={subject} onChange={e=>{setSubject(e.target.value);setConfirmed(false);}} /></label>
             <ChapterDate label="Sent date" name="sent" max={dateToday()} value={sent} onChange={(_,value)=>{setSent(value);setConfirmed(false);}} />
-            <label className="block">HTTPS link or project-relative message file<input className={field} value={reference} onChange={e=>{setReference(e.target.value);setConfirmed(false);}} /></label>
+            <label className="block">HTTPS link or project-relative message file<input name="messageReference" className={field} value={reference} onChange={e=>{setReference(e.target.value);setConfirmed(false);}} /></label>
             {pick && <button className={button} onClick={()=>run(async()=>{
               const path = await pick();
               if (path) {setReference(path); setConfirmed(false);}

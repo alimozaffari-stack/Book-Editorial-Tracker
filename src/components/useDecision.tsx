@@ -13,17 +13,19 @@ export function useDecision() {
       dialog.current!.showModal();
     });
   }
-  const decision = <dialog ref={dialog} role="alertdialog" aria-label="Confirm changes"
+  function finish(accepted:boolean) {
+    const done = resolve.current;
+    resolve.current = null;
+    dialog.current?.close();
+    done?.(accepted);
+  }
+  const decision = <dialog ref={dialog} role="alertdialog" aria-label="Confirm changes" aria-describedby="decision-question"
     className="m-auto w-[min(90vw,28rem)] rounded-xl bg-white p-5 text-sm shadow-xl backdrop:bg-black/40"
-    onClose={()=>{
-      const done = resolve.current;
-      resolve.current = null;
-      done?.(dialog.current?.returnValue === 'yes');
-    }}>
-    <p className="mb-5 leading-relaxed">{prompt.question}</p>
+    onCancel={event=>{event.stopPropagation(); event.preventDefault(); finish(false);}}>
+    <p id="decision-question" className="mb-5 leading-relaxed">{prompt.question}</p>
     <div className="flex flex-wrap justify-end gap-3">
-      <button type="button" className="rounded-md border px-3 py-2 font-semibold text-accent" onClick={()=>dialog.current?.close()}>Go back</button>
-      <button type="button" className="rounded-md bg-accent px-3 py-2 font-semibold text-white" onClick={()=>dialog.current?.close('yes')}>{prompt.action}</button>
+      <button type="button" className="rounded-md border px-3 py-2 font-semibold text-accent" onClick={()=>finish(false)}>Go back</button>
+      <button type="button" className="rounded-md bg-accent px-3 py-2 font-semibold text-white" onClick={()=>finish(true)}>{prompt.action}</button>
     </div>
   </dialog>;
   return {ask,decision};

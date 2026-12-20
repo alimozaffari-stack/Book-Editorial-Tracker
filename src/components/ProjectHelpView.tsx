@@ -17,7 +17,7 @@ export function QuickHelp({topic = ''}: {topic?:string}) {
     <button type="button" className="shrink-0 px-2 py-1 text-sm font-semibold text-accent underline"
       onClick={()=>{ setOpen(true); dialog.current?.showModal(); }}>Quick help</button>
     <dialog ref={dialog} aria-label="Quick help" onClose={()=>setOpen(false)}
-      onKeyDown={event=>event.stopPropagation()}
+      onKeyDown={event=>event.stopPropagation()} onCancel={event=>event.stopPropagation()}
       className="m-auto max-h-[82vh] w-[min(92vw,48rem)] rounded-xl bg-white p-5 text-left text-sm text-gray-800 shadow-xl backdrop:bg-black/40">
       <div className="sticky top-0 flex items-center justify-between border-b bg-white pb-2">
         <h2 className="text-lg font-semibold">Quick help</h2>

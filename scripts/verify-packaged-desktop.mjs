@@ -296,7 +296,7 @@ async function gateEditorial() {
   pass('template edits, missing field, save, load, preview and source unchanged');
   await enter(a,q+' section input:not([type])','Revision request');
   await ev("const t=d.querySelector('section input[type=date]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,'2026-01-01');t.dispatchEvent(new Event('input',{bubbles:true}))");
-  await enter(a,q+' section label:nth-of-type(3) input','mail/receipt.eml');
+  await enter(a,q+' input[name=messageReference]','mail/receipt.eml');
   assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText.includes('Record sent')).disabled"));
   await ev("d.querySelector('input[type=checkbox]').click()");
   async function confirmCompatibility() {
