@@ -62,8 +62,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [taskCategory, setTaskCategory] = useState<TaskReportCategory>(allTasks);
   const [tasksQuery, setTasksQuery] = useState('');
-  const [requirementsDirty, setRequirementsDirty] = useState(false);
-  const draftWarning = 'Save or cancel your publisher requirements before leaving this page.';
   const [materialsDirty, setMaterialsDirty] = useState(false);
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -230,7 +228,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     setActivity([]);
     setProjectFileHash('');
     setStorageKind(null);
-    setRequirementsDirty(false);
     setJsonBackupExportedAt(null);
     setEditingChapter(null);
     setEditingChapterSection(undefined);
@@ -296,11 +293,11 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
   useEffect(() => {
     const preventLosingDraft = (event: BeforeUnloadEvent) => {
-      if (requirementsDirty || materialsDirty || backend?.hasPendingRecovery()) { event.preventDefault(); event.returnValue = ''; }
+      if (materialsDirty || backend?.hasPendingRecovery()) { event.preventDefault(); event.returnValue = ''; }
     };
     window.addEventListener('beforeunload', preventLosingDraft);
     return () => window.removeEventListener('beforeunload', preventLosingDraft);
-  }, [backend, requirementsDirty, materialsDirty]);
+  }, [backend, materialsDirty]);
 
   const openCompilerModal = (trigger?: HTMLElement | null) => {
     if (chapters.length === 0) return;
@@ -645,7 +642,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
   const handleStartNewProject = async (nextProjectName: string) => {
     if (!project || !backend) throw new Error('Tracker backend is not ready.');
-    if (requirementsDirty) throw new Error(draftWarning);
+    if (reviewPending()) throw new Error('Save or cancel your pending entry before starting a new project.');
     if (!jsonBackupExportedAt || backupRevision.current !== projectRevision) throw new Error('Export a current JSON backup before starting a new project.');
     try {
       const input = { name: nextProjectName, expectedRevision: projectRevision };
@@ -724,7 +721,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   };
 
   const handleProjectChoice = async (choice: 'import-csv-json' | 'restore-json-backup' | 'scan-existing-folder') => {
-    if (requirementsDirty) return setRuntimeError(draftWarning);
     if (reviewPending() && !await leaveReview()) return;
     setProjectSetupFocus(choice === 'restore-json-backup' ? 'restore-json' : choice === 'scan-existing-folder' ? 'scan-folder' : 'import-csv-json');
     setActiveTab('backups');
@@ -1098,7 +1094,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                 type="button"
                 onClick={async (event) => {
                   if (tab !== activeTab && reviewPending() && !await leaveReview()) return;
-                  if (tab !== activeTab && requirementsDirty) return setRuntimeError(draftWarning);
                   if (tab !== activeTab && materialsDirty && !await askEditor('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
                   if (tab === 'tasks') setTaskCategory(allTasks);
                   setMainFocusFromPointer(event.detail > 0);
@@ -1126,7 +1121,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           <div className="space-y-2 border-t border-gray-100 p-3 md:p-4">
             <button
               type="button"
-              onClick={async () => { if (reviewPending() && !await leaveReview()) return; if (requirementsDirty) return setRuntimeError(draftWarning); if (materialsDirty && !await askEditor('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
+              onClick={async () => { if (reviewPending() && !await leaveReview()) return; if (materialsDirty && !await askEditor('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
               className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100"
             >
               <LogOut aria-hidden="true" className="h-4 w-4" />
@@ -1240,10 +1235,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               sharedFolderMessage={sharedProjectLock ? `Shared file open for editing by ${sharedProjectLock.editorLabel} since ${new Date(sharedProjectLock.acquiredAt).toLocaleString()}.` : ''}
               projectRevision={projectRevision}
               canEditRecords={canEdit}
-              onRequirementsDirty={dirty => {
-                setRequirementsDirty(dirty);
-                if (!dirty) setRuntimeError(message => message === draftWarning ? null : message);
-              }}
               onSaveRequirements={async (requirements, revision) => {
                 if (!backend || !canEdit) throw new Error('This project is read-only.');
                 try { await backend.savePublisherRequirements(requirements, revision, actorLabel); }

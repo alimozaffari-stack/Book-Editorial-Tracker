@@ -378,6 +378,21 @@ async function gateEditorial() {
   await click(a,'Next open requirement in CH01');
   assert.equal(await a.evaluate("document.activeElement.getAttribute('aria-label')"),'CH01 Index');
   assert.ok(await ev("return d.querySelector('select[aria-label=\"CH02 Index\"]').disabled"));
+  const beforeCompletion=fs.readFileSync(file);
+  for(const label of ['Index','Indexing terms']) {
+    await ev("const s=d.querySelector('select[aria-label=\"CH01 "+label+"\"]');s.value='not-applicable';s.dispatchEvent(new Event('change',{bubbles:true}))");
+  }
+  await has('4 unsaved changes');
+  await click(a,'Next open requirement in CH01');
+  await has('No open requirements remain in this chapter. Save or cancel before continuing.');
+  assert.ok(await ev("return [...d.querySelectorAll('[role=status]')].some(e=>e.innerText.startsWith('No open requirements remain')) && !d.querySelector('[role=alert]')"));
+  assert.equal(await a.evaluate("document.activeElement.innerText"),'Save chapter statuses');
+  await delay(350);
+  assert.deepEqual(fs.readFileSync(file),beforeCompletion);
+  writeNew(path.join(output,'completion.png'),Buffer.from((await a.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  log('1d and 7c: CH01 zero open, four pending, status with Save or cancel, Save chapter statuses focused, original bytes unchanged');
+  await click(a,'Undo');await has('3 unsaved changes');
+  await click(a,'Undo');await has('2 unsaved changes');
   await click(a,'Undo');
   await has('1 unsaved change');
   await click(a,'Redo');
@@ -609,11 +624,18 @@ async function workflows(a,b,owner,candidate) {
   const textarea='section[aria-label="Publisher requirements"] textarea';
   await enter(a,textarea,'Keep the evidence');
   assert.equal(fs.readFileSync(file,'utf8'),candidate);
-  await click(a,'Close project');
-  await waitFor(()=>a.evaluate("document.body.innerText.includes('Save or cancel your publisher requirements')"),'unsaved draft warning',2500);
-  assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(textarea)+').value'),'Keep the evidence');
-  pass('unsaved edit survives blocked project close');
+  for (const target of ['Close project','Dashboard','Cancel']) {
+    await click(a,target);
+    await waitFor(()=>a.evaluate("document.querySelector('dialog[data-decision]')?.innerText.includes('Discard the unsaved publisher requirements')"),'requirements confirmation');
+    assert.equal(await a.evaluate('document.activeElement.innerText'),'Go back');
+    await click(a,'Go back');
+    assert.equal(await a.evaluate('document.querySelector('+JSON.stringify(textarea)+').value'),'Keep the evidence');
+    assert.equal(fs.readFileSync(file,'utf8'),candidate);
+  }
+  pass('safe-first close, navigation and Cancel retain requirements and disk');
   await click(a,'Cancel');
+  await click(a,'Discard changes');
+  await waitFor(()=>a.evaluate('!document.querySelector('+JSON.stringify(textarea)+')'),'explicit discard');
   assert.equal(fs.readFileSync(file,'utf8'),candidate);
   await click(a,'Edit publisher requirements');
   await enter(a,textarea,'Keep the evidence');
