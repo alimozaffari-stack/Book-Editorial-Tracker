@@ -358,6 +358,8 @@ async function gateEditorial() {
   }
   await has('2 unsaved changes');
   await click(a,'Next open requirement in CH01');
+  assert.equal(await a.evaluate("document.activeElement.getAttribute('aria-label')"),'CH01 Indexing terms');
+  await click(a,'Next open requirement in CH01');
   assert.equal(await a.evaluate("document.activeElement.getAttribute('aria-label')"),'CH01 Index');
   assert.ok(await ev("return d.querySelector('select[aria-label=\"CH02 Index\"]').disabled"));
   await click(a,'Undo');
