@@ -603,9 +603,8 @@ export function ChapterDetail({
             </button>
           ))}</div></div>)}
         </nav>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:p-6">
           {canEdit && (activePanel === 'history' || activePanel === 'feedback') && (
-            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-surface-subtle p-3">
+            <div className="mx-4 mt-2 flex shrink-0 flex-wrap items-center gap-3 rounded-lg bg-surface-subtle p-3 sm:mx-6">
               <button ref={intakeTriggerRef} type="button" disabled={busy || hasEditableChanges}
                 onClick={() => setShowSubmissionDialog('document')}
                 className="rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50">
@@ -614,6 +613,7 @@ export function ChapterDetail({
               <span className="text-sm">{hasEditableChanges ? 'Save chapter changes first.' : 'Record a manuscript stage for this chapter.'}</span>
             </div>
           )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:p-6">
           <div hidden={activePanel !== 'history'}>
           <div id="stage-history-section">
             <StageHistory

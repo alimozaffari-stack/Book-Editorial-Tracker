@@ -136,8 +136,8 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
             const conflict=e.record && intakeConflict(e,plan,chapters);
             const ready=e.disposition==='Ready';
             return <article key={e.intakeToken} className="border-b py-4">
-              <h3 className="font-semibold break-all">{name}</h3>
-              {e.proposal && <p className="my-1">{e.chapterId} · {chapters.find(c=>c.id===e.chapterId)?.title} · {e.proposal.stage==='revision' ? 'Revision '+e.proposal.roundNumber : 'Initial manuscript'}</p>}
+              <h3 id={'incoming-file-'+e.intakeToken} className="font-semibold break-all">{name}</h3>
+              {e.proposal && <p id={'incoming-stage-'+e.intakeToken} className="my-1">{e.chapterId} · {chapters.find(c=>c.id===e.chapterId)?.title} · {e.proposal.stage==='revision' ? 'Revision '+e.proposal.roundNumber : 'Initial manuscript'}</p>}
               {(!ready || !e.record || conflict) && <p className="text-gray-700">{ready && !conflict ? '' : 'On hold · '}{conflict || e.message}</p>}
               {(!ready || conflict) && <p className="mt-1">Leave this file out until you confirm its chapter and stage. Then use <strong>Attach Word document</strong> in that chapter.</p>}
               {e.record && ready && <div className="mt-2 flex flex-wrap items-center gap-4">
@@ -147,6 +147,7 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
                 }}/>
                 <span>{e.record.wordCount} words</span>
                 <label className="flex items-center gap-2 py-2"><input type="checkbox" disabled={disabled || !!conflict || !!pending.length}
+                  aria-describedby={`incoming-file-${e.intakeToken} incoming-stage-${e.intakeToken}`}
                   checked={e.selected} onChange={ev=>{setDirty(true);setPlan(setProjectEntrySelected(plan,name,ev.target.checked));}}/>
                   Include this file in {e.chapterId} · {chapters.find(c=>c.id===e.chapterId)?.title}</label>
               </div>}
