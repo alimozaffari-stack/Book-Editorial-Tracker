@@ -225,38 +225,53 @@ function simpleRoot(local) {
 // custom marks and explicitly formatted runs under the author's control.
 function plainLayout(text) {
   if (!/<w:(?:tbl|(?:foot|end)noteRef(?:erence)?)\b/.test(text)) return text;
-  const doc = new DOMParser({ onError() { throw new Error('Invalid Word layout XML.'); } }).parseFromString(text, 'application/xml');
-  function word(tag, attributes = {}) {
-    const node = doc.createElementNS(W, 'w:' + tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttributeNS(W, 'w:' + key, value);
-    return node;
+  // Use the DOM only to identify insertion points. Serializing the whole part
+  // can normalize encoded line breaks and collapse empty note definitions.
+  const doc = new DOMParser({
+    locator:true, normalizeLineEndings: raw => raw,
+    onError() { throw new Error('Invalid Word layout XML.'); },
+  }).parseFromString(text, 'application/xml');
+  const lines = [0];
+  for (const br of text.matchAll(/\r\n?|\n/g)) lines.push(br.index + br[0].length);
+  const edits = [];
+  function insert(node, markup, emptyTableProps = false) {
+    const start = lines[node.lineNumber - 1] + node.columnNumber - 1;
+    if (node.prefix !== 'w' || !Number.isInteger(start) || !text.startsWith('<' + node.nodeName, start)) return;
+    let end = start;
+    if (emptyTableProps) {
+      const empty = /<w:tblPr\s*(?:\/>|>\s*<\/w:tblPr\s*>)/y;
+      empty.lastIndex = start;
+      if (!empty.test(text)) return;
+      end = empty.lastIndex;
+    }
+    edits.push({start, end, markup});
   }
   const elements = node => Array.from(node.childNodes).filter(child => child.nodeType === 1);
-  let changed = false;
+  const tableProps = '<w:tblPr><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>';
   for (const table of Array.from(doc.getElementsByTagNameNS(W, 'tbl'))) {
     const first = elements(table)[0];
     if (!first || first.namespaceURI !== W) continue;
-    const props = first.localName === 'tblPr' ? first : undefined;
-    if (props ? elements(props).length : !['tblGrid','tr'].includes(first.localName)) continue;
-    const margins = word('tblCellMar');
-    for (const side of ['left', 'right']) margins.appendChild(word(side, {w:'108', type:'dxa'}));
-    (props ?? table.insertBefore(word('tblPr'), first)).appendChild(margins);
-    changed = true;
+    if (first.localName === 'tblPr') insert(first, tableProps, true);
+    else if (['tblGrid','tr'].includes(first.localName)) insert(first, tableProps);
   }
   for (const tag of ['footnoteReference','endnoteReference','footnoteRef','endnoteRef']) {
     for (const marker of Array.from(doc.getElementsByTagNameNS(W, tag))) {
       const run = marker.parentNode;
       if (run.namespaceURI !== W || run.localName !== 'r' || elements(run).length !== 1 ||
           marker.hasAttributeNS(W, 'customMarkFollows')) continue;
-      const props = word('rPr');
       // Character spacing (twentieths of a point) keeps the note text intact.
-      props.appendChild(word('spacing', {val: tag.endsWith('Ref') ? '80' : '24'}));
-      props.appendChild(word('vertAlign', {val:'superscript'}));
-      run.insertBefore(props, marker);
-      changed = true;
+      const spacing = tag.endsWith('Ref') ? 80 : 24;
+      insert(marker, `<w:rPr><w:spacing w:val="${spacing}"/><w:vertAlign w:val="superscript"/></w:rPr>`);
     }
   }
-  return changed ? doc.toString() : text;
+  if (!edits.length) return text;
+  let cursor = 0;
+  const result = [];
+  for (const {start, end, markup} of edits.sort((a,b) => a.start - b.start)) {
+    result.push(text.slice(cursor, start), markup);
+    cursor = end;
+  }
+  return result.join('') + text.slice(cursor);
 }
 
 async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { usePlainLayout = false } = {}) {

@@ -69,6 +69,25 @@ test('plain combined Word separates bare cells and note markers, retaining sourc
   }
 });
 
+test('layout preserves encoded line breaks and empty separators in the original XML', async () => {
+  const source = await JSZip.loadAsync(await layoutFixture(false));
+  const literal = 'one&#13;&#10;two&#x85;&#x2028;&#x2029;three';
+  for (const part of ['document','footnotes','endnotes']) {
+    const file = 'word/' + part + '.xml';
+    const xml = await source.file(file).async('string');
+    const kind = part.slice(0,-1);
+    source.file(file, xml.replace('<w:p>', '\r\n<w:p>').replace('<w:t>', '<w:t>' + literal)
+      .replace(`<w:${kind} w:id="1">`, `<w:${kind} w:type="separator" w:id="-1"></w:${kind}><w:${kind} w:id="1">`));
+  }
+  const sourceBytes = await source.generateAsync({type:'nodebuffer'});
+  const out = await JSZip.loadAsync(await buildDocx('Trial', [{id:'CH01',title:'One',sourceBytes}]));
+  for (const part of ['document','footnotes','endnotes']) {
+    const xml = await out.file('word/' + part + '.xml').async('string');
+    assert.ok(xml.includes(literal));
+    assert.ok(xml.includes('w:val="superscript"'));
+  }
+});
+
 test('Word fallback leaves source styles and publisher templates in charge of layout', async () => {
   for (const styled of [true,false]) {
     const sourceBytes = await layoutFixture(styled);
