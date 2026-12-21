@@ -114,7 +114,7 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
     <button id="incoming-picker" className={primary} disabled={disabled || !chapters.length} onClick={choose}>Choose incoming manuscripts</button>
     <div role="status" className="mt-2">
       {notice && <p>{notice}</p>}
-      {remaining > 0 && <p>{remaining} files stayed out of the batch. Open Chapters to attach a file manually once you know its chapter and stage.</p>}
+      {remaining > 0 && <p>{remaining} files stayed out of the batch. Resolve any holds and check Stage history before attaching a confirmed new file manually.</p>}
       {!canEdit ? <p>Editing access is required.</p> : !chapters.length && <p>Add chapters or import the chapter list first.</p>}
     </div>
     {remaining > 0 && <button type="button" className={secondary} onClick={onViewChapters}>Open Chapters for manual intake</button>}
@@ -139,7 +139,7 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
               <h3 id={'incoming-file-'+e.intakeToken} className="font-semibold break-all">{name}</h3>
               {e.proposal && <p id={'incoming-stage-'+e.intakeToken} className="my-1">{e.chapterId} · {chapters.find(c=>c.id===e.chapterId)?.title} · {e.proposal.stage==='revision' ? 'Revision '+e.proposal.roundNumber : 'Initial manuscript'}</p>}
               {(!ready || !e.record || conflict) && <p className="text-gray-700">{ready && !conflict ? '' : 'On hold · '}{conflict || e.message}</p>}
-              {(!ready || conflict) && <p className="mt-1">Leave this file out until you confirm its chapter and stage. Then use <strong>Attach Word document</strong> in that chapter.</p>}
+              {(!ready || conflict) && <p className="mt-1">Resolve the issue above first. Use <strong>Attach Word document</strong> only for a confirmed new record after checking Stage history.</p>}
               {e.record && ready && <div className="mt-2 flex flex-wrap items-center gap-4">
                 <IsoDate label="Received on" value={e.record.effectiveOn ?? ''} disabled={disabled || !!pending.length} onChange={effectiveOn=>{
                   setDirty(true);
