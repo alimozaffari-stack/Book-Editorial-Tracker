@@ -88,6 +88,23 @@ test('layout preserves encoded line breaks and empty separators in the original 
   }
 });
 
+test('self-closing Word separator does not consume the next note in plain or template exports', async () => {
+  const source = await JSZip.loadAsync(await layoutFixture(false));
+  for (const kind of ['footnote','endnote']) {
+    const name = 'word/' + kind + 's.xml';
+    const xml = await source.file(name).async('string');
+    source.file(name, xml.replace(`<w:${kind} w:id="1">`, `<w:${kind} w:type="separator" w:id="-1"/><w:${kind} w:id="1">`));
+  }
+  const sourceBytes = await source.generateAsync({type:'nodebuffer'});
+  for (const templateBytes of [undefined, await template()]) {
+    const out = await JSZip.loadAsync(await buildDocx('Trial', [{id:'CH01',title:'One',sourceBytes}], {templateBytes}));
+    for (const kind of ['footnote','endnote']) {
+      const xml = await out.file('word/' + kind + 's.xml').async('string');
+      assert.match(xml, /<w:t>Note text<\/w:t>/);
+    }
+  }
+});
+
 test('Word fallback leaves source styles and publisher templates in charge of layout', async () => {
   for (const styled of [true,false]) {
     const sourceBytes = await layoutFixture(styled);

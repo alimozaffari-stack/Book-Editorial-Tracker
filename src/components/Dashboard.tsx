@@ -50,7 +50,8 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
 
   useEffect(() => {
     if (handoffRequest?.action === 'publisher-review' || (handoffRequest?.action === 'submission' && !canRecord)) {
-      const frame = requestAnimationFrame(() => {
+      // Let the tab's scroll reset finish, even when the window is minimised.
+      const timer = window.setTimeout(() => {
         const heading = document.getElementById('publisher-review');
         const section = heading?.closest('section');
         const target = returnToProofs?.section === 'readiness'
@@ -58,7 +59,7 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
           : undefined;
         (target ?? heading)?.focus();
       });
-      return () => cancelAnimationFrame(frame);
+      return () => window.clearTimeout(timer);
     }
   }, [handoffRequest, canRecord, returnToProofs?.section]);
 

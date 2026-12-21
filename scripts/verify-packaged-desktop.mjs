@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { buildDocx } from '../electron/manuscript-compiler.cjs';
 import JSZip from 'jszip';
 
-const [exe, output, variant, revision, scenario, sourceApp] = process.argv.slice(2);
+const [exe, output, variant, revision, scenario, extraPath] = process.argv.slice(2);
+const sourceApp = scenario === 'word' ? undefined : extraPath;
 if (sourceApp && (!path.isAbsolute(sourceApp) || path.basename(exe).toLowerCase() !== 'electron.exe'
     || !fs.existsSync(path.join(sourceApp,'dist','index.html')) || !fs.existsSync(path.join(sourceApp,'electron','main.cjs'))))
   throw Error('Source verification requires Electron and an absolute staged app directory.');
@@ -1071,7 +1072,7 @@ async function repairChecks() {
     const name=id+'.docx';
     let bytes;
     if(scenario==='word') {
-      const dir=process.argv[7];
+      const dir=extraPath;
       assert.ok(path.isAbsolute(dir),'Supply the synthetic Word fixture directory');
       bytes=fs.readFileSync(path.join(dir,'source-'+Number(id.slice(2))+'.docx'));
     } else {

@@ -33,7 +33,7 @@ async function xml(zip, name, required = true) {
 }
 
 function children(xmlText, local) {
-  const expression = new RegExp(`<w:${local}\\b[^>]*>[\\s\\S]*?<\\/w:${local}>`, 'g');
+  const expression = new RegExp(`<w:${local}\\b[^>]*?(?:/>|>[\\s\\S]*?<\\/w:${local}>)`, 'g');
   return [...xmlText.matchAll(expression)].map(m => m[0]);
 }
 
