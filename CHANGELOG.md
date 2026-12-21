@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Use Assisted chapter intake from Chapters or Backups & intake to match Word documents against saved chapters by chapter ID, full title and stage.
+- Review dates and word counts, then save selected records together. Ambiguous or conflicting matches stay out of the batch. Matching runs locally and leaves original files in place.
+
 ## 0.7.1
 
 - Go from a submitted chapter to publisher feedback and back. An unfinished resubmission entry stays in place.
