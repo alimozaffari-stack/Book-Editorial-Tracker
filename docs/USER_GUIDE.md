@@ -317,7 +317,7 @@ Select **Find a report**, choose a report group and report, and search by chapte
 
 Select a chapter title to review the relevant section. **Back to Tasks & reports** returns to the originating row. **Compile Manuscript** checks file availability and offers recovery for missing files. At publisher export, every format checks the approved document bytes and any selected template. Unresolved comments, tracked revisions and incomplete inspection block saving. Resolve issues in a separate Word copy and review that version before approving it. Working Markdown includes field results and omits field instructions. Check formatting, equations and notes separately in Word. Optional Word template controls start collapsed when compilation is blocked and can be expanded without losing the chosen template.
 
-When you combine Word chapters without a template, Tracker adds spacing to bare tables and superscripts unformatted footnote and endnote markers. These defaults apply only to the exported copy. Check table columns and notes in Word before sending the manuscript.
+When you combine Word chapters without a template, Tracker adds spacing to bare tables and superscripts unformatted footnote and endnote markers. It inserts a nonbreaking space where unformatted markers would run together or touch the note text. These defaults apply only to the exported copy. Check table columns and notes in Word before sending the manuscript.
 
 ### Figures, tables and permissions
 

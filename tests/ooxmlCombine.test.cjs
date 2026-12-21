@@ -60,12 +60,32 @@ test('plain combined Word separates bare cells and note markers, retaining sourc
   const main = await out.file('word/document.xml').async('string');
   assert.match(main, /<w:tblCellMar>.*<w:left .*<w:right .*<\/w:tblCellMar>/);
   assert.equal(count(main, 'w:vertAlign w:val="superscript"'), 2);
+  assert.equal(count(main, '&#160;'), 1);
   for (const kind of ['footnote','endnote']) {
     assert.ok(main.includes('<w:' + kind + 'Reference w:id="1"'));
     const xml = await out.file('word/' + kind + 's.xml').async('string');
-    assert.match(xml, /<w:spacing w:val="[1-9]\d*"/);
+    assert.equal(count(xml, '&#160;'), 1);
     assert.match(xml, /<w:vertAlign w:val="superscript"/);
     assert.match(xml, /<w:t>Note text<\/w:t>/);
+  }
+});
+
+test('existing note spacing, authored separators and custom marks are left alone', async () => {
+  const source = await JSZip.loadAsync(await layoutFixture(false));
+  const main = await source.file('word/document.xml').async('string');
+  source.file('word/document.xml', main.replace('<w:footnoteReference', '<w:footnoteReference w:customMarkFollows="1"')
+    .replace('<w:r><w:endnoteReference', '<w:r><w:t>*,</w:t></w:r><w:r><w:endnoteReference'));
+  for (const part of ['footnotes','endnotes']) {
+    const name = 'word/' + part + '.xml';
+    const separator = part === 'footnotes' ? '<w:tab/>' : '<w:t xml:space="preserve"> </w:t>';
+    source.file(name, (await source.file(name).async('string')).replace('<w:t>Note', separator + '<w:t>Note'));
+  }
+  const sourceBytes = await source.generateAsync({type:'nodebuffer'});
+  const out = await JSZip.loadAsync(await buildDocx('Trial', [{id:'CH01',title:'One',sourceBytes}]));
+  for (const part of ['document','footnotes','endnotes']) {
+    const xml = await out.file('word/' + part + '.xml').async('string');
+    assert.doesNotMatch(xml, /&#160;/);
+    if (part==='document') assert.match(xml, /<w:r><w:footnoteReference w:customMarkFollows="1"/);
   }
 });
 
@@ -112,7 +132,7 @@ test('Word fallback leaves source styles and publisher templates in charge of la
     const out = await JSZip.loadAsync(output);
     for (const part of ['document','footnotes','endnotes']) {
       const xml = await out.file('word/' + part + '.xml').async('string');
-      assert.doesNotMatch(xml, /w:tblCellMar|w:vertAlign|w:spacing/);
+      assert.doesNotMatch(xml, /w:tblCellMar|w:vertAlign|w:spacing|&#160;/);
       if (styled) assert.match(xml, /w:rStyle w:val="BET1_Custom"/);
       if (styled && part==='document') assert.match(xml, /w:tblStyle w:val="BET1_Custom"/);
     }

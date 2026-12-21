@@ -259,9 +259,19 @@ function plainLayout(text) {
       const run = marker.parentNode;
       if (run.namespaceURI !== W || run.localName !== 'r' || elements(run).length !== 1 ||
           marker.hasAttributeNS(W, 'customMarkFollows')) continue;
-      // Character spacing (twentieths of a point) keeps the note text intact.
-      const spacing = tag.endsWith('Ref') ? 80 : 24;
-      insert(marker, `<w:rPr><w:spacing w:val="${spacing}"/><w:vertAlign w:val="superscript"/></w:rPr>`);
+      insert(marker, '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>');
+      // Word ignores character spacing on automatic note numbers. Supply a
+      // separate nonbreaking space only where two bare runs would touch.
+      let next = run.nextSibling;
+      while (next?.nodeType === 3 && !next.data.trim()) next = next.nextSibling;
+      if (next?.namespaceURI !== W || next.localName !== 'r') continue;
+      const following = elements(next)[0];
+      if (following?.namespaceURI !== W) continue;
+      const touches = tag.endsWith('Ref')
+        ? following.localName === 't' && /^\S/u.test(following.textContent)
+        : ['footnoteReference','endnoteReference'].includes(following.localName) &&
+          !following.hasAttributeNS(W, 'customMarkFollows');
+      if (touches) insert(next, '<w:r><w:t xml:space="preserve">&#160;</w:t></w:r>');
     }
   }
   if (!edits.length) return text;
