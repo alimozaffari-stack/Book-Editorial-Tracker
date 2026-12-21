@@ -184,6 +184,7 @@ export function ChapterDetail({
   const titleRef = useRef<HTMLInputElement>(null);
   const intakeTriggerRef = useRef<HTMLButtonElement>(null);
   const feedbackIntakeTriggerRef = useRef<HTMLButtonElement>(null);
+  const returnIntakeFocus = useRef<HTMLButtonElement | null>(null);
 
   // Initialise form data from the supplied chapter.
   useEffect(() => {
@@ -232,9 +233,8 @@ export function ChapterDetail({
   };
 
   const closeStageIntake = () => {
-    const trigger = showSubmissionDialog === 'feedback' ? feedbackIntakeTriggerRef : intakeTriggerRef;
+    returnIntakeFocus.current = (showSubmissionDialog === 'feedback' ? feedbackIntakeTriggerRef : intakeTriggerRef).current;
     setShowSubmissionDialog(false);
-    requestAnimationFrame(() => trigger.current?.focus());
   };
 
   useEffect(() => {
@@ -287,8 +287,15 @@ export function ChapterDetail({
     }
   }, [hasFormData]);
 
-  useEffect(() => {
-    if (dialogRef.current) dialogRef.current.inert = confirmingDiscard || Boolean(showSubmissionDialog) || Boolean(conflict);
+  useLayoutEffect(() => {
+    const container = dialogRef.current;
+    if (!container) return;
+    container.inert = confirmingDiscard || Boolean(showSubmissionDialog) || Boolean(conflict);
+    if (!container.inert && returnIntakeFocus.current) {
+      const trigger = returnIntakeFocus.current;
+      returnIntakeFocus.current = null;
+      if (container.contains(trigger) && !trigger.disabled) trigger.focus();
+    }
   }, [confirmingDiscard, showSubmissionDialog, conflict]);
 
   useEffect(() => {
