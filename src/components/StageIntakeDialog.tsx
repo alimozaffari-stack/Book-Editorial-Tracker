@@ -39,6 +39,17 @@ export function validateStageIntake(values: StageIntakeValues): { field?: 'round
   return {};
 }
 
+export type StageDocument = { file: SelectedDocx; inspection: InspectionResult };
+
+export async function pickStageDocument(): Promise<StageDocument | null> {
+  if (!window.editorialTracker) throw new Error('Selecting a Word document requires the desktop app.');
+  const file = await window.editorialTracker.selectDocx();
+  if (!file) return null;
+  const inspection = await inspectDocx(file.bytes);
+  if (!inspection.valid) throw new Error(inspection.errors.join(' ') || 'The Word document could not be inspected.');
+  return { file, inspection };
+}
+
 interface Props {
   suspended?: boolean;
   canEdit: boolean;
@@ -48,20 +59,23 @@ interface Props {
   onClose: () => void;
   recordedBy: string;
   feedbackOnly?: boolean;
+  initialDocument?: StageDocument;
   initialFeedbackLink?: string;
   initialFeedbackDate?: string;
   initialFeedbackRound?: number;
 }
 
 export function StageIntakeDialog({ chapterId, chapterTitle, canEdit, onAdd, onClose, recordedBy, feedbackOnly = false, suspended = false,
-  initialFeedbackLink = '', initialFeedbackDate = '', initialFeedbackRound = 0 }: Props) {
-  const [file, setFile] = useState<SelectedDocx | null>(null);
-  const [inspection, setInspection] = useState<InspectionResult | null>(null);
-  const [stage, setStage] = useState<ChapterStage>(feedbackOnly ? 'feedback-sent' : 'initial-manuscript');
-  const [round, setRound] = useState(feedbackOnly ? String(initialFeedbackRound) : '');
+  initialDocument, initialFeedbackLink = '', initialFeedbackDate = '', initialFeedbackRound = 0 }: Props) {
+  const [file, setFile] = useState<SelectedDocx | null>(initialDocument?.file ?? null);
+  const [inspection, setInspection] = useState<InspectionResult | null>(initialDocument?.inspection ?? null);
+  const [inferred] = useState(() => initialDocument && inferStageFromFileName(initialDocument.file.fileName));
+  const [stage, setStage] = useState<ChapterStage>(feedbackOnly ? 'feedback-sent' : inferred?.stage ?? 'initial-manuscript');
+  const [round, setRound] = useState(feedbackOnly ? String(initialFeedbackRound) : String(inferred?.round ?? ''));
   const [emailLink, setEmailLink] = useState(isSafeFeedbackEmailLink(initialFeedbackLink) ? initialFeedbackLink : '');
-  const [date, setDate] = useState(feedbackOnly ? initialFeedbackDate : '');
-  const [words, setWords] = useState('');
+  const [date, setDate] = useState(feedbackOnly ? initialFeedbackDate :
+    (initialDocument?.inspection.documentModifiedAt ?? initialDocument?.file.filesystemModifiedAt ?? '').slice(0, 10));
+  const [words, setWords] = useState(String(initialDocument?.inspection.calculatedWordCount ?? ''));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const chooseRef = useRef<HTMLButtonElement>(null);
@@ -85,7 +99,8 @@ export function StageIntakeDialog({ chapterId, chapterTitle, canEdit, onAdd, onC
     onClose();
   };
 
-  useEffect(() => { (feedbackOnly ? dateRef.current : chooseRef.current)?.focus(); }, [feedbackOnly]);
+  const stageRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => { (feedbackOnly ? dateRef.current : initialDocument ? stageRef.current : chooseRef.current)?.focus(); }, [feedbackOnly, initialDocument]);
 
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -112,20 +127,17 @@ export function StageIntakeDialog({ chapterId, chapterTitle, canEdit, onAdd, onC
 
   const choose = async () => {
     if (!canEdit || busy) return;
-    if (!window.editorialTracker) { setError('Choose Word document is available in the desktop app only.'); return; }
-    setBusy(true); setError(''); setFile(null); setInspection(null);
+    setBusy(true); setError('');
     try {
-      const selected = await window.editorialTracker.selectDocx();
-      if (!selected || !inspectionAllowed.current) return;
-      const result = await inspectDocx(selected.bytes);
-      if (!inspectionAllowed.current) return;
-      if (!result.valid) { setError(`Nothing was saved. ${result.errors.join(' ')}`); return; }
+      const document = await pickStageDocument();
+      if (!document || !inspectionAllowed.current) return;
+      const { file: selected, inspection: result } = document;
       const inferred = inferStageFromFileName(selected.fileName);
       setFile(selected); setInspection(result); setStage(inferred.stage); setRound(inferred.round === undefined ? '' : String(inferred.round));
       setWords(String(result.calculatedWordCount));
       setDate((result.documentModifiedAt ?? selected.filesystemModifiedAt).slice(0, 10));
-    } catch {
-      setError('Nothing was saved. The selected Word document could not be inspected. Choose another file and try again.');
+    } catch (error) {
+      if (inspectionAllowed.current) setError('Nothing was saved. ' + (error instanceof Error ? error.message : 'Choose another Word document.'));
     } finally { setBusy(false); }
   };
 
@@ -176,7 +188,7 @@ export function StageIntakeDialog({ chapterId, chapterTitle, canEdit, onAdd, onC
           {file && <p className="wrap-anywhere rounded-lg bg-gray-50 p-3 text-sm font-semibold">{file.fileName}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             {!feedbackOnly && <label className="block text-sm font-medium">Stage
-              <select value={stage} onChange={event => setStage(event.target.value as ChapterStage)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2">
+              <select ref={stageRef} value={stage} onChange={event => setStage(event.target.value as ChapterStage)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2">
                 {STAGES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
             </label>}

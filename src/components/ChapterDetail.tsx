@@ -6,7 +6,7 @@ import { QuickHelp } from './ProjectHelpView';
 import { X, Save } from "lucide-react";
 import { canDefaultTerms, canExcludeImages, editDecision, linkedRules, materialsStatus, nextActionOwner, restoreImageDecisions, type DecisionLinks, type DecisionTarget } from '../domain/publisherRequirements';
 import type { PublisherRequirement, RequirementStatus } from '../types';
-import { StageIntakeDialog } from "./StageIntakeDialog";
+import { pickStageDocument, StageIntakeDialog, type StageDocument } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
 import { isSafeProjectReference } from "../domain/projectReference";
 import { isSafeFeedbackEmailLink, isSafePublisherFile } from "../domain/chapterValidation";
@@ -148,6 +148,9 @@ export function ChapterDetail({
   const [conflict, setConflict] = useState<{ current: Chapter } | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [showSubmissionDialog, setShowSubmissionDialog] = useState<false | 'document' | 'feedback'>(false);
+  const [stageDocument, setStageDocument] = useState<StageDocument | undefined>(undefined);
+  const stagePickScope = useRef(0);
+  useLayoutEffect(() => () => { stagePickScope.current += 1; }, [chapter?.id, canEdit]);
   const [message, setMessage] = useState<string | null>(null);
   const [messageIsError, setMessageIsError] = useState(false);
   useLayoutEffect(()=>{
@@ -235,7 +238,27 @@ export function ChapterDetail({
   const closeStageIntake = () => {
     returnIntakeFocus.current = (showSubmissionDialog === 'feedback' ? feedbackIntakeTriggerRef : intakeTriggerRef).current;
     setShowSubmissionDialog(false);
+    setStageDocument(undefined);
   };
+
+  async function openWordAttachment() {
+    if (!canEdit || busy || hasEditableChanges) return;
+    const scope = ++stagePickScope.current;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const document = await pickStageDocument();
+      if (!document || scope !== stagePickScope.current) return;
+      setStageDocument(document);
+      setShowSubmissionDialog('document');
+    } catch (error) {
+      if (scope !== stagePickScope.current) return;
+      setMessageIsError(true);
+      setMessage('Nothing was saved. ' + (error instanceof Error ? error.message : 'Choose another Word document.'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -613,7 +636,7 @@ export function ChapterDetail({
           {canEdit && (activePanel === 'history' || activePanel === 'feedback') && (
             <div className="mx-4 mt-2 flex shrink-0 flex-wrap items-center gap-3 rounded-lg bg-surface-subtle p-3 sm:mx-6">
               <button ref={intakeTriggerRef} type="button" disabled={busy || hasEditableChanges}
-                onClick={() => setShowSubmissionDialog('document')}
+                onClick={() => void openWordAttachment()}
                 className="rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50">
                 Attach Word document
               </button>
@@ -1267,6 +1290,7 @@ export function ChapterDetail({
           canEdit={canEdit}
           chapterId={chapter.id}
           chapterTitle={chapter.title}
+          initialDocument={stageDocument}
           onAdd={handleAddSubmission}
           onClose={closeStageIntake}
           recordedBy={userEmail ?? ""}
