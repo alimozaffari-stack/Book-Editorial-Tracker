@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- Go from a submitted chapter to publisher feedback and back. An unfinished resubmission entry stays in place.
+- Choose to reuse the previous editor name when opening another book in the same window. The name stays editable and clears on reload.
+- Improve table spacing and the readability of footnote and endnote markers in combined Word documents without overriding existing styles or publisher templates.
+
 ## 0.7.0 — 21 December 2026
 
 - Open the project status brief from the Dashboard, review publisher requirements and override linked choices for permissions and indexing terms.
