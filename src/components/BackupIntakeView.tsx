@@ -364,7 +364,7 @@ export function BackupIntakeView({
   return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Backups & intake</h1>
     <CompareCopies />
-    {revision !== undefined && typeof window !== 'undefined' && window.editorialTracker?.chooseIntakeFolder && <AssistedIntake chapters={chapters} revision={revision} canEdit={canEdit} busy={busy} actor={userEmail} apply={onApplyProject} />}
+    {revision !== undefined && typeof window !== 'undefined' && window.editorialTracker?.chooseIntakeFolder && <AssistedIntake chapters={chapters} revision={revision} canEdit={canEdit} busy={busy} actor={userEmail} apply={onApplyProject} onViewChapters={onViewChapters} />}
     <p className="mt-2 max-w-[72ch] text-sm text-gray-600">Exports use Save As. Imports preview first and never overwrite existing chapters or source documents.</p>
     <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold text-gray-900">Backup and chapter export</h2>

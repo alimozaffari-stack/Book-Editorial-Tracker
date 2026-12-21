@@ -43,6 +43,7 @@ interface Props {
   suspended?: boolean;
   canEdit: boolean;
   chapterId: string;
+  chapterTitle: string;
   onAdd: (record: ChapterStageRecord) => Promise<{ ok: boolean; message?: string }>;
   onClose: () => void;
   recordedBy: string;
@@ -52,7 +53,7 @@ interface Props {
   initialFeedbackRound?: number;
 }
 
-export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recordedBy, feedbackOnly = false, suspended = false,
+export function StageIntakeDialog({ chapterId, chapterTitle, canEdit, onAdd, onClose, recordedBy, feedbackOnly = false, suspended = false,
   initialFeedbackLink = '', initialFeedbackDate = '', initialFeedbackRound = 0 }: Props) {
   const [file, setFile] = useState<SelectedDocx | null>(null);
   const [inspection, setInspection] = useState<InspectionResult | null>(null);
@@ -163,6 +164,7 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
       <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
         <header className="shrink-0 border-b border-gray-200 px-4 py-3 sm:px-6">
           <h2 id="stage-intake-title" className="text-lg font-semibold">{feedbackOnly ? 'Record feedback sent for' : 'Attach Word document to'} {chapterId}</h2>
+          <p className="text-sm">{chapterTitle}</p>
         </header>
         {!canEdit && <p role="alert" className="px-4 pt-3 text-sm">Editing stopped. Review these values before leaving. Cancel or Escape discards this form.</p>}
         <fieldset disabled={!canEdit} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-4 sm:px-6">
@@ -180,6 +182,7 @@ export function StageIntakeDialog({ chapterId, canEdit, onAdd, onClose, recorded
             </label>}
             {(stage === 'revision' || stage === 'feedback-sent') && <label className="block text-sm font-medium">Round
               <input ref={roundRef} type="number" min={stage === 'feedback-sent' ? 0 : 1} step="1" value={round} onChange={event => setRound(event.target.value)} disabled={busy} className="mt-1 block w-full rounded-lg border border-gray-300 p-2" />
+              {stage === 'revision' && round === '0' && <span className="text-red-800">Confirm a revision round of 1 or more before saving.</span>}
             </label>}
             <IsoDate label={feedbackOnly ? 'Date feedback sent' : 'Effective date'} inputRef={dateRef} value={date} onChange={setDate} disabled={busy} />
             {!feedbackOnly && <label className="block text-sm font-medium">Word count

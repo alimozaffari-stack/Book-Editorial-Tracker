@@ -355,7 +355,11 @@ function intakeStat(file) {
 
 ipcMain.handle('choose-intake-folder', async event => {
   const scope = sourceScope(event);
-  const result = await dialog.showOpenDialog({ title: 'Choose incoming manuscripts', properties: ['openDirectory'] });
+  const result = await dialog.showOpenDialog({
+    title: 'Choose incoming manuscripts',
+    defaultPath: scope.projectDir,
+    properties: ['openDirectory'],
+  });
   if (result.canceled || !result.filePaths[0]) return null;
   requireSameBook(event, scope);
   const root = result.filePaths[0];
@@ -376,7 +380,7 @@ ipcMain.handle('choose-intake-folder', async event => {
     }
   }
   intakeBySender.set(event.sender, { scope, files });
-  return rows;
+  return { folder: root, files: rows };
 });
 
 ipcMain.handle('read-intake-docx', (event, token, expectedHash) => {
@@ -437,7 +441,12 @@ ipcMain.handle('link-intake-documents', (event, tokens) => {
 
 ipcMain.handle('select-docx', async event => {
   const scope = sourceScope(event);
-  const result = await dialog.showOpenDialog({ title: 'Choose Word document', properties: ['openFile'], filters: [{ name: 'Word documents', extensions: ['docx'] }] });
+  const result = await dialog.showOpenDialog({
+    title: 'Choose Word document',
+    defaultPath: scope.projectDir,
+    properties: ['openFile'],
+    filters: [{ name: 'Word documents', extensions: ['docx'] }],
+  });
   if (result.canceled || !result.filePaths[0]) return null;
   const selectedPath = result.filePaths[0];
   if (path.extname(selectedPath).toLowerCase() !== '.docx') throw new Error('Choose a .docx Word document.');

@@ -236,6 +236,10 @@ The Word export uses the template's styles and page settings and skips its sampl
 
 ## Chapter detail and stage history
 
+From **Chapters**, select **Assisted chapter intake** to review a folder of incoming Word manuscripts. In the Windows picker, open the folder and click **Select Folder**. Word documents may be hidden in this picker because it selects folders.
+
+Check the full path displayed in Tracker before confirming the folder. Inspect the matches, then confirm each filename, chapter, stage and date before saving. Leave held files out until their chapter and stage are known. Open the chapter and use **Attach Word document** at the top of **Stage history** or **Feedback & revisions** to record a confirmed file manually.
+
 Open **Figures & permissions** in the chapter record to edit figures, photos, tables, credits, permission evidence and contributor declarations. These are the same records shown in **Figures & Tables**, where you can still export the whole book. Change panels without losing the draft. **Save Changes** saves the chapter and its materials together. Granted permissions require a reference. Discarding a draft leaves uploaded file copies on disk.
 
 Opening a chapter displays its complete editable record when the project is writable. The panel groups information so that routine editorial work and historical evidence remain separate.
