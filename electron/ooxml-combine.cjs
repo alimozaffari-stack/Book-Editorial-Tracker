@@ -221,7 +221,45 @@ function simpleRoot(local) {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:${local} xmlns:w="${W}"></w:${local}>`;
 }
 
-async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters) {
+// Supply spacing only for bare Word structures. Keep text, note numbers,
+// custom marks and explicitly formatted runs under the author's control.
+function plainLayout(text) {
+  if (!/<w:(?:tbl|(?:foot|end)noteRef(?:erence)?)\b/.test(text)) return text;
+  const doc = new DOMParser({ onError() { throw new Error('Invalid Word layout XML.'); } }).parseFromString(text, 'application/xml');
+  function word(tag, attributes = {}) {
+    const node = doc.createElementNS(W, 'w:' + tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttributeNS(W, 'w:' + key, value);
+    return node;
+  }
+  const elements = node => Array.from(node.childNodes).filter(child => child.nodeType === 1);
+  let changed = false;
+  for (const table of Array.from(doc.getElementsByTagNameNS(W, 'tbl'))) {
+    const first = elements(table)[0];
+    if (!first || first.namespaceURI !== W) continue;
+    const props = first.localName === 'tblPr' ? first : undefined;
+    if (props ? elements(props).length : !['tblGrid','tr'].includes(first.localName)) continue;
+    const margins = word('tblCellMar');
+    for (const side of ['left', 'right']) margins.appendChild(word(side, {w:'108', type:'dxa'}));
+    (props ?? table.insertBefore(word('tblPr'), first)).appendChild(margins);
+    changed = true;
+  }
+  for (const tag of ['footnoteReference','endnoteReference','footnoteRef','endnoteRef']) {
+    for (const marker of Array.from(doc.getElementsByTagNameNS(W, tag))) {
+      const run = marker.parentNode;
+      if (run.namespaceURI !== W || run.localName !== 'r' || elements(run).length !== 1 ||
+          marker.hasAttributeNS(W, 'customMarkFollows')) continue;
+      const props = word('rPr');
+      // Character spacing (twentieths of a point) keeps the note text intact.
+      props.appendChild(word('spacing', {val: tag.endsWith('Ref') ? '80' : '24'}));
+      props.appendChild(word('vertAlign', {val:'superscript'}));
+      run.insertBefore(props, marker);
+      changed = true;
+    }
+  }
+  return changed ? doc.toString() : text;
+}
+
+async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { usePlainLayout = false } = {}) {
   const output = await JSZip.loadAsync(templateOrBaseBytes, { checkCRC32: true });
   if (Object.keys(output.files).some(p => /(?:^|\/)vbaProject\.bin$/i.test(p))) {
     throw new Error('Macro-enabled Word templates are not permitted. Choose a .docx or .dotx without macros.');
@@ -260,7 +298,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters) {
     }
     const sourceDoc = await xml(sourceZip, 'word/document.xml');
     rootOpen(sourceDoc, 'document');
-    const sourceBody = innerBody(sourceDoc);
+    const sourceBody = innerBody(usePlainLayout ? plainLayout(sourceDoc) : sourceDoc);
     if (/<w:altChunk\b/.test(sourceBody)) throw new Error(`Chapter ${index + 1} contains a Word altChunk that cannot be combined safely.`);
     if (Object.keys(sourceZip.files).some(name => /^word\/comments[^/]*\.xml$/i.test(name))
       || /<w:comment(?:Reference|RangeStart|RangeEnd)\b/.test(sourceBody)) {
@@ -330,7 +368,8 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters) {
       const refs = new Set([...fragment.matchAll(new RegExp(`<w:${kind}Reference\\b[^>]*\\bw:id="([^"]+)"`, 'g'))].map(m => m[1]));
       if (!refs.size) continue;
       if (!original) throw new Error(`Chapter ${index + 1} references missing ${kind}s.`);
-      const defs = new Map(children(original, kind).map(item => [attr(rootOpen(item, kind), 'w:id'), item]));
+      const definitions = usePlainLayout ? plainLayout(original) : original;
+      const defs = new Map(children(definitions, kind).map(item => [attr(rootOpen(item, kind), 'w:id'), item]));
       const ids = new Map();
       for (const old of refs) {
         if (!defs.has(old)) throw new Error(`Chapter ${index + 1} has an unresolved ${kind} reference ${old}.`);

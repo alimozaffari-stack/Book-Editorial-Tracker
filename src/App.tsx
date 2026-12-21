@@ -37,7 +37,7 @@ import { productionStatus } from '../electron/volume-production.mjs';
 type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
 type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
 type ChapterReturnState = { scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean };
-type ProofReturnState = { section: 'proofs' | 'publisher-review'; chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
+type ProofReturnState = { section: 'proofs' | 'publisher-review' | 'readiness'; chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
 
 function localSetupError(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : fallback;
@@ -785,7 +785,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     setStorageKind(mode);
     setDriveSnapshot(false);
     setCopyNotice('');
-    setLocalEditorLabel(editorLabel);
 
     const canEditShared = sharedOpenState?.canEdit ?? false;
     if (mode === 'shared-folder') {
@@ -863,6 +862,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     });
 
     openedFileToken.current = fileToken;
+    setLocalEditorLabel(editorLabel);
     setBackend(configuredBackend);
 
 
@@ -1054,6 +1054,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   if (!backend) {
     return (
       <StorageModeChooser
+        previousEditor={localEditorLabel}
         busy={storageBusy}
         message={setupMessage}
         error={runtimeError}
@@ -1347,6 +1348,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           publisherReview={publisherReview}
           proofReview={{ ...proofReview, onOpenHandoff: action => openProductionHandoff(action, 'proofs') }}
           onOpenFirstSubmission={() => openProductionHandoff('submission', 'publisher-review')}
+          onOpenPublisherFeedback={() => openProductionHandoff('publisher-review', 'readiness')}
           chapter={editingChapter}
           initialSection={editingChapterSection}
           closeLabel={editingCloseLabel}

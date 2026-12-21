@@ -160,7 +160,9 @@ async function buildDocx(projectName, sections, options = {}) {
     paragraphs: [`BET_COMPILE_MARKER_${index}`],
   })), options);
   const base = options.templateBytes || await buildPlainDocx(projectName, [], options);
-  return combineDocx(base, scaffold, sections.map(section => ({ bytes: section.sourceBytes })));
+  return combineDocx(base, scaffold, sections.map(section => ({ bytes: section.sourceBytes })), {
+    usePlainLayout: !options.templateBytes,
+  });
 }
 
 function safeFileName(value, fallback) {

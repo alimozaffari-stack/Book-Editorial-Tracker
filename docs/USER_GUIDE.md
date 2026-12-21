@@ -51,6 +51,8 @@ In particular, the import controls in **Backups & intake** are hidden in read-on
 
 Enter **Your name for the edit history** to enable the project actions. The tracker records this name alongside your edits.
 
+After closing a book, choose **Use my previous name** to fill the blank name field, or type another name. Check the name before opening the next book. Closing or reloading the app clears the suggestion.
+
 ### Local project file
 
 Use this for a single editor working with one portable project file.
@@ -201,7 +203,9 @@ After deleting selected chapters, choose **Undo deletion** to restore the whole 
 
 On the Dashboard, select **Publisher review** beside **Publisher readiness** to jump directly to the review record. Use **Record first submission** to record a submission after sending it outside Tracker. A compile only creates an output file. Tracking a submission does not send a manuscript, contact a publisher, or upload review correspondence. Use the review note to identify the package or correspondence if useful.
 
-When feedback arrives, record the publisher’s summary and select only chapters that need corrections. Those chapters need a fresh sign-off. All other chapter acceptances carry over. Open a reopened chapter’s **Publisher review** panel, record what was corrected, review the revised version, and sign off. Record resubmission after sending the revised volume and response. Preserve the full review history with a portable project copy. [Back up and recover a whole project](#back-up-and-recover-a-whole-project).
+For an internal change, **Reopen for revision** removes the chapter’s acceptance when you save. It leaves the publisher’s submission history unchanged.
+
+For a correction requested by the publisher, choose **Go to publisher feedback** in the submitted chapter’s **Publisher readiness** panel or go directly to **Publisher review** on the Dashboard. Choose **Record publisher feedback** or **Record additional publisher feedback**, enter the summary and select only the chapters that need corrections. Those chapters need a fresh sign-off. All other chapter acceptances carry over. Open a reopened chapter’s **Publisher review** panel, record what was corrected, review the revised version, and sign off. Record resubmission after sending the revised volume and response. Preserve the full review history with a portable project copy. [Back up and recover a whole project](#back-up-and-recover-a-whole-project).
 
 ### From publisher review to typeset proofs
 
@@ -312,6 +316,8 @@ Use **Next actions** for current editorial work. The introduction is listed sepa
 Select **Find a report**, choose a report group and report, and search by chapter or contributor. A finding above the table applies to all listed chapters. **Save report as CSV** exports the filtered results. Changing the search or report clears the previous save confirmation.
 
 Select a chapter title to review the relevant section. **Back to Tasks & reports** returns to the originating row. **Compile Manuscript** checks file availability and offers recovery for missing files. At publisher export, every format checks the approved document bytes and any selected template. Unresolved comments, tracked revisions and incomplete inspection block saving. Resolve issues in a separate Word copy and review that version before approving it. Working Markdown includes field results and omits field instructions. Check formatting, equations and notes separately in Word. Optional Word template controls start collapsed when compilation is blocked and can be expanded without losing the chosen template.
+
+When you combine Word chapters without a template, Tracker adds spacing to bare tables and superscripts unformatted footnote and endnote markers. These defaults apply only to the exported copy. Check table columns and notes in Word before sending the manuscript.
 
 ### Figures, tables and permissions
 

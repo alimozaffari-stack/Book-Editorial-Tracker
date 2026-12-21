@@ -249,6 +249,74 @@ async function gateMaterials() {
   pass('cancel retains pending edit, compare real recovery copy, preserve successor lock and original');
 }
 
+async function workflowPolish() {
+  const {createChapter}=await import('../src/utils/chapterImport.ts');
+  const {applyPublisherCommand}=await import('../src/domain/publisherWorkflow.ts');
+  const chapter={...createChapter({id:'CH01',title:'Submitted chapter',contributorName:'Author'}),
+    editorialWorkScope:'contributor',editorialWorkStatus:'settled',publisherManuscriptAcceptance:'accepted'};
+  const first=applyPublisherCommand([], [chapter], {kind:'first-submission',effectiveOn:'',note:''}, 'First editor',at);
+  const seed=JSON.stringify({...original,project:{...original.project,publisherEvents:first.events},chapters:first.chapters});
+  const second=path.join(bookDir,'Publisher.betp.json');
+  writeNew(file,JSON.stringify(original));
+  writeNew(shared,JSON.stringify(original));
+  writeNew(second,seed);
+  const a=await launch('workflow');
+  const has=text=>waitFor(()=>a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')'),text,6500);
+  const name='#project-editor-name';
+  const value=()=>a.evaluate("document.querySelector('#project-editor-name').value");
+  const image=async label=>writeNew(path.join(output,label+'.png'),Buffer.from((await a.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  const read=()=>JSON.parse(fs.readFileSync(second,'utf8'));
+  assert.equal(await value(),'');
+  await enter(a,name,'First editor');await click(a,path.basename(file));await has('Editorial work');
+  await click(a,'Close project');await has('Use my previous name');
+  assert.equal(await value(),'');
+  await click(a,path.basename(second));await has('Enter your name above before opening');
+  await image('identity');
+  await click(a,'Use my previous name');
+  assert.equal(await value(),'First editor');
+  assert.equal(await a.evaluate('document.activeElement.id'),'project-editor-name');
+  await enter(a,name,'Second editor');await click(a,path.basename(second));await has('Awaiting publisher feedback');
+  pass('Previous identity requires opt-in and remains editable for the next book');
+  await click(a,'Chapters');
+  await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
+  await click(a,'Publisher readiness');await has('Go to publisher feedback');
+  await delay(200);await image('readiness');
+  await click(a,'Reopen for revision');
+  await has('Save or discard chapter changes');
+  assert.ok(await a.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.innerText==='Go to publisher feedback').disabled"));
+  await click(a,'Back to Chapters');await click(a,'Discard changes');
+  assert.equal(fs.readFileSync(second,'utf8'),seed);
+  await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
+  await click(a,'Publisher readiness');await click(a,'Go to publisher feedback');
+  await has('Back to CH01 publisher readiness');
+  await waitFor(()=>a.evaluate("document.activeElement.innerText==='Record publisher feedback'"),'feedback focus');
+  await click(a,'Back to CH01 publisher readiness');await has('Go to publisher feedback');
+  assert.equal(fs.readFileSync(second,'utf8'),seed);
+  pass('Dirty revision blocks handoff, clean handoff returns to readiness without writing');
+  await click(a,'Go to publisher feedback');await click(a,'Record publisher feedback');
+  const note='Correct the folio';
+  await enter(a,'fieldset[data-review-dirty] textarea',note);
+  await a.evaluate("document.querySelector('fieldset[data-review-dirty] input[type=checkbox]').click()");
+  await click(a,'Back to CH01 publisher readiness');await click(a,'Go back');
+  assert.equal(await a.evaluate("document.querySelector('fieldset[data-review-dirty] textarea').value"),note);
+  assert.equal(fs.readFileSync(second,'utf8'),seed);
+  await click(a,'Record publisher feedback');await has('Chapter corrections in progress');
+  const saved=read();
+  assert.equal(saved.savedBy,'Second editor');
+  assert.equal(saved.projectRevision,1);
+  assert.deepEqual(saved.project.publisherEvents.slice(0,-1),first.events);
+  assert.deepEqual(saved.project.publisherEvents.at(-1).chapterIds,['CH01']);
+  assert.equal(saved.project.publisherEvents.at(-1).recordedBy,'Second editor');
+  assert.ok(!saved.chapters[0].publisherManuscriptAcceptance);
+  await click(a,'Close project');await has('Use my previous name');await click(a,'Use my previous name');
+  assert.equal(await value(),'Second editor');
+  await a.send('Page.reload');
+  await has('Book projects');
+  assert.equal(await value(),'');
+  assert.equal(await a.evaluate("document.body.innerText.includes('Use my previous name')"),false);
+  pass('Explicit feedback only, preserved draft, correct author, reload forgets suggestion');
+}
+
 async function gateEditorial() {
   const {createChapter}=await import('../src/utils/chapterImport.ts');
   const chapter={...createChapter({id:'CH01',title:'Harbour & sea',contributorName:'Example Author'}),editorialWorkStatus:'open',editorialWorkScope:'contributor',editorialNextAction:'revision',submissions:[{id:'received',stage:'initial-manuscript',effectiveOn:'2026-01-01',recordedAt:at,recordedBy:'Reviewer',state:'active'}]};
@@ -1044,7 +1112,9 @@ async function repairChecks() {
 try {
   log('input='+exe+' output='+output+' revision='+revision+' profile='+(scenario || 'acceptance'));
   if (sourceApp) log('sourceApp='+sourceApp);
-  if (scenario==='gate-materials') {
+  if (scenario==='workflow-polish') {
+    await workflowPolish();
+  } else if (scenario==='gate-materials') {
     await gateMaterials();
   } else if (scenario==='gate-editorial') {
     await gateEditorial();

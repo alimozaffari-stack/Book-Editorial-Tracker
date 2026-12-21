@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const JSZip = require('jszip');
 const { combineDocx } = require('../electron/ooxml-combine.cjs');
+const { buildDocx } = require('../electron/manuscript-compiler.cjs');
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const P = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -37,6 +38,50 @@ async function template(){const z=new JSZip(); z.file('[Content_Types].xml',cont
 const scaffold = body('<w:p><w:r><w:t xml:space="preserve">BET_COMPILE_MARKER_0</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">BET_COMPILE_MARKER_1</w:t></w:r></w:p>');
 
 function count(xml,fragment){return (xml.match(new RegExp(fragment,'g'))||[]).length}
+
+async function layoutFixture(styled) {
+  const zip = await JSZip.loadAsync(await source(1));
+  const marker = (kind, tag) => `<w:r>${styled ? '<w:rPr><w:rStyle w:val="Custom"/></w:rPr>' : ''}<w:${kind}${tag}/></w:r>`;
+  const kinds = ['footnote', 'endnote'];
+  const cells = ['Entry', 'Value'].map(text => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`).join('');
+  const table = `<w:tbl>${styled ? '<w:tblPr><w:tblStyle w:val="Custom"/></w:tblPr>' : '<w:tblPr/>'}<w:tblGrid/><w:tr>${cells}</w:tr></w:tbl>`;
+  zip.file('word/document.xml', body('<w:p>' + kinds.map(k => marker(k, 'Reference w:id="1"')).join('') + '</w:p>' + table));
+  for (const k of kinds) {
+    zip.file('word/' + k + 's.xml', notes(k, `<w:${k} w:id="1"><w:p>${marker(k,'Ref')}<w:r><w:t>Note text</w:t></w:r></w:p></w:${k}>`));
+  }
+  return zip.generateAsync({ type:'nodebuffer' });
+}
+
+test('plain combined Word separates bare cells and note markers, retaining source text and note IDs', async () => {
+  const sourceBytes = await layoutFixture(false);
+  const before = Buffer.from(sourceBytes);
+  const out = await JSZip.loadAsync(await buildDocx('Trial', [{id:'CH01',title:'One',sourceBytes}]));
+  assert.deepEqual(sourceBytes, before);
+  const main = await out.file('word/document.xml').async('string');
+  assert.match(main, /<w:tblCellMar>.*<w:left .*<w:right .*<\/w:tblCellMar>/);
+  assert.equal(count(main, 'w:vertAlign w:val="superscript"'), 2);
+  for (const kind of ['footnote','endnote']) {
+    assert.ok(main.includes('<w:' + kind + 'Reference w:id="1"'));
+    const xml = await out.file('word/' + kind + 's.xml').async('string');
+    assert.match(xml, /<w:spacing w:val="[1-9]\d*"/);
+    assert.match(xml, /<w:vertAlign w:val="superscript"/);
+    assert.match(xml, /<w:t>Note text<\/w:t>/);
+  }
+});
+
+test('Word fallback leaves source styles and publisher templates in charge of layout', async () => {
+  for (const styled of [true,false]) {
+    const sourceBytes = await layoutFixture(styled);
+    const output = await buildDocx('Trial', [{id:'CH01',title:'One',sourceBytes}], styled ? {} : {templateBytes:await template()});
+    const out = await JSZip.loadAsync(output);
+    for (const part of ['document','footnotes','endnotes']) {
+      const xml = await out.file('word/' + part + '.xml').async('string');
+      assert.doesNotMatch(xml, /w:tblCellMar|w:vertAlign|w:spacing/);
+      if (styled) assert.match(xml, /w:rStyle w:val="BET1_Custom"/);
+      if (styled && part==='document') assert.match(xml, /w:tblStyle w:val="BET1_Custom"/);
+    }
+  }
+});
 
 test('preserves chapter tables, images, numbered lists and distinct footnotes/endnotes with template', async()=>{
  const bytes=await combineDocx(await template(),scaffold,[{bytes:await source(1)},{bytes:await source(2)}]);

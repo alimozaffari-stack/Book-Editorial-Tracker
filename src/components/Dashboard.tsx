@@ -46,13 +46,21 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
   const averageWords = wordCounts.length ? Math.round(totalWords / wordCounts.length) : undefined;
   const stages = orderedStageCounts(progress.map(item => item.currentStage));
   const showPublisherAction = handoffRequest?.action === 'submission' || handoffRequest?.action === 'publisher-review';
+  const canRecord = Boolean(publisherReview?.onRecord);
 
   useEffect(() => {
-    if (handoffRequest?.action === 'publisher-review' || (handoffRequest?.action === 'submission' && !publisherReview?.onRecord)) {
-      const frame = requestAnimationFrame(() => document.getElementById('publisher-review')?.focus());
+    if (handoffRequest?.action === 'publisher-review' || (handoffRequest?.action === 'submission' && !canRecord)) {
+      const frame = requestAnimationFrame(() => {
+        const heading = document.getElementById('publisher-review');
+        const section = heading?.closest('section');
+        const target = returnToProofs?.section === 'readiness'
+          ? section?.querySelector<HTMLElement>('fieldset[data-review-dirty] input:not(:disabled), button[data-publisher-feedback]:not(:disabled)')
+          : undefined;
+        (target ?? heading)?.focus();
+      });
       return () => cancelAnimationFrame(frame);
     }
-  }, [handoffRequest, publisherReview?.onRecord]);
+  }, [handoffRequest, canRecord, returnToProofs?.section]);
 
   const readinessRows = (items: Chapter[], showFileStatus = false) => items.map(chapter => (
     <li key={chapter.id} className="min-w-0 text-sm [overflow-wrap:anywhere]">

@@ -73,6 +73,7 @@ interface ChapterDetailProps {
   publisherReview?: PublisherReviewAccess;
   proofReview?: ProofReviewAccess;
   onOpenFirstSubmission?: () => void;
+  onOpenPublisherFeedback?: () => void;
   /** The chapter to edit, or null to create a new one. */
   chapter: Chapter | null;
   /** Optional section to scroll into view and focus when opened. */
@@ -113,6 +114,7 @@ export function ChapterDetail({
   requirements = [],
   publisherReview,
   onOpenFirstSubmission,
+  onOpenPublisherFeedback,
   proofReview,
   initialSection,
   closeLabel,
@@ -553,7 +555,9 @@ export function ChapterDetail({
     });
   };
 
-  const reopenedForPublisher = publisherReview && publisherReviewState(publisherReview.events).reopened.includes(formData.id);
+  const review = publisherReview && publisherReviewState(publisherReview.events);
+  const reopenedForPublisher = review?.reopened.includes(formData.id);
+  const inSubmission = review?.sent.some(row => row.chapterId === formData.id);
 
   return (
     <dialog ref={modalRef} aria-labelledby="chapter-detail-title" onCancel={event => event.preventDefault()}
@@ -739,8 +743,21 @@ export function ChapterDetail({
                   </select></label>)}
               </fieldset>
               <p className="mb-2 text-sm font-semibold text-gray-800">{publisherAcceptanceLabel(formData)}{acceptanceChanged ? ' · Save changes to record this decision' : ''}</p>
+              {inSubmission && canEdit && onOpenPublisherFeedback && (manuscriptAccepted || !reopenedForPublisher) && (
+                <div className="mb-3 space-y-1 rounded-lg bg-surface-subtle p-3 text-sm">
+                  <p><strong>Did the publisher request a correction?</strong> Record {review?.feedback ? 'additional ' : ''}publisher feedback and select {formData.id} to track the correction and fresh sign-off.</p>
+                  <button type="button" disabled={busy || hasEditableChanges} className="font-medium text-accent underline underline-offset-4 disabled:opacity-50"
+                    onClick={async () => {
+                      if (busy || hasEditableChanges || (modalRef.current && !await leaveReview(modalRef.current))) return;
+                      modalRef.current?.close();
+                      onOpenPublisherFeedback();
+                    }}>Go to publisher feedback</button>
+                  {hasEditableChanges && <p>Save or discard chapter changes before switching to the Dashboard.</p>}
+                </div>
+              )}
               {manuscriptAccepted ? (
                 <div className="mb-3 space-y-2">
+                  {inSubmission && <p className="text-sm font-medium">For an internal revision, reopen the chapter. This records no publisher feedback.</p>}
                   <p className="text-sm">If you reopen this chapter and save, Tracker removes manuscript acceptance, opens editorial work for revision and clears the current action note.</p>
                   <button type="button" onClick={reopenForRevision} className="mb-3 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800">Reopen for revision</button>
                 </div>
