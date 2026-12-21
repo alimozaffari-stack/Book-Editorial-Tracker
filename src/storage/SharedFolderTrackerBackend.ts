@@ -11,6 +11,7 @@ import { applyPublisherCommand, publisherReviewState } from '../domain/publisher
 import { addProofCorrection, addProofReview, addTypesetProof, approveFinalProof, ProofCorrectionInput, ProofReviewInput, TypesetProofInput } from '../domain/proofProduction';
 import type { ProductionDecisionDetails, ProductionDecisionKind, PublisherCommand } from '../types';
 import { ProjectImportPlan, ProjectImportResult, validateInventoryChaptersForCreation } from '../domain/projectImportPlan';
+import { verifyIntake } from '../domain/assistedIntake';
 import { archiveDispatches, normalizeProjectState, validateProjectState } from '../domain/projectState';
 import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState, ReviewedResetInput, WriteResult } from '../types';
 import { TrackerBackend, TrackerSnapshot, Unsubscribe } from './TrackerBackend';
@@ -26,6 +27,7 @@ import {
 export interface SharedProjectFileApi extends RecoveryApi {
   preservePriorProject?(token: string, expectedHash: string): Promise<boolean>;
   verifyScannedFile?(relativePath: string, expectedSha256: string): Promise<boolean>;
+  verifyIntakeDocx?(token: string, hash: string, name: string, size: number): Promise<boolean>;
   verifySharedOwnership(fileToken: string, instanceId: string): Promise<{ ok: boolean; message?: string; lock?: SharedProjectLock | null }>;
   saveSharedProjectFile(fileToken: string, instanceId: string, expectedHash: string, expectedProjectRevision: number, contents: string): Promise<SaveResult>;
   saveSharedProjectFileAs(contents: string): Promise<{ cancelled: boolean; fileToken?: string; hash?: string }>;
@@ -175,6 +177,8 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
     return this.withMutation(async nextFile => {
       const selected = plan.entries.filter(entry => entry.selected);
       if (!selected.length) throw new Error('Select at least one inspected stage record to add.');
+      await verifyIntake(plan, nextFile.chapters, nextFile.projectRevision, actor, this.fileApi.verifyIntakeDocx);
+      const baseline = new Map(nextFile.chapters.map(c=>[c.id,c.dataRevision ?? 0]));
       const changedChapters: Chapter[] = [];
       for (const entry of selected) {
         if (!entry.chapterId || !entry.record || !entry.inspected) throw new Error('Every selected file must be inspected and matched before it can be added.');
@@ -183,9 +187,9 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
         const index = nextFile.chapters.findIndex(chapter => chapter.id === entry.chapterId);
         if (index < 0) throw new Error(`Nothing was changed. ${entry.chapterId} no longer exists.`);
         const current = nextFile.chapters[index];
-        if ((current.dataRevision ?? 0) !== plan.expectedRevisions[entry.chapterId]) throw new Error(`Nothing was changed. ${entry.chapterId} changed after the preview.`);
+        if ((entry.intakeToken ? baseline.get(current.id) : current.dataRevision ?? 0) !== plan.expectedRevisions[entry.chapterId]) throw new Error(`Nothing was changed. ${entry.chapterId} changed after the preview.`);
         if (!entry.record.sourceSha256 || !/^[a-f0-9]{64}$/i.test(entry.record.sourceSha256)) throw new Error('A scanned file needs a valid fingerprint before it can be added.');
-        if (entry.record.sourceRelativePath !== entry.file.relativePath || !this.fileApi.verifyScannedFile || !await this.fileApi.verifyScannedFile(entry.file.relativePath, entry.record.sourceSha256)) throw new Error('The scanned file changed or could not be verified. Nothing was saved. Inspect it again.');
+        if (!entry.intakeToken && (entry.record.sourceRelativePath !== entry.file.relativePath || !this.fileApi.verifyScannedFile || !await this.fileApi.verifyScannedFile(entry.file.relativePath, entry.record.sourceSha256))) throw new Error('The scanned file changed or could not be verified. Nothing was saved. Inspect it again.');
         if ((current.submissions ?? []).some(record => record.state === 'active' && record.sourceSha256?.toLowerCase() === entry.record!.sourceSha256!.toLowerCase())) throw new Error('This file is already recorded for the chapter.');
         if (!isSafeStageRecord(entry.record)) throw new Error('A selected stage record still needs a valid stage, round, or word count.');
         const updated = {
@@ -195,7 +199,9 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
           updatedBy: actor,
         };
         nextFile.chapters[index] = updated;
-        changedChapters.push(updated);
+        const prior = changedChapters.findIndex(c => c.id === updated.id);
+        if (prior < 0) changedChapters.push(updated);
+        else changedChapters[prior] = updated;
       }
       await this.recordMutation(nextFile, actor, 'project-history-imported', `Added ${selected.length} stage record${selected.length === 1 ? '' : 's'} to ${changedChapters.length} chapter${changedChapters.length === 1 ? '' : 's'}`, { chapterIds: changedChapters.map(chapter => chapter.id), changedFields: ['submissions'] });
       return {

@@ -795,6 +795,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
 
     const recoveryApi = {
+      verifyIntakeDocx: (token: string, hash: string, name: string, size: number) =>
+        window.editorialTracker!.verifyIntakeDocx(token, hash, name, size),
       readCurrentProject: async (token: string, instanceId?: string) => {
         if (!window.editorialTracker?.readCurrentProject) throw new Error('Save verification is unavailable.');
         return window.editorialTracker.readCurrentProject(token, instanceId);
@@ -1302,6 +1304,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               syncError={refreshFailed ? 'Activity could not refresh. Existing results remain visible.' : ''}
             />}
             {activeTab === 'backups' && <BackupIntakeView
+              revision={projectRevision}
               chapters={chapters}
               project={project}
               onSaveHistory={chapter => handleSaveChapter(chapter, false)}

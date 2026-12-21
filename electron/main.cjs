@@ -343,6 +343,89 @@ ipcMain.handle('open-folder-for-file', async (event, filePath) => {
   }
 });
 
+// A picker grants access only to the listed documents in this book and window.
+// Never expose the directory path or accept paths supplied by the renderer.
+const intakeBySender = new WeakMap();
+function intakeStat(file) {
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || hasLink(file) || stat.size > 25 * 1024 * 1024 || stat.size === 0)
+    throw Error('Choose a regular Word file of up to 25 MiB without links.');
+  return stat;
+}
+
+ipcMain.handle('choose-intake-folder', async event => {
+  const scope = sourceScope(event);
+  const result = await dialog.showOpenDialog({ title: 'Choose incoming manuscripts', properties: ['openDirectory'] });
+  if (result.canceled || !result.filePaths[0]) return null;
+  requireSameBook(event, scope);
+  const root = result.filePaths[0];
+  if (hasLink(root)) throw Error('Choose a folder without links or junctions.');
+  const files = new Map();
+  const rows = [];
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!/\.docx$/i.test(entry.name) || /^(~\$|\.)/.test(entry.name)) continue;
+    if (rows.length >= 50) throw Error('Choose a folder with at most 50 Word documents.');
+    const file = path.join(root, entry.name);
+    const token = randomUUID();
+    try {
+      const stat = intakeStat(file);
+      files.set(token, { file, stat });
+      rows.push({ token, name: entry.name, size: stat.size });
+    } catch {
+      rows.push({ token, name: entry.name, size: 0 });
+    }
+  }
+  intakeBySender.set(event.sender, { scope, files });
+  return rows;
+});
+
+ipcMain.handle('read-intake-docx', (event, token, expectedHash) => {
+  const batch = intakeBySender.get(event.sender);
+  const item = batch?.files.get(token);
+  if (!item) throw Error('Choose the incoming folder again.');
+  requireSameBook(event, batch.scope);
+  const { file, stat } = item;
+  const current = intakeStat(file);
+  if (stat.size !== current.size || stat.mtimeMs !== current.mtimeMs || stat.ino !== current.ino)
+    throw Error('Document changed. Refresh the intake.');
+  const bytes = fs.readFileSync(file);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  if (expectedHash !== undefined) {
+    if (sha256 !== expectedHash?.hash || path.basename(file) !== expectedHash.name || stat.size !== expectedHash.size) return false;
+    item.verified = sha256;
+    return true;
+  }
+
+  return { fileName: path.basename(file), sizeBytes: stat.size, sha256, filesystemCreatedAt: stat.birthtime.toISOString(),
+    filesystemModifiedAt: stat.mtime.toISOString(), bytes: new Uint8Array(bytes) };
+});
+
+// Only index sources that actually made it into this book's saved history.
+ipcMain.handle('link-intake-documents', (event, tokens) => {
+  const batch = intakeBySender.get(event.sender);
+  if (!batch || !Array.isArray(tokens) || !tokens.length || tokens.length > 50) return false;
+  requireSameBook(event, batch.scope);
+  const { active, indexPath } = batch.scope;
+  const policy = projectFilePolicy();
+  const project = active.storageMode === 'shared' ? policy.resolveSharedTokenPath(active.fileToken) : policy.resolveTokenPath(active.fileToken);
+  const chapters = readValidatedProjectFile(project).parsed.chapters;
+  const index = loadStageDocumentIndex(indexPath);
+  for (const token of tokens) {
+    const item = batch.files.get(token);
+    if (!item?.verified || !chapters.some(c => c.submissions?.some(r => r.state === 'active' &&
+        r.sourceSha256 === item.verified && r.sourceFileName === path.basename(item.file)))) return false;
+    const current = intakeStat(item.file);
+    if (current.size !== item.stat.size || current.mtimeMs !== item.stat.mtimeMs || current.ino !== item.stat.ino) return false;
+    const real = fs.realpathSync(item.file);
+    if (index.entries[item.verified] && index.entries[item.verified] !== real) return false;
+    index.entries[item.verified] = real;
+  }
+  if (Object.keys(index.entries).length > 500) return false;
+  saveStageDocumentIndex(indexPath, index);
+  intakeBySender.delete(event.sender);
+  return true;
+});
+
 ipcMain.handle('select-docx', async event => {
   const scope = sourceScope(event);
   const result = await dialog.showOpenDialog({ title: 'Choose Word document', properties: ['openFile'], filters: [{ name: 'Word documents', extensions: ['docx'] }] });

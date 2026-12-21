@@ -4,6 +4,7 @@ import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState } from '..
 import { createBackend } from '../src/storage/backendFactory';
 import { ActivityViewEvent } from '../src/domain/activityView';
 import { ProjectImportResult, ProjectImportPlan } from '../src/domain/projectImportPlan';
+import { planIntake } from '../src/domain/assistedIntake';
 import { LocalFileTrackerBackend } from '../src/storage/LocalFileTrackerBackend';
 import { SharedFolderTrackerBackend } from '../src/storage/SharedFolderTrackerBackend';
 import { PortableProjectFile, assertPortableProjectRevision, parsePortableProjectFile, preparePortableProjectOpen, serializePortableProjectFile } from '../src/storage/projectFileFormat';
@@ -11,6 +12,50 @@ import { recordSent, correspondenceFor } from '../src/domain/editorialTools';
 import { buildProjectBackup } from '../src/utils/backupExport';
 import { applyPublisherCommand, validatePublisherEvents } from '../src/domain/publisherWorkflow';
 import { productionStatus } from '../electron/volume-production.mjs';
+
+for (const storage of ['local','shared']) {
+  test(storage+' assisted intake is atomic, stale-safe and preserves two stages for one chapter',async()=>{
+    const at='2026-12-19T00:00:00.000Z';
+    const ch=inventoryChapter('CH01','Harbour economies');
+    let contents=serializePortableProjectFile({format:'book-editorial-tracker-project',version:1,projectRevision:0,savedAt:at,savedBy:'Editor',
+      project:{name:'Intake',generationId:'intake',startedAt:at,startedBy:'Editor',updatedAt:at},chapters:[ch],activity:[]});
+    let saves=0, changed=true, owns=true;
+    const save=(next:string)=>{contents=next;saves++;return {ok:true,hash:'hash'+saves,message:'saved'};};
+    const base={fileToken:'test',contents,initialHash:'hash0',editorLabel:'Editor'};
+    const verifyIntakeDocx=async(token:string)=>!changed||token!=='second';
+    const backend=storage==='local' ? new LocalFileTrackerBackend({...base,fileApi:{verifyIntakeDocx,saveProjectFile:async(_t,_h,next)=>save(next)}})
+      : new SharedFolderTrackerBackend({...base,instanceId:'editor',canEdit:true,fileApi:{verifyIntakeDocx,
+        verifySharedOwnership:async()=>({ok:owns,message:'lost access'}),
+        saveSharedProjectFileAs:async()=>({cancelled:true}),saveSharedProjectFile:async(_t,_i,_h,_r,next)=>save(next)}});
+    const plan=planIntake([{token:'second',size:10,name:'CH01 Harbour economies revision 1.docx'},
+      {token:'first',size:10,name:'CH01 Harbour economies initial.docx'}],[ch],0);
+    plan.entries.forEach((e,i)=>{
+      e.selected=e.inspected=e.reviewed=true;
+      e.record={id:[e.proposal!.stage,i,String(i+1).repeat(64)].join(':'),sourceSizeBytes:10,stage:e.proposal!.stage,roundNumber:e.proposal!.roundNumber,recordedAt:at,
+        recordedBy:'Editor',effectiveOn:'2026-12-19',state:'active',sourceFileName:e.file.relativePath,sourceSha256:String(i+1).repeat(64)};
+    });
+    const apply=()=>backend.applyProjectImport(plan,'Editor');
+    await assert.rejects(apply,/changed/);
+    assert.equal(saves,0);
+    changed=false;
+    const valid=plan.entries[1].record!.sourceSha256;
+    plan.entries[1].record!.sourceSha256=plan.entries[0].record!.sourceSha256;
+    await assert.rejects(apply,/match/);
+    plan.entries[1].record!.sourceSha256=valid;
+    assert.equal(saves,0);
+    const result=await apply();
+    assert.equal(result.chaptersChanged,1);
+    assert.equal(result.changedChapters[0].submissions?.length,2);
+    assert.equal(parsePortableProjectFile(contents).chapters[0].submissions?.length,2);
+    await assert.rejects(apply,/changed/);
+    assert.equal(saves,1);
+    if(storage==='shared'){
+      owns=false;
+      await assert.rejects(apply);
+      assert.equal(saves,1);
+    }
+  });
+}
 
 function inventoryChapter(id: string, title = `Title ${id}`, contributorName = `Contributor ${id}`): Chapter {
   return {
