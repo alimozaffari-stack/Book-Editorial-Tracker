@@ -268,7 +268,7 @@ function plainLayout(text) {
       const following = elements(next)[0];
       if (following?.namespaceURI !== W) continue;
       const touches = tag.endsWith('Ref')
-        ? following.localName === 't' && /^\S/u.test(following.textContent)
+        ? following.localName === 't' && /^[\p{L}\p{N}\p{Pi}\p{Ps}"']/u.test(following.textContent)
         : ['footnoteReference','endnoteReference'].includes(following.localName) &&
           !following.hasAttributeNS(W, 'customMarkFollows');
       if (touches) insert(next, '<w:r><w:t xml:space="preserve">&#160;</w:t></w:r>');

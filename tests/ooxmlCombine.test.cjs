@@ -89,6 +89,21 @@ test('existing note spacing, authored separators and custom marks are left alone
   }
 });
 
+test('note labels keep adjoining punctuation without an inserted space', async () => {
+  const source = await JSZip.loadAsync(await layoutFixture(false));
+  for (const part of ['footnotes','endnotes']) {
+    const name = 'word/' + part + '.xml';
+    source.file(name, (await source.file(name).async('string')).replace('Note text', '. Note text'));
+  }
+  const sourceBytes = await source.generateAsync({type:'nodebuffer'});
+  const out = await JSZip.loadAsync(await buildDocx('Trial', [{id:'CH01',title:'One',sourceBytes}]));
+  for (const part of ['footnotes','endnotes']) {
+    const xml = await out.file('word/' + part + '.xml').async('string');
+    assert.doesNotMatch(xml, /&#160;/);
+    assert.match(xml, /<w:t>\. Note text<\/w:t>/);
+  }
+});
+
 test('layout preserves encoded line breaks and empty separators in the original XML', async () => {
   const source = await JSZip.loadAsync(await layoutFixture(false));
   const literal = 'one&#13;&#10;two&#x85;&#x2028;&#x2029;three';

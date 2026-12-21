@@ -73,8 +73,10 @@ async function launch(name, localFile=file, sharedFile=shared) {
   let id=0;
   const pending=new Map();
   const dialogs=[];
+  let pageLoads=0;
   socket.onmessage=({data})=>{
     const msg=JSON.parse(data);
+    if (msg.method==='Page.loadEventFired') pageLoads++;
     if (msg.method==='Page.javascriptDialogOpening') dialogs.push(msg.params);
     if (pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
   };
@@ -101,7 +103,7 @@ async function launch(name, localFile=file, sharedFile=shared) {
   assert.ok(fs.existsSync(path.join(profile,'editorial-review-tracker.log')));
   pass(name+' isolated '+variant+' renderer '+(Date.now()-launched)+'ms');
   await send('Page.enable');
-  return {api,evaluate,send,profile,child,token,local,publisher,socket,dialogs};
+  return {api,evaluate,send,profile,child,token,local,publisher,socket,dialogs,get pageLoads(){return pageLoads;}};
 }
 
 async function gateMaterials() {
@@ -311,7 +313,9 @@ async function workflowPolish() {
   assert.ok(!saved.chapters[0].publisherManuscriptAcceptance);
   await click(a,'Close project');await has('Use my previous name');await click(a,'Use my previous name');
   assert.equal(await value(),'Second editor');
+  const loads=a.pageLoads;
   await a.send('Page.reload');
+  await waitFor(()=>a.pageLoads>loads,'new document loaded');
   await has('Book projects');
   assert.equal(await value(),'');
   assert.equal(await a.evaluate("document.body.innerText.includes('Use my previous name')"),false);
