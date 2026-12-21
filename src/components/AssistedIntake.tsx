@@ -102,7 +102,10 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply}:Prop
     <p className="my-2 max-w-[76ch]">Match Word files to existing chapters by ID, full title and stage. Use names like <strong>CH01 Harbour economies initial.docx</strong> or <strong>CH01 Harbour economies revision 1.docx</strong>.</p>
     <p className="mb-3">One folder, up to 50 files. Matching runs locally. Originals stay in place. For other names, use Chapters → Stage history.</p>
     <button id="incoming-picker" className={primary} disabled={disabled || !chapters.length} onClick={choose}>Choose incoming manuscripts</button>
-    <p role="status" className="mt-2">{!canEdit ? 'Editing access is required.' : !chapters.length ? 'Add chapters or import the chapter list first.' : notice}</p>
+    <div role="status" className="mt-2">
+      {notice && <p>{notice}</p>}
+      {!canEdit ? <p>Editing access is required.</p> : !chapters.length && <p>Add chapters or import the chapter list first.</p>}
+    </div>
     <dialog ref={dialog} aria-labelledby="incoming-title" className="m-auto max-h-[90vh] w-[min(94vw,60rem)] rounded-xl bg-white text-sm shadow-xl backdrop:bg-black/40"
       onCancel={e=>{e.preventDefault();void close();}}>
       {plan && <div className="flex max-h-[88vh] flex-col">
