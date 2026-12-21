@@ -12,6 +12,7 @@ export type ProjectImportDisposition = 'Ready' | 'Already recorded' | 'Needs rev
 export interface ProjectScanFile { relativePath: string; extension: string; sizeBytes: number; filesystemModifiedAt: string; }
 export interface ProjectFolderScan { displayLabel: string; chapterFolders: Array<{ name: string; stageFolders: Array<{ name: string; files: ProjectScanFile[] }> }>; }
 export interface ProjectImportEntry {
+  intakeToken?: string;
   chapterId?: string;
   file: ProjectScanFile;
   proposal?: ProjectStageProposal;
@@ -22,7 +23,7 @@ export interface ProjectImportEntry {
   reviewed?: boolean;
   record?: ChapterStageRecord;
 }
-export interface ProjectImportPlan { entries: ProjectImportEntry[]; expectedRevisions: Record<string, number>; }
+export interface ProjectImportPlan { intakeRevision?: number; entries: ProjectImportEntry[]; expectedRevisions: Record<string, number>; }
 export interface SelectedProjectDocx { fileName: string; sizeBytes: number; sha256: string; filesystemCreatedAt?: string; filesystemModifiedAt: string; }
 export interface ProjectImportResult {
   chaptersChanged: number;
@@ -273,7 +274,7 @@ export function markProjectFileInspected(
       stage: entry.proposal.stage,
       revisionNumber: entry.proposal.roundNumber,
       sourceFileName: selectedFile.fileName,
-      sourceRelativePath: entry.file.relativePath,
+      sourceRelativePath: entry.intakeToken ? undefined : entry.file.relativePath,
       sourceSizeBytes: selectedFile.sizeBytes,
       sourceSha256: selectedFile.sha256,
       filesystemCreatedAt: selectedFile.filesystemCreatedAt,

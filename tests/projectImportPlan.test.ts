@@ -1,5 +1,18 @@
 import assert from 'node:assert/strict'; import test from 'node:test';
 import { finalizeAppliedProjectImport, markProjectFileInspected, planProjectImport, projectImportPlanCsv, projectImportPlanMarkdown, recalculateProjectImport, updateProjectEntryProposal, updateProjectInspectedRecord } from '../src/domain/projectImportPlan'; import { createChapter } from '../src/utils/chapterImport';
+import { planIntake } from '../src/domain/assistedIntake';
+
+test('assisted matching holds ambiguous names, duplicate stages and accepted chapters',()=>{
+  const chapter=createChapter({id:'CH01',title:'Harbour economies',contributorName:'A'});
+  const files=['CH01 Harbour economies initial','CH01 Harbour economies revision 1','CH01 Harbour economies rev01',
+    'CH02 Harbour economies initial','CH01 Harbour ecology initial','Harbour economies','CH01 Harbour economies revision 0',
+    'CH01 Harbour economies feedback 2','CH01 Harbour economies revision 3'].map((s,i)=>({token:String(i),name:s+'.docx',size:i===8?0:100}));
+  const plan=planIntake(files,[chapter],0);
+  assert.deepEqual(plan.entries.filter(e=>e.disposition==='Ready').map(e=>e.intakeToken),['0']);
+  assert.ok(plan.entries.every(e=>!e.selected&&!e.inspected));
+  assert.ok(planIntake(files,[{...chapter,publisherManuscriptAcceptance:'accepted'}],0).entries.every(e=>!e.proposal));
+});
+
 test('plans only matching DOCX candidates as ready', () => { const plan = planProjectImport({ displayLabel:'A/B', chapterFolders:[{name:'C01 Test',stageFolders:[{name:'06_FINAL MANUSCRUPT SUBMISSION',files:[{relativePath:'C01/a.docx',extension:'.docx',sizeBytes:1,filesystemModifiedAt:'2026-01-01'}]},{name:'Notes',files:[{relativePath:'C01/n.md',extension:'.md',sizeBytes:1,filesystemModifiedAt:'2026-01-01'}]}]}] }, [createChapter({id:'CH01',title:'T',contributorName:'A'})]); assert.equal(plan.entries[0].disposition,'Ready'); assert.equal(plan.entries[1].disposition,'Unsupported'); });
 
 test('a managed folder for a transformed ID never falls back to a shorter ID', () => {

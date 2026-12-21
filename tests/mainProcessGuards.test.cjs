@@ -731,6 +731,56 @@ test('compile-manuscript desktop save boundary enforces full authorised publishe
   assert.equal(harness.getSaveDialogCalls(),0);
 });
 
+test('incoming folder tokens are window and book scoped and refuse swapped sources', async t => {
+  const h=loadMainHarness(t), event={sender:{}};
+  const run=(name,...args)=>h.ipcHandlers.get(name)(event,...args);
+  const choose=async (file,command)=>{
+    h.setOpenDialogResult({canceled:false,filePaths:[file]});
+    return run(command);
+  };
+  const book=async id=>{
+    const file=path.join(h.userDataDir,id+'.betp.json');
+    fs.writeFileSync(file,JSON.stringify({format:'book-editorial-tracker-project',version:1,projectRevision:0,project:{generationId:id},activity:[],chapters:[]}));
+    await choose(file,'choose-project-file');
+  };
+  const dir=path.join(h.userDataDir,'incoming');
+  fs.mkdirSync(dir);
+  const file=path.join(dir,'CH01 Title initial.docx');
+  fs.writeFileSync(file,'first');
+  fs.writeFileSync(path.join(dir,'~$temp.docx'),'lock');
+  await book('one');
+  const rows=await choose(dir,'choose-intake-folder');
+  assert.equal(rows.length,1);
+  const token=rows[0].token;
+  assert.ok(!JSON.stringify(rows).includes(dir));
+  const read=()=>run('read-intake-docx',token);
+  const first=await read();
+  const expected={hash:first.sha256,name:first.fileName,size:first.sizeBytes};
+  assert.equal(await run('read-intake-docx',token,{...expected,name:'renamed.docx'}),false);
+  assert.equal(await run('read-intake-docx',token,{...expected,size:42}),false);
+  assert.equal(await run('read-intake-docx',token,expected),true);
+  assert.equal(await run('link-intake-documents',[token]),false);
+  assert.ok(!fs.readdirSync(h.userDataDir).some(n=>n.startsWith('stage-document-index')));
+  assert.throws(()=>run('read-intake-docx',file));
+  assert.throws(()=>h.ipcHandlers.get('read-intake-docx')({sender:{}},token));
+  const saved=path.join(h.userDataDir,'one.betp.json');
+  const contents=JSON.parse(fs.readFileSync(saved,'utf8'));
+  contents.chapters=[{id:'CH01',title:'Title',submissions:[{state:'active',sourceFileName:first.fileName,sourceSha256:first.sha256}]}];
+  fs.writeFileSync(saved,JSON.stringify(contents));
+  assert.equal(run('link-intake-documents',[token]),true);
+  const index=path.join(h.userDataDir,fs.readdirSync(h.userDataDir).find(n=>n.startsWith('stage-document-index')));
+  assert.equal(JSON.parse(fs.readFileSync(index,'utf8')).entries[first.sha256],fs.realpathSync(file));
+  const again=(await choose(dir,'choose-intake-folder'))[0].token;
+  assert.equal(run('read-intake-docx',again,expected),true);
+  fs.writeFileSync(index,'broken');
+  assert.throws(()=>run('link-intake-documents',[again]));
+  assert.equal(fs.readFileSync(index,'utf8'),'broken');
+  fs.writeFileSync(file,'swapped');
+  assert.throws(()=>run('read-intake-docx',again),/changed/);
+  await book('two');
+  assert.throws(()=>run('read-intake-docx',again),/book|folder/i);
+});
+
 test('managed scans and source associations stay with the saved book across A to B to A', async t => {
   const h = loadMainHarness(t);
   const event = { sender: {} };

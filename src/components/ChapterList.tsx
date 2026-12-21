@@ -59,6 +59,7 @@ interface ChapterListProps {
   ) => Promise<{ created: string[]; skipped: string[] }>;
   onDelete: (chapters: Chapter[]) => Promise<void>;
   onImportChapters: () => void;
+  onIncoming?: () => void;
   onOpenMaterials?: () => void;
   onOpenCompiler?: (trigger?: HTMLElement | null) => void;
   projectName: string;
@@ -76,6 +77,7 @@ export function ChapterList({
   onCreate,
   onDelete,
   onImportChapters,
+  onIncoming,
   onOpenMaterials,
   onOpenCompiler,
   projectName,
@@ -381,6 +383,10 @@ export function ChapterList({
         <h1 className="text-2xl font-semibold text-gray-900">Chapters</h1>
         <button type="button" className="chapter-tools-toggle rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium" aria-expanded={toolsOpen} aria-controls="chapter-actions chapter-search-tools" onClick={() => setToolsOpen(value => !value)}>{toolsOpen ? 'Hide chapter tools' : 'Search & tools'}</button>
         <div id="chapter-actions" className="flex flex-wrap items-center gap-2 lg:justify-end">
+          {canEdit && onIncoming && chapters.length > 0 && <button type="button" onClick={onIncoming}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-accent">
+            Assisted chapter intake
+          </button>}
           <button ref={compileButton} type="button" onClick={event => openCompiler(event.currentTarget)} disabled={chapters.length === 0} aria-describedby={chapters.length === 0 ? "chapter-list-empty-help" : undefined} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50">
             <BookOpen className="h-4 w-4" /> Compile Manuscript
           </button>

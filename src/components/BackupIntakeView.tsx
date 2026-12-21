@@ -1,4 +1,5 @@
 import { CompareCopies } from './CompareCopies';
+import { AssistedIntake } from './AssistedIntake';
 import { EditorialProposalIntake } from './EditorialProposalIntake';
 import { BackupSizeError } from '../utils/backupExport';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
@@ -49,6 +50,7 @@ export function mapInventoryCreateErrorMessage(error: unknown): string {
 }
 
 interface Props {
+  revision?: number;
   chapters: Chapter[];
   project: ProjectState | null;
   onSaveHistory: (chapter: Chapter) => Promise<unknown>;
@@ -59,11 +61,12 @@ interface Props {
   onViewChapters: () => void;
   userEmail: string;
   canEdit: boolean;
-  projectSetupFocus?: 'import-csv-json' | 'restore-json' | 'scan-folder';
+  projectSetupFocus?: 'import-csv-json' | 'restore-json' | 'scan-folder' | 'incoming';
   onProjectSetupFocusHandled?: () => void;
 }
 
 export function BackupIntakeView({
+  revision,
   chapters,
   project,
   onSaveHistory,
@@ -132,6 +135,7 @@ export function BackupIntakeView({
     if (projectSetupFocus === 'import-csv-json') importCsvButton.current?.focus();
     else if (projectSetupFocus === 'restore-json') restoreJsonButton.current?.focus();
     else if (projectSetupFocus === 'scan-folder') scanProjectButton.current?.focus();
+    else if (projectSetupFocus === 'incoming') document.getElementById('incoming-picker')?.focus();
     if (projectSetupFocus) onProjectSetupFocusHandled?.();
   }, [projectSetupFocus, onProjectSetupFocusHandled]);
 
@@ -360,6 +364,7 @@ export function BackupIntakeView({
   return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Backups & intake</h1>
     <CompareCopies />
+    {revision !== undefined && typeof window !== 'undefined' && window.editorialTracker?.chooseIntakeFolder && <AssistedIntake chapters={chapters} revision={revision} canEdit={canEdit} busy={busy} actor={userEmail} apply={onApplyProject} />}
     <p className="mt-2 max-w-[72ch] text-sm text-gray-600">Exports use Save As. Imports preview first and never overwrite existing chapters or source documents.</p>
     <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold text-gray-900">Backup and chapter export</h2>

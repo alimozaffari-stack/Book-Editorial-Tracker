@@ -35,7 +35,7 @@ import type { ProductionHandoffAccess, ProductionHandoffAction, ProductionHandof
 import { productionStatus } from '../electron/volume-production.mjs';
 
 type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
-type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
+type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | 'incoming' | null;
 type ChapterReturnState = { scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean };
 type ProofReturnState = { section: 'proofs' | 'publisher-review' | 'readiness'; chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
 
@@ -795,6 +795,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
 
     const recoveryApi = {
+      verifyIntakeDocx: (token: string, hash: string, name: string, size: number) =>
+        window.editorialTracker!.verifyIntakeDocx(token, hash, name, size),
       readCurrentProject: async (token: string, instanceId?: string) => {
         if (!window.editorialTracker?.readCurrentProject) throw new Error('Save verification is unavailable.');
         return window.editorialTracker.readCurrentProject(token, instanceId);
@@ -1273,6 +1275,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               onCreate={handleCreateChapters}
               onDelete={handleDeleteChapters}
               onImportChapters={() => handleProjectChoice('import-csv-json')}
+              onIncoming={window.editorialTracker?.chooseIntakeFolder ? () => {
+                setProjectSetupFocus('incoming');
+                setActiveTab('backups');
+              } : undefined}
               canEdit={canEdit}
               canDelete={canDelete}
             />}
@@ -1302,6 +1308,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               syncError={refreshFailed ? 'Activity could not refresh. Existing results remain visible.' : ''}
             />}
             {activeTab === 'backups' && <BackupIntakeView
+              revision={projectRevision}
               chapters={chapters}
               project={project}
               onSaveHistory={chapter => handleSaveChapter(chapter, false)}
