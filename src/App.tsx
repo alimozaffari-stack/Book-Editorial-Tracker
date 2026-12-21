@@ -35,7 +35,7 @@ import type { ProductionHandoffAccess, ProductionHandoffAction, ProductionHandof
 import { productionStatus } from '../electron/volume-production.mjs';
 
 type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
-type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | null;
+type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | 'incoming' | null;
 type ChapterReturnState = { scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean };
 type ProofReturnState = { section: 'proofs' | 'publisher-review' | 'readiness'; chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
 
@@ -1275,6 +1275,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               onCreate={handleCreateChapters}
               onDelete={handleDeleteChapters}
               onImportChapters={() => handleProjectChoice('import-csv-json')}
+              onIncoming={window.editorialTracker?.chooseIntakeFolder ? () => {
+                setProjectSetupFocus('incoming');
+                setActiveTab('backups');
+              } : undefined}
               canEdit={canEdit}
               canDelete={canDelete}
             />}

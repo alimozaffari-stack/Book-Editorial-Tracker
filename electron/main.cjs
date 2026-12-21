@@ -409,7 +409,9 @@ ipcMain.handle('link-intake-documents', (event, tokens) => {
   const policy = projectFilePolicy();
   const project = active.storageMode === 'shared' ? policy.resolveSharedTokenPath(active.fileToken) : policy.resolveTokenPath(active.fileToken);
   const chapters = readValidatedProjectFile(project).parsed.chapters;
-  const index = loadStageDocumentIndex(indexPath);
+  const index = fs.existsSync(indexPath) ? JSON.parse(fs.readFileSync(indexPath, 'utf8')) : {version:1, entries:{}};
+  if (index?.version !== 1 || !index.entries || typeof index.entries !== 'object' || Array.isArray(index.entries)
+      || !Object.entries(index.entries).every(([hash, file]) => /^[a-f0-9]{64}$/i.test(hash) && typeof file === 'string' && path.isAbsolute(file))) return false;
   for (const token of tokens) {
     const item = batch.files.get(token);
     if (!item?.verified || !chapters.some(c => c.submissions?.some(r => r.state === 'active' &&
@@ -421,7 +423,14 @@ ipcMain.handle('link-intake-documents', (event, tokens) => {
     index.entries[item.verified] = real;
   }
   if (Object.keys(index.entries).length > 500) return false;
-  saveStageDocumentIndex(indexPath, index);
+  const temporary = indexPath + '.' + randomUUID() + '.tmp';
+  fs.writeFileSync(temporary, JSON.stringify(index), {flag:'wx', encoding:'utf8'});
+  try {
+    fs.renameSync(temporary, indexPath);
+  } catch (error) {
+    fs.rmSync(temporary, {force:true});
+    throw error;
+  }
   intakeBySender.delete(event.sender);
   return true;
 });

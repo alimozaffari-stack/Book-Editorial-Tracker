@@ -763,10 +763,22 @@ test('incoming folder tokens are window and book scoped and refuse swapped sourc
   assert.ok(!fs.readdirSync(h.userDataDir).some(n=>n.startsWith('stage-document-index')));
   assert.throws(()=>run('read-intake-docx',file));
   assert.throws(()=>h.ipcHandlers.get('read-intake-docx')({sender:{}},token));
+  const saved=path.join(h.userDataDir,'one.betp.json');
+  const contents=JSON.parse(fs.readFileSync(saved,'utf8'));
+  contents.chapters=[{id:'CH01',title:'Title',submissions:[{state:'active',sourceFileName:first.fileName,sourceSha256:first.sha256}]}];
+  fs.writeFileSync(saved,JSON.stringify(contents));
+  assert.equal(run('link-intake-documents',[token]),true);
+  const index=path.join(h.userDataDir,fs.readdirSync(h.userDataDir).find(n=>n.startsWith('stage-document-index')));
+  assert.equal(JSON.parse(fs.readFileSync(index,'utf8')).entries[first.sha256],fs.realpathSync(file));
+  const again=(await choose(dir,'choose-intake-folder'))[0].token;
+  assert.equal(run('read-intake-docx',again,expected),true);
+  fs.writeFileSync(index,'broken');
+  assert.throws(()=>run('link-intake-documents',[again]));
+  assert.equal(fs.readFileSync(index,'utf8'),'broken');
   fs.writeFileSync(file,'swapped');
-  assert.throws(read,/changed/);
+  assert.throws(()=>run('read-intake-docx',again),/changed/);
   await book('two');
-  assert.throws(read,/book|folder/i);
+  assert.throws(()=>run('read-intake-docx',again),/book|folder/i);
 });
 
 test('managed scans and source associations stay with the saved book across A to B to A', async t => {

@@ -19,13 +19,13 @@ for (const storage of ['local','shared']) {
     const ch=inventoryChapter('CH01','Harbour economies');
     let contents=serializePortableProjectFile({format:'book-editorial-tracker-project',version:1,projectRevision:0,savedAt:at,savedBy:'Editor',
       project:{name:'Intake',generationId:'intake',startedAt:at,startedBy:'Editor',updatedAt:at},chapters:[ch],activity:[]});
-    let saves=0, changed=true, owns=true;
+    let saves=0, changed=true;
     const save=(next:string)=>{contents=next;saves++;return {ok:true,hash:'hash'+saves,message:'saved'};};
     const base={fileToken:'test',contents,initialHash:'hash0',editorLabel:'Editor'};
     const verifyIntakeDocx=async(token:string)=>!changed||token!=='second';
     const backend=storage==='local' ? new LocalFileTrackerBackend({...base,fileApi:{verifyIntakeDocx,saveProjectFile:async(_t,_h,next)=>save(next)}})
       : new SharedFolderTrackerBackend({...base,instanceId:'editor',canEdit:true,fileApi:{verifyIntakeDocx,
-        verifySharedOwnership:async()=>({ok:owns,message:'lost access'}),
+        verifySharedOwnership:async()=>({ok:true}),
         saveSharedProjectFileAs:async()=>({cancelled:true}),saveSharedProjectFile:async(_t,_i,_h,_r,next)=>save(next)}});
     const plan=planIntake([{token:'second',size:10,name:'CH01 Harbour economies revision 1.docx'},
       {token:'first',size:10,name:'CH01 Harbour economies initial.docx'}],[ch],0);
@@ -50,8 +50,15 @@ for (const storage of ['local','shared']) {
     await assert.rejects(apply,/changed/);
     assert.equal(saves,1);
     if(storage==='shared'){
-      owns=false;
-      await assert.rejects(apply);
+      let checked=0;
+      const lost = new SharedFolderTrackerBackend({...base,instanceId:'lost',canEdit:true,fileApi:{
+        verifySharedOwnership:async()=>({ok:true}),
+        verifyIntakeDocx:async()=>{ checked++; if(checked===2) lost.setCanEdit(false,'Access stopped'); return true; },
+        saveSharedProjectFileAs:async()=>({cancelled:true}),
+        saveSharedProjectFile:async(_t,_i,_h,_r,next)=>save(next),
+      }});
+      await assert.rejects(lost.applyProjectImport(plan,'Editor'),/Access stopped/);
+      assert.equal(checked,2);
       assert.equal(saves,1);
     }
   });

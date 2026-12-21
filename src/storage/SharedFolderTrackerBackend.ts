@@ -496,9 +496,13 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
         throw new Error('Save cancelled. A separate v0.6.2 recovery copy is required before this change.');
       }
       this.pendingRecoveryContents = contents;
+      this.assertWritable();
       const saveResult = await saveCandidate(this.fileApi, this.fileToken, contents,
-        () => this.fileApi.saveSharedProjectFile(this.fileToken, this.instanceId, expectedHash,
-          priorFile.projectRevision, contents), this.instanceId);
+        () => {
+          this.assertWritable();
+          return this.fileApi.saveSharedProjectFile(this.fileToken, this.instanceId, expectedHash,
+            priorFile.projectRevision, contents);
+        }, this.instanceId);
       if (!saveResult.ok || !saveResult.hash) {
         if (saveResult.code === 'editorial-policy' || saveResult.code === 'invalid') this.pendingRecoveryContents = undefined;
         if (saveResult.code === 'lock-lost' || saveResult.code === 'lock-corrupt') this.markOwnershipLost(saveResult.message);

@@ -61,7 +61,7 @@ interface Props {
   onViewChapters: () => void;
   userEmail: string;
   canEdit: boolean;
-  projectSetupFocus?: 'import-csv-json' | 'restore-json' | 'scan-folder';
+  projectSetupFocus?: 'import-csv-json' | 'restore-json' | 'scan-folder' | 'incoming';
   onProjectSetupFocusHandled?: () => void;
 }
 
@@ -135,6 +135,7 @@ export function BackupIntakeView({
     if (projectSetupFocus === 'import-csv-json') importCsvButton.current?.focus();
     else if (projectSetupFocus === 'restore-json') restoreJsonButton.current?.focus();
     else if (projectSetupFocus === 'scan-folder') scanProjectButton.current?.focus();
+    else if (projectSetupFocus === 'incoming') document.getElementById('incoming-picker')?.focus();
     if (projectSetupFocus) onProjectSetupFocusHandled?.();
   }, [projectSetupFocus, onProjectSetupFocusHandled]);
 

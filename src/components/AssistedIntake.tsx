@@ -87,8 +87,8 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply}:Prop
       try {
         linked=!!await window.editorialTracker?.linkIntakeDocuments(plan.entries.filter(e=>e.selected).map(e=>e.intakeToken!));
       } catch { /* The book is already saved. Do not suggest retrying the import. */ }
-      setNotice('Saved '+result.stageRecordsAdded+' stage records across '+result.chaptersChanged+' chapters. '+
-        (linked ? 'Review them in Stage history.' : 'Source links could not be saved. Locate the documents in Stage history.'));
+      setNotice('Saved '+result.stageRecordsAdded+' stage record'+(result.stageRecordsAdded===1?'':'s')+' across '+result.chaptersChanged+' chapter'+(result.chaptersChanged===1?'':'s')+'. '+
+        (linked ? 'Review them in Stage history.' : 'The book is saved, but local links are unavailable. Keep the originals and use their filenames in Stage history to find them manually.'));
       dialog.current?.close();
       setDirty(false);
       setPlan(undefined);
@@ -101,7 +101,7 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply}:Prop
     <h2 className="text-lg font-semibold">Assisted chapter intake</h2>
     <p className="my-2 max-w-[76ch]">Match Word files to existing chapters by ID, full title and stage. Use names like <strong>CH01 Harbour economies initial.docx</strong> or <strong>CH01 Harbour economies revision 1.docx</strong>.</p>
     <p className="mb-3">One folder, up to 50 files. Matching runs locally. Originals stay in place. For other names, use Chapters → Stage history.</p>
-    <button className={primary} disabled={disabled || !chapters.length} onClick={choose}>Choose incoming manuscripts</button>
+    <button id="incoming-picker" className={primary} disabled={disabled || !chapters.length} onClick={choose}>Choose incoming manuscripts</button>
     <p role="status" className="mt-2">{!canEdit ? 'Editing access is required.' : !chapters.length ? 'Add chapters or import the chapter list first.' : notice}</p>
     <dialog ref={dialog} aria-labelledby="incoming-title" className="m-auto max-h-[90vh] w-[min(94vw,60rem)] rounded-xl bg-white text-sm shadow-xl backdrop:bg-black/40"
       onCancel={e=>{e.preventDefault();void close();}}>
