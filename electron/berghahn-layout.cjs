@@ -78,8 +78,10 @@ function prepare(fragment, document, layout, section, options, last) {
   if (!paras.length) throw new Error(section.id+' has no identifiable body paragraphs. Review it in Word.');
   const [first,second]=paras;
   const titleMatch=normal(first.text) && normal(first.text)===normal(section.title);
-  const title=titleMatch || /^(Title|Berghahn-ChapterTitle)$/i.test(first.id) ||
-    (first.text.length<=220 && second && second.text.length<=80 && !/[.!?]$/.test(first.text));
+  const structural=/^(introduction|abstract|key ?words|references|bibliography|endnotes|author bios?|about the authors?|acknowledg[e]?ments?|works cited|conclusions?|preface|discussion)\s*[:.]?$/i;
+  const title=titleMatch || (!structural.test(first.text) && (
+    /^(Title|Berghahn-ChapterTitle)$/i.test(first.id) ||
+    (first.text.length<=220 && second && second.text.length<=80 && !/[.!?]$/.test(first.text))));
   const author=title ? second : first;
   const authorMatch=author && normal(author.text) && normal(author.text)===normal(section.contributorName);
   const label=/^(abstract|introduction|chapter|keywords|references|bibliography|endnotes|author bio|about the author|acknowledg|works cited|conclusion|[IVX]+$)/i;

@@ -304,6 +304,16 @@ test('Berghahn chapter uses real sections and explicit styles without duplicatin
   await assert.rejects(buildDocx('Book',[s],{...opts,includeMetadata:true}),/metadata/);
 });
 
+test('an opening Introduction is a heading even when followed by short text',async()=>{
+  const z=await JSZip.loadAsync(await source(1));
+  z.file('word/document.xml',body('<w:p><w:r><w:t>Introduction</w:t></w:r></w:p><w:p><w:r><w:t>A short opening.</w:t></w:r></w:p>'));
+  const opts={profile:'chapter',templateBytes:await editorialTemplate(true)};
+  const bytes=await buildDocx('Book',[{id:'CH01',title:'Recorded title',contributorName:'A Writer',
+    sourceBytes:await z.generateAsync({type:'nodebuffer'})}],opts);
+  const xml=await (await JSZip.loadAsync(bytes)).file('word/document.xml').async('string');
+  assert.match(xml,/Berghahn-ChapterTitle.*Recorded title.*Berghahn-AuthorNames.*A Writer.*Berghahn-Heading1.*Introduction/s);
+});
+
 test('mapped volume preserves notes, lists and pictures, and never treats References as an author',async()=>{
   const opts={profile:'volume',templateBytes:await editorialTemplate(false)};
   const z=await JSZip.loadAsync(await source(1));
