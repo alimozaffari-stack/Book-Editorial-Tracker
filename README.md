@@ -1,5 +1,7 @@
 # Book Editorial Tracker
 
+Version 0.10.0 streamlines the entire editorial desk: a cleaner **Book projects** opening screen with four equal-hierarchy accordions and a **Theme** / **Quick help** header, a collapsible 3-group left sidebar with zero duplicate page buttons, a docked split-pane **Chapter Side-Peek** (`← Prev` / `Next →` / `Expand`) for fast chapter triage, saved-view filter pills and **CSV / Markdown / Word** report exports on **Tasks & reports** and **Permissions register**, and a dedicated **Correspondence** workspace (`Alt+Shift+0`) with per-chapter saved email drafts (`Draft · Not sent`) kept strictly separate from confirmed sent records.
+
 Version 0.9.0 adds a local Word template library to **Compile Manuscript**. Choose a supported Word template, then select the Berghahn layout option when available. Use **Working draft** for a single chapter or compile a volume with the publisher template. Select **Check layout** to review the findings before saving. Verify headings, captions and permissions before sharing the manuscript.
 
 Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. [Version 0.7.0](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/tag/v0.7.0) brings the project status brief to the Dashboard. Review chapter work and publisher requirements, prepare correspondence, track chapter materials and compare conflict copies.

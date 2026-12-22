@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- Redesign the opening **Book projects** screen into a clean identity card plus four equal-hierarchy accordions (`Open project`, `Start a new book / Import an existing book`, `Restore from JSON backup`, `Compare project copies`) with **Theme** and **Quick help** controls.
+- Replace the top book bar and duplicate page buttons with a collapsible 3-group left sidebar (**Workspace**, **Book contents**, **Project**) and a **Theme** popover (`Aubergine` / `Classic White & Blue`, `Relaxed` / `Compact`).
+- Add a docked split-pane **Chapter Side-Peek** (`← Prev` / `Next →`, `Expand`, `Ctrl+S`, `Alt+←/→`) with unified Bio status and a direct jump to chapter correspondence.
+- Add saved-view filter pills (`All open`, `Waiting on contributors`, `With editors`, `Publisher blockers`, `Settled`) and **CSV**, **Markdown (`.md`)**, and **Word-compatible (`.doc`)** exports on **Tasks & reports** and **Permissions register**.
+- Promote **Correspondence** (`Alt+Shift+0`) to a dedicated workspace with per-chapter saved email drafts (`Draft · Not sent`) persisted in `.betp.json` and v2 JSON backups, strictly separated from confirmed sent records and chapter milestones, with automatic recovery-copy prompts for co-editors on older versions.
+
 ## 0.9.0
 
 - Choose a Word template in Compile Manuscript and save a preferred version for the book on this computer.
