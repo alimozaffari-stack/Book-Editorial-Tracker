@@ -14,13 +14,85 @@ const nodes = (el,name) => Array.from(el.getElementsByTagNameNS(W,name));
 const child = (el,name) => Array.from(el.childNodes).find(n => n.namespaceURI === W && n.localName === name);
 const normal = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
 function profile(styles, document) {
-  const ids = new Set(nodes(parse(styles),'style').filter(s=>s.getAttributeNS(W,'type')==='paragraph').map(s=>s.getAttributeNS(W,'styleId')));
+  const definitions=nodes(parse(styles),'style');
+  const ids = new Set(definitions.filter(s=>s.getAttributeNS(W,'type')==='paragraph').map(s=>s.getAttributeNS(W,'styleId')));
   const abstract = ids.has('Berghahn-ChapterAbstracts') ? 'Berghahn-ChapterAbstracts' : 'Berghahn-Chapterabstract';
   const body = nodes(parse(document),'body')[0];
   const sections = nodes(body,'sectPr');
   if (!Object.values({...roles,abstract}).every(id=>ids.has(id)) || sections.length!==3 ||
       sections[2].parentNode!==body || sections.some(n=>n.prefix!=='w')) return null;
-  return { styles:{...roles,abstract}, sections:sections.map(s=>s.toString()), kind:abstract.endsWith('s')?'chapter':'volume' };
+  const characterIds=definitions.filter(s=>s.getAttributeNS(W,'type')==='character').map(s=>s.getAttributeNS(W,'styleId'));
+  return { styles:{...roles,abstract}, characterIds, sections:sections.map(s=>s.toString()), kind:abstract.endsWith('s')?'chapter':'volume' };
+}
+
+// Only change typography. Keep language, emphasis, native numbering, links,
+// math, field instructions, symbol fonts and semantic character styles.
+const elements=el=>Array.from(el.childNodes).filter(n=>n.nodeType===1);
+const typography=['sz','szCs','rFonts','spacing','kern','w'];
+const specialFont=rp=>/symbol|wingdings|webdings|dingbat|cambria math|mathjax|stix|music|phonetic|icons/i.test(child(rp,'rFonts')?.toString() || '');
+
+// Discard a source character style only if its entire inheritance chain
+// contributes typography alone. Keep mixed and unknown styles for review.
+function typeOnlyStyles(xml,ids,lists) {
+  const result=new Set();
+  if(!xml)return result;
+  const defs=new Map(nodes(parse(xml),'style').map(s=>[s.getAttributeNS(W,'styleId'),s]));
+  for(const [id,mapped] of ids){
+    let current=id,hasType=false;
+    const seen=new Set();
+    while(current && !seen.has(current)){
+      seen.add(current);
+      const s=defs.get(current);
+      if(s?.getAttributeNS(W,'type')==='paragraph'){
+        if(nodes(s,'numPr').length || /list/i.test(current))lists.add(mapped);
+        current=child(s,'basedOn')?.getAttributeNS(W,'val');
+        continue;
+      }
+      if(!s || s.getAttributeNS(W,'type')!=='character')break;
+      const rp=child(s,'rPr');
+      if(rp && (specialFont(rp) || elements(rp).some(n=>n.namespaceURI!==W || !typography.includes(n.localName))))break;
+      if(rp && elements(rp).length)hasType=true;
+      current=child(s,'basedOn')?.getAttributeNS(W,'val');
+      if(!current && hasType)result.add(mapped);
+    }
+  }
+  return result;
+}
+function cleanTypography(p,pr,counts,typeOnly) {
+  function drop(parent,key) {
+    const n=parent && child(parent,key);
+    if(n)parent.removeChild(n);
+  }
+  drop(pr,'spacing');
+  if(!child(pr,'numPr') && !nodes(p,'tab').length) {
+    drop(pr,'ind'); drop(pr,'jc');
+  }
+  function cleanRun(rp) {
+    if(!rp || specialFont(rp))return;
+    if(typeOnly?.has(child(rp,'rStyle')?.getAttributeNS(W,'val')))drop(rp,'rStyle');
+    for(const key of typography)drop(rp,key);
+  }
+  cleanRun(child(pr,'rPr'));
+  const hasField=nodes(p,'fldChar').length>0;
+  for(const r of nodes(p,'r')) {
+    if(r.parentNode!==p && !(r.parentNode.localName==='hyperlink' && r.parentNode.parentNode===p))continue;
+    if(child(r,'endnoteReference') || child(r,'footnoteReference'))continue;
+    if(child(r,'t'))cleanRun(child(r,'rPr'));
+    // Discretionary breaks are formatting. Never rewrite a hard hyphen or a URL.
+    if(r.parentNode!==p || hasField)continue;
+    for(const t of Array.from(r.childNodes)) {
+      if(t.namespaceURI!==W)continue;
+      if(t.localName==='softHyphen') {
+        r.removeChild(t);
+        counts.softHyphens=(counts.softHyphens||0)+1;
+      } else if(t.localName==='t' && t.textContent.includes('\u00ad')) {
+        t.textContent=t.textContent.replace(/\u00ad/g,()=>{
+          counts.softHyphens=(counts.softHyphens||0)+1;
+          return '';
+        });
+      }
+    }
+  }
 }
 
 function prepare(fragment, document, layout, section, options, last, sourceStyles='') {
@@ -40,20 +112,7 @@ function prepare(fragment, document, layout, section, options, last, sourceStyle
     const pr=ensure(p,'pPr');
     ensure(pr,'pStyle').setAttributeNS(W,'w:val',styles[role]);
     counts[role]=(counts[role]||0)+1;
-    // Leave character styles, emphasis, special fonts, numbering and field codes intact.
-    if (!child(pr,'numPr') && !nodes(p,'tab').length) {
-      for(const key of ['spacing','ind','jc']) {
-        const n=child(pr,key); if(n)pr.removeChild(n);
-      }
-    }
-    for(const run of Array.from(p.childNodes).filter(n=>n.nodeName==='w:r' && child(n,'t'))) {
-      const rp=child(run,'rPr');
-      if(!rp || child(rp,'rStyle') || child(rp,'vertAlign'))continue;
-      for(const key of ['sz','szCs','rFonts']) {
-        const n=child(rp,key);
-        if(n && !(key==='rFonts' && /symbol|wingdings|webdings/i.test(n.toString())))rp.removeChild(n);
-      }
-    }
+    cleanTypography(p,pr,counts,layout.typeOnly);
   }
   function insert(at,text,role) {
     const p=create('p'), run=create('r'), t=create('t');
@@ -287,18 +346,77 @@ async function runningText(zip,layout,options) {
   }
 }
 
-function endnoteStyles(xml) {
+function noteStyles(xml,kind,layout,reports) {
   const doc=parse(xml);
-  for(const note of nodes(doc,'endnote')){
+  for(const note of nodes(doc,kind)){
     if(note.getAttributeNS(W,'type') && note.getAttributeNS(W,'type')!=='normal')continue;
-    for(const p of nodes(note,'p')){
+    const entry=reports.get(note.getAttributeNS(W,'id'));
+    if(!entry)continue;
+    const {report,custom}=entry;
+    const {counts,issues}=report;
+    if(custom || ['vanish','webHidden','specVanish'].some(k=>nodes(note,k).length) ||
+       nodes(note,kind+'Ref').some(m=>m.hasAttributeNS(W,'customMarkFollows'))){
+      issues.push('Custom or hidden '+kind+' '+note.getAttributeNS(W,'id')+' retained. Check it in Word.');
+      continue;
+    }
+    const paragraphs=Array.from(note.childNodes).filter(n=>n.namespaceURI===W && n.localName==='p');
+    for(const p of paragraphs){
       let pr=child(p,'pPr');
       if(!pr){pr=doc.createElementNS(W,'w:pPr');p.insertBefore(pr,p.firstChild);}
       let s=child(pr,'pStyle');
+      if(child(pr,'numPr') || layout.lists?.has(s?.getAttributeNS(W,'val'))){
+        issues.push('Check list numbering in '+kind+' '+note.getAttributeNS(W,'id')+'.');
+        continue;
+      }
       if(!s){s=doc.createElementNS(W,'w:pStyle');pr.insertBefore(s,pr.firstChild);}
       s.setAttributeNS(W,'w:val',roles.note);
+      cleanTypography(p,pr,counts,layout.typeOnly);
+    }
+    const marker=nodes(note,kind+'Ref');
+    const refStyle=kind==='endnote'?'EndnoteReference':'FootnoteReference';
+    const run=marker[0]?.parentNode;
+    if(marker.length!==1 || run.parentNode!==paragraphs[0] || run.localName!=='r' ||
+       elements(paragraphs[0]).find(n=>n.localName!=='pPr')!==run ||
+       elements(run).some(n=>n!==marker[0] && (n.namespaceURI!==W || n.localName!=='rPr')) ||
+       !layout.characterIds.includes(refStyle)) {
+      issues.push('Check '+kind+' '+note.getAttributeNS(W,'id')+' numbering and spacing in Word.');
+      continue;
+    }
+    let rp=child(run,'rPr');
+    if(!rp){rp=doc.createElementNS(W,'w:rPr');run.insertBefore(rp,run.firstChild);}
+    for(const key of ['rStyle','vertAlign','position','sz','szCs','rFonts']){
+      const n=child(rp,key);if(n)rp.removeChild(n);
+    }
+    const style=doc.createElementNS(W,'w:rStyle');
+    style.setAttributeNS(W,'w:val',refStyle);
+    rp.insertBefore(style,rp.firstChild);
+    // Only an explicit dot and a space immediately after a native marker
+    // are a separator. Never consume an ellipsis, decimal or continuation.
+    const pieces=[];
+    for(let r=run.nextSibling;r;r=r.nextSibling){
+      if(r.nodeType===3 && !r.textContent.trim())continue;
+      if(r.namespaceURI!==W || r.localName!=='r' ||
+         Array.from(r.childNodes).some(n=>n.nodeType===1 && (n.namespaceURI!==W || !['rPr','t'].includes(n.localName))))break;
+      pieces.push(...nodes(r,'t'));
+      if(nodes(r,'t').some(t=>/[^. ]/.test(t.textContent)))break;
+    }
+    const text=pieces.map(t=>t.textContent).join('');
+    const prefix=/^ *\. +\./.test(text)?null:text.match(/^ *\. +|^ +/);
+    if(!prefix){
+      issues.push('Check '+kind+' '+note.getAttributeNS(W,'id')+' separator in Word.');
+    } else if(prefix[0]!==' '){
+      let remaining=prefix[0].length;
+      for(const t of pieces){
+        if(!remaining)break;
+        const length=t.textContent.length;
+        if(!length)continue;
+        t.textContent=(remaining===prefix[0].length?' ':'')+t.textContent.slice(remaining);
+        t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+        remaining-=Math.min(remaining,length);
+      }
+      counts.noteSeparators=(counts.noteSeparators||0)+1;
     }
   }
   return doc.toString();
 }
-module.exports={profile,prepare,runningText,endnoteStyles};
+module.exports={profile,prepare,runningText,noteStyles,typeOnlyStyles};

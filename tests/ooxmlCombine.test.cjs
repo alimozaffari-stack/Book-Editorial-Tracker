@@ -391,6 +391,51 @@ test('an opening Introduction is a heading even when followed by short text',asy
   assert.match(xml,/Berghahn-ChapterTitle.*Recorded title.*Berghahn-AuthorNames.*A Writer.*Berghahn-Heading1.*Introduction/s);
 });
 
+const publisherLayout=require('../electron/berghahn-layout.cjs');
+function mappedNote(content,kind='endnote',custom=false) {
+  const report={counts:{},issues:[]};
+  const xml=publisherLayout.noteStyles(
+    `<w:${kind}s xmlns:w="${W}"><w:${kind} w:id="8">${content}</w:${kind}></w:${kind}s>`,
+    kind,{characterIds:['EndnoteReference','FootnoteReference'],lists:new Set(['InheritedList'])},
+    new Map([['8',{report,custom}]]));
+  return {xml,report};
+}
+const marker='<w:r><w:rPr><w:vertAlign w:val="baseline"/></w:rPr><w:endnoteRef/></w:r>';
+test('publisher note typography follows the template across paragraphs, retaining emphasis and hard hyphens',()=>{
+  const {xml,report}=mappedNote('<w:p><w:pPr><w:spacing w:line="240"/></w:pPr>'+marker+
+    '<w:r><w:t>.</w:t></w:r><w:r><w:rPr><w:i/><w:sz w:val="17"/></w:rPr><w:t> imag</w:t><w:softHyphen/><w:t>inary</w:t></w:r></w:p>'+
+    '<w:p><w:r><w:t>re-created so\u00adcial</w:t></w:r><w:hyperlink><w:r><w:rPr><w:rStyle w:val="Hyperlink"/><w:sz w:val="24"/></w:rPr><w:t>link</w:t></w:r></w:hyperlink></w:p>');
+  assert.equal(count(xml,'Berghahn-endnotes'),2);
+  assert.match(xml,/EndnoteReference.*endnoteRef.*<w:i\/>.*imag.*inary.*re-created social.*Hyperlink.*link/);
+  assert.doesNotMatch(xml,/baseline|w:spacing|w:sz|softHyphen|<w:t>\./);
+  assert.deepEqual(report.counts,{softHyphens:2,noteSeparators:1});
+});
+test('custom marks, spaced ellipses, mixed marker runs, hidden notes and lists stay intact',()=>{
+  const note='<w:p>'+marker+'<w:r><w:t>. Text</w:t></w:r></w:p>';
+  for(const text of ['. . . text','.5','... more'])assert.ok(mappedNote(note.replace('. Text',text)).xml.includes(text));
+  assert.match(mappedNote(note,'endnote',true).xml,/baseline.*\. Text/);
+  assert.match(mappedNote(note.replace('<w:endnoteRef/>','<w:tab/><w:endnoteRef/>')).xml,/baseline.*\. Text/);
+  assert.match(mappedNote(note.replace('<w:rPr>','<w:rPr><w:vanish/>')).xml,/vanish.*baseline.*\. Text/);
+  assert.match(mappedNote(note+'<w:p><w:pPr><w:pStyle w:val="InheritedList"/></w:pPr></w:p>').xml,/InheritedList/);
+});
+test('native footnotes remain footnotes and use the template reference',()=>{
+  const {xml}=mappedNote('<w:p><w:r><w:footnoteRef/></w:r><w:r><w:t>   Note</w:t></w:r></w:p>','footnote');
+  assert.match(xml,/FootnoteReference.*footnoteRef.*xml:space="preserve"> Note/);
+  assert.doesNotMatch(xml,/w:endnoteRef/);
+});
+test('only purely typographic character inheritance is stripped',()=>{
+  const ids=new Map(['size','mixed','child','numbered','listChild'].map(k=>[k,'BET1_'+k]));
+  const lists=new Set();
+  const styles=publisherLayout.typeOnlyStyles(`<w:styles xmlns:w="${W}">
+    <w:style w:styleId="size" w:type="character"><w:rPr><w:sz w:val="17"/></w:rPr></w:style>
+    <w:style w:styleId="child" w:type="character"><w:basedOn w:val="size"/></w:style>
+    <w:style w:styleId="mixed" w:type="character"><w:basedOn w:val="size"/><w:rPr><w:i/></w:rPr></w:style>
+    <w:style w:styleId="numbered" w:type="paragraph"><w:pPr><w:numPr/></w:pPr></w:style>
+    <w:style w:styleId="listChild" w:type="paragraph"><w:basedOn w:val="numbered"/></w:style></w:styles>`,ids,lists);
+  assert.deepEqual([...styles],['BET1_size','BET1_child']);
+  assert.ok(lists.has('BET1_listChild'));
+});
+
 test('mapped volume preserves notes, lists and pictures, and never treats References as an author',async()=>{
   const opts={profile:'volume',templateBytes:await editorialTemplate(false)};
   const z=await JSZip.loadAsync(await source(1));

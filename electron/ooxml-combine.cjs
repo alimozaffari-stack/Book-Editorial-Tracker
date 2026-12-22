@@ -395,6 +395,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
   let nextFoot = Math.max(0, ...children(footnotes, 'footnote').map(part => Number(attr(rootOpen(part, 'footnote'), 'w:id') || 0))) + 1;
   let nextEnd = Math.max(0, ...children(endnotes, 'endnote').map(part => Number(attr(rootOpen(part, 'endnote'), 'w:id') || 0))) + 1;
   const abstractsToAdd = [], numsToAdd = [], stylesToAdd = [], notesToAdd = { footnote: [], endnote: [] };
+  const noteReports={footnote:new Map(),endnote:new Map()};
   let hasFoot = false, hasEnd = false, hasNum = false;
   let nextDrawingId = Math.max(0, ...[...document.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))) + 1;
 
@@ -470,6 +471,12 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     let fragment = remapNumbers(remapStyles(withoutTrailingSection(sourceBody), styleIds), nums, abstracts);
     const originalFoot = await xml(sourceZip, 'word/footnotes.xml', false);
     const originalEnd = await xml(sourceZip, 'word/endnotes.xml', false);
+    const chapterNotes=[];
+    if(layout){
+      layout.typeOnly ??= new Set();
+      layout.lists ??= new Set();
+      for(const id of berghahn.typeOnlyStyles(sourceStyles,styleIds,layout.lists))layout.typeOnly.add(id);
+    }
     for (const kind of ['footnote', 'endnote']) {
       const original = kind === 'footnote' ? originalFoot : originalEnd;
       const refs = new Set([...fragment.matchAll(new RegExp(`<w:${kind}Reference\\b[^>]*\\bw:id="([^"]+)"`, 'g'))].map(m => m[1]));
@@ -482,6 +489,8 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
         if (!defs.has(old)) throw new Error(`Chapter ${index + 1} has an unresolved ${kind} reference ${old}.`);
         ids.set(old, String(kind === 'footnote' ? nextFoot++ : nextEnd++));
       }
+      const custom=new Set([...fragment.matchAll(new RegExp(`<w:${kind}Reference\\b[^>]*>`,'g'))]
+        .filter(([tag])=>/\bcustomMarkFollows\s*=/.test(tag)).map(([tag])=>attr(tag,'w:id')));
       fragment = remapNotes(fragment, kind, ids);
       const noteRelText = await xml(sourceZip, `word/_rels/${kind}s.xml.rels`, false);
       const noteRelSrc = rels(noteRelText);
@@ -491,6 +500,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
         definition = remapNotes(definition, kind, ids);
         definition = remapRelations(definition, noteRelSrc, noteRelTarget, prefix, sourceZip);
         notesToAdd[kind].push(definition);
+        if(layout)chapterNotes.push([kind,ids.get(old),custom.has(old)]);
       }
       if (kind === 'footnote') {
         footnotes = mergeNamespaces(footnotes, original, 'footnotes');
@@ -506,6 +516,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     if (layout) {
       const mapped = berghahn.prepare(fragment, document, layout, editorial.sections[index], editorial, index === sourceChapters.length - 1, sourceStyles);
       fragment = mapped.xml;
+      for(const [kind,id,custom] of chapterNotes)noteReports[kind].set(id,{report:editorial.report.at(-1),custom});
       displayEntries.push(mapped.entry);
       baseSection = mapped.final;
     }
@@ -538,6 +549,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     setContentType(extraTypes, 'word/numbering.xml', PART_TYPES['numbering.xml']);
   }
   if (hasFoot) {
+    if(layout)footnotes=berghahn.noteStyles(footnotes,'footnote',layout,noteReports.footnote);
     output.file('word/footnotes.xml', footnotes);
     ensureCoreRel(docRels, 'footnotes', 'footnotes.xml');
     setContentType(extraTypes, 'word/footnotes.xml', PART_TYPES['footnotes.xml']);
@@ -548,7 +560,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
       const settings=await xml(output,'word/settings.xml',false);
       if(!/<w:endnotePr\b[^>]*>\s*<w:pos\b[^>]*w:val="sectEnd"/.test(settings))
         throw new Error('Set Word endnotes to the end of each section in this template.');
-      endnotes=berghahn.endnoteStyles(endnotes);
+      endnotes=berghahn.noteStyles(endnotes,'endnote',layout,noteReports.endnote);
     }
     output.file('word/endnotes.xml', endnotes);
     ensureCoreRel(docRels, 'endnotes', 'endnotes.xml');
