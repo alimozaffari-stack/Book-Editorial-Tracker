@@ -49,7 +49,8 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   const [mode, setMode] = useState<CompilerMode>(() => roster.length > 0 || chapters.some(c => c.manuscriptReadiness) ? 'publisher' : 'stages');
   const publisher = mode === 'publisher';
   const [format, setFormat] = useState<CompileManuscriptFormat>('docx');
-  const [template, setTemplate] = useState<File | null>(null);
+  const [template, setTemplate] = useState<{ name: string; bytes?: Uint8Array; preview?: WordTemplatePreview; error?: string } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [draftChoices, setDraftChoices] = useState(() => new Map<string, WorkingDraftChoice>());
   const [includeAbstracts, setIncludeAbstracts] = useState(true);
   const [draftMetadata, setDraftMetadata] = useState(true);
@@ -76,7 +77,7 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   const locateButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const focusAfterRecovery = useRef(false);
-  const working = busy || locating || choosingDraftFile;
+  const working = busy || locating || choosingDraftFile || previewing;
 
   const draftRows = useMemo(() => [...chapters].sort(compareChaptersBySequence).map(chapter => {
     const choice = draftChoices.get(chapter.id);
@@ -164,7 +165,8 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   }, [checkRequest, blockedReason]);
   const compilationBlocked = Boolean(checkError || unavailableSource || blockedReason || pending);
   const handoffConfirmed = publisher && approvedCheck === checkRequest;
-  const saveDisabled = working || checking || compilationBlocked || (publisher && !handoffConfirmed);
+  const saveDisabled = working || checking || compilationBlocked || (publisher && !handoffConfirmed)
+    || (format === 'docx' && template !== null && !template.preview);
   const saveAppearance = saveDisabled
     ? 'cursor-not-allowed bg-gray-100 text-gray-600'
     : unavailableSource
@@ -298,7 +300,8 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
         request.includeContents = includeContents;
       }
       if (format === 'docx' && template) {
-        request.template = { fileName: template.name, bytes: new Uint8Array(await template.arrayBuffer()) };
+        if (!template.bytes || !template.preview) throw new Error('Check or remove the Word template first.');
+        request.template = { fileName: template.name, bytes: template.bytes };
       }
       const result = await window.editorialTracker.compileManuscript(request);
       if (result.unavailableSource) {
@@ -580,19 +583,39 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
               </summary>
               <fieldset disabled={working} aria-label="Word template controls" className="mt-2">
               <p className="text-sm text-gray-700">
-                Use a .docx or .dotx for page layout and matching Word styles. Chapter-specific styles and direct formatting can carry through.
+                Choose a .docx or .dotx up to 25 MiB. Tracker replaces the template body with its own headings and your chapters.
+                It keeps chapter formatting and does not fill placeholders or enforce publisher styles.
               </p>
-              <input ref={templateInput} type="file" accept=".docx,.dotx" className="hidden" onChange={event => {
+              <input ref={templateInput} type="file" accept=".docx,.dotx" className="hidden" onChange={async event => {
                 const file = event.target.files?.[0];
                 event.target.value = '';
                 if (!file) return;
                 clearResult();
                 if (!/^[^\\/]{1,255}\.(docx|dotx)$/i.test(file.name) || file.size < 100 || file.size > 25 * 1024 * 1024) {
-                  setMessage('Choose a .docx or .dotx template up to 25 MiB.');
+                  setTemplate({ name: file.name, error: 'Choose a .docx or .dotx template up to 25 MiB.' });
                   return;
                 }
-                setTemplate(file);
+                setPreviewing(true);
+                setTemplate({ name: file.name });
+                try {
+                  if (!window.editorialTracker?.previewWordTemplate) throw new Error('Open the desktop app to check this template.');
+                  const bytes = new Uint8Array(await file.arrayBuffer());
+                  const preview = await window.editorialTracker.previewWordTemplate(bytes);
+                  setTemplate({ name: file.name, bytes, preview });
+                } catch (error) {
+                  setTemplate({ name: file.name, error: error instanceof Error ? error.message.replace(/^Error invoking remote method 'preview-word-template': (?:Error: )?/, '') : 'Cannot read this template.' });
+                } finally { setPreviewing(false); }
               }} />
+              {previewing && <p role="status">Checking template…</p>}
+              {template?.error && <p role="alert">{template.error} Choose another file or remove this template.</p>}
+              {template?.preview && <div role="status" className="mt-2 space-y-1 text-sm">
+                <p>Template styles available · {template.preview.styles}. Sections · {template.preview.sections}.
+                  {' '}Body paragraphs replaced · {template.preview.paragraphs}. Content controls skipped · {template.preview.controls}.</p>
+                <p>{template.preview.finalSection
+                  ? 'Only the final section layout is used. Header references · ' + template.preview.headers + '. Footer references · ' + template.preview.footers + '.'
+                  : 'No final section layout found. Check page settings in Word.'}</p>
+                <p>Check running text and repeated chapter titles in Word. This selection lasts until you close Compile Manuscript.</p>
+              </div>}
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => templateInput.current?.click()} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">Choose Word template</button>
                 {template && <>

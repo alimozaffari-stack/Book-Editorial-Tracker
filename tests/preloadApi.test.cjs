@@ -32,6 +32,13 @@ function loadPreloadApi() {
   return { exposed, calls };
 }
 
+test('template preview passes bytes only', async () => {
+  const { exposed, calls } = loadPreloadApi();
+  const bytes = new Uint8Array([7, 8]);
+  await exposed.api.previewWordTemplate(bytes);
+  assert.deepEqual(calls, [['preview-word-template', bytes]]);
+});
+
 test('desktop preload exposes the complete project-folder intake API', async () => {
   const { exposed, calls } = loadPreloadApi();
   assert.equal(exposed.name, 'editorialTracker');

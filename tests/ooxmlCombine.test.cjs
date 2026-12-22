@@ -34,7 +34,7 @@ async function source(index, opts={}){
  if(opts.macro)z.file('word/vbaProject.bin','BAD');
  return z.generateAsync({type:'nodebuffer'});
 }
-async function template(){const z=new JSZip(); z.file('[Content_Types].xml',contentTypes.replace('wordprocessingml.document.main+xml','wordprocessingml.template.main+xml'));z.file('_rels/.rels', rels(`<Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/>`));z.file('word/document.xml',body('<w:p><w:r><w:t>EXAMPLE TEMPLATE CONTENT</w:t></w:r></w:p>').replace('12240','13000'));z.file('word/styles.xml',styles('Template'));z.file('word/_rels/document.xml.rels',rels(relationship(1,'styles','styles.xml')));z.file('word/settings.xml',`<w:settings xmlns:w="${W}" xmlns:r="${R}"><w:attachedTemplate r:id="rId9"/></w:settings>`);z.file('word/_rels/settings.xml.rels',rels(`<Relationship Id="rId9" Type="${R}/attachedTemplate" Target="file:///Normal.dotm" TargetMode="External"/>`));return z.generateAsync({type:'nodebuffer'});}
+async function template(){const z=new JSZip(); z.file('[Content_Types].xml',contentTypes.replace('wordprocessingml.document.main+xml','wordprocessingml.template.main+xml'));z.file('_rels/.rels', rels(`<Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/>`));z.file('word/document.xml',body('<w:p><w:r><w:t>EXAMPLE TEMPLATE CONTENT</w:t></w:r></w:p>').replace('12240','13000'));z.file('word/styles.xml',styles('Template'));z.file('word/_rels/document.xml.rels',rels(relationship(1,'styles','styles.xml')+relationship(2,'settings','settings.xml')));z.file('word/settings.xml',`<w:settings xmlns:w="${W}" xmlns:r="${R}"><w:attachedTemplate r:id="rId9"/></w:settings>`);z.file('word/_rels/settings.xml.rels',rels(`<Relationship Id="rId9" Type="${R}/attachedTemplate" Target="file:///Normal.dotm" TargetMode="External"/>`));return z.generateAsync({type:'nodebuffer'});}
 const scaffold = body('<w:p><w:r><w:t xml:space="preserve">BET_COMPILE_MARKER_0</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">BET_COMPILE_MARKER_1</w:t></w:r></w:p>');
 
 function count(xml,fragment){return (xml.match(new RegExp(fragment,'g'))||[]).length}
@@ -231,6 +231,44 @@ test('preserves paragraphs around intermediate section definitions', async () =>
   assert.match(xml, /Bullet 2/);
   assert.equal((xml.match(/<w:p\b[^>]*>/g)||[]).length, (xml.match(/<\/w:p>/g)||[]).length);
   assert.equal((xml.match(/<w:pPr\b[^>]*>/g)||[]).length, (xml.match(/<\/w:pPr>/g)||[]).length);
+});
+
+test('discards template sample notes and media but keeps a shared header image and note separators', async () => {
+  const z = await JSZip.loadAsync(await template());
+  z.file('word/document.xml', body('<w:p/>').replace('<w:sectPr>', '<w:sectPr><w:headerReference w:type="default" r:id="rId3"/>'));
+  z.file('word/_rels/document.xml.rels', rels(relationship(1,'styles','styles.xml') +
+    relationship(2,'endnotes','endnotes.xml') + relationship(3,'header','header1.xml') +
+    relationship(4,'image','media/sample.png') + relationship(5,'image','media/logo.png')));
+  z.file('word/header1.xml', '<w:hdr xmlns:w="'+W+'" xmlns:r="'+R+'"><w:p r:id="rId1"/></w:hdr>');
+  z.file('word/_rels/header1.xml.rels', rels(relationship(1,'image','media/logo.png')));
+  z.file('word/media/logo.png', pic);
+  z.file('word/media/sample.png', pic);
+  z.file('word/endnotes.xml', notes('endnote','<w:endnote w:type="separator" w:id="-1"/><w:endnote w:id="1"><w:p><w:r><w:t>PRIVATE SAMPLE</w:t></w:r></w:p></w:endnote>'));
+  z.file('word/_rels/endnotes.xml.rels', rels('<Relationship Id="rId8" Type="'+R+'/hyperlink" Target="https://example.invalid/" TargetMode="External"/>'));
+  for (const withNotes of [true, false]) {
+    const bytes = withNotes ? await source(1) : await template();
+    const out = await JSZip.loadAsync(await buildDocx('Test', [{id:'CH01',title:'One',sourceBytes:bytes}],
+      {templateBytes:await z.generateAsync({type:'nodebuffer'})}));
+    assert.ok(out.file('word/media/logo.png'));
+    assert.equal(out.file('word/media/sample.png'), null);
+    assert.doesNotMatch(await out.file('word/_rels/endnotes.xml.rels').async('string'), /example.invalid/);
+    const end = await out.file('word/endnotes.xml').async('string');
+    assert.doesNotMatch(end, /PRIVATE SAMPLE/);
+    assert.match(end, /separator/);
+    if (withNotes) assert.match(end, /End 1/);
+  }
+});
+
+test('preview measures template structure without returning sample text and refuses unsafe input', async () => {
+  const { previewWordTemplate } = require('../electron/ooxml-combine.cjs');
+  const bytes = await template();
+  assert.deepEqual(await previewWordTemplate(bytes), {
+    paragraphs:1, styles:1, sections:1, finalSection:true, headers:0, footers:0, controls:0,
+  });
+  await assert.rejects(previewWordTemplate(Buffer.alloc(99)), /25 MiB/);
+  const dirty = await JSZip.loadAsync(bytes);
+  dirty.file('word/comments.xml','<w:comments xmlns:w="'+W+'"/>');
+  await assert.rejects(previewWordTemplate(await dirty.generateAsync({type:'nodebuffer'})), /comments/);
 });
 
 test('requires clean sources and templates rather than attempting to merge annotations', async () => {

@@ -3,7 +3,7 @@ const { spawn } = require('node:child_process');
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { inspectWordPackage } = require('./ooxml-combine.cjs');
+const { inspectWordPackage, previewWordTemplate } = require('./ooxml-combine.cjs');
 const { startLocalAppServer } = require('./local-server.cjs');
 const { isPathInsideResolvedRoot } = require('./project-path-policy.cjs');
 const {
@@ -690,6 +690,7 @@ ipcMain.handle('locate-compiler-source', async (event, { sourceRelativePath, sou
 });
 
 ipcMain.handle('check-compiler-sources', (event, request) => processManuscript(event, request, true));
+ipcMain.handle('preview-word-template', (_event, bytes) => previewWordTemplate(bytes));
 ipcMain.handle('compile-manuscript', (event, request) => processManuscript(event, request, false));
 
 async function chapterMarkdown(id, bytes) {

@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('editorialTracker', {
   setSpacing: (value) => ipcRenderer.invoke('set-spacing', value),
   setAppearance: (appearance) => ipcRenderer.invoke('set-appearance', appearance),
   saveLocalExport: (filename, contents) => ipcRenderer.invoke('save-local-export', { filename, contents }),
+  previewWordTemplate: (bytes) => ipcRenderer.invoke('preview-word-template', bytes),
   compileManuscript: (request) => ipcRenderer.invoke('compile-manuscript', request),
   locateCompilerSource: (request) => ipcRenderer.invoke('locate-compiler-source', request),
   openFolderForFile: (filePath) => ipcRenderer.invoke('open-folder-for-file', filePath),

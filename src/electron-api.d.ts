@@ -45,6 +45,11 @@ interface CompileManuscriptRequest {
   chapters: CompileManuscriptChapter[];
 }
 
+interface WordTemplatePreview {
+  paragraphs: number; sections: number; controls: number; styles: number;
+  finalSection: boolean; headers: number; footers: number;
+}
+
 interface CompileManuscriptResult {
   cancelled: boolean;
   filePath?: string;
@@ -76,6 +81,7 @@ interface Window {
     setSpacing: (value: 'compact' | 'relaxed') => Promise<void>;
     setAppearance: (appearance: 'warm' | 'classic') => Promise<void>;
     saveLocalExport: (filename: string, contents: string) => Promise<{ cancelled: boolean; filePath?: string }>;
+    previewWordTemplate: (bytes: Uint8Array) => Promise<WordTemplatePreview>;
     compileManuscript: (request: CompileManuscriptRequest) => Promise<CompileManuscriptResult>;
     locateCompilerSource: (request: Pick<CompileManuscriptSource, 'sourceRelativePath' | 'sourceSha256'>) => Promise<LocateCompilerSourceResult>;
     openFolderForFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>;

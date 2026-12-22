@@ -284,6 +284,82 @@ function plainLayout(text) {
   return result.join('') + text.slice(cursor);
 }
 
+// Retain layout dependencies before adding source chapters. A template can have
+// sample content outside its body, even when Word shows no trace of it.
+async function retainTemplateLayout(zip, section) {
+  const parse = text => new DOMParser({ onError() { throw new Error('Invalid template XML.'); } })
+    .parseFromString(text, 'application/xml');
+  const keep = new Set(['[Content_Types].xml', 'word/document.xml']);
+  const queue = ['', 'word/document.xml'];
+  const references = node => {
+    const ids = new Set();
+    for (const el of Array.from(node.getElementsByTagName('*'))) {
+      for (const a of Array.from(el.attributes)) if (a.namespaceURI === REL) ids.add(a.value);
+    }
+    return ids;
+  };
+  const layout = replaceBody(await xml(zip, 'word/document.xml'), section);
+  const ids = new Map([['word/document.xml', references(parse(layout))]]);
+  for (const kind of ['footnote', 'endnote']) {
+    const name = 'word/' + kind + 's.xml';
+    if (!zip.file(name)) continue;
+    const doc = parse(await xml(zip, name));
+    for (const node of Array.from(doc.documentElement.childNodes)) {
+      if (node.nodeType !== 1) continue;
+      if (!wordNamespaces.has(node.namespaceURI) || node.localName !== kind)
+        throw new Error('Use a template with standard Word note separators.');
+      const type = node.getAttributeNS(node.namespaceURI, 'type');
+      if (!['separator', 'continuationSeparator', 'continuationNotice'].includes(type))
+        doc.documentElement.removeChild(node);
+    }
+    ids.set(name, references(doc));
+    zip.file(name, doc.toString());
+  }
+  for (const owner of queue) {
+    const dir = owner ? posix.dirname(owner) : '';
+    const name = posix.join(dir, '_rels', posix.basename(owner) + '.rels');
+    if (!zip.file(name)) continue;
+    keep.add(name);
+    const relationships = new Map();
+    const doc = parse(await xml(zip, name));
+    for (const r of Array.from(doc.documentElement.childNodes)) {
+      if (r.nodeType !== 1) continue;
+      const id = r.getAttribute('Id'), type = r.getAttribute('Type'), target = r.getAttribute('Target');
+      if (r.namespaceURI !== PKGREL || r.localName !== 'Relationship' || !id || !type || !target || relationships.has(id))
+        throw new Error('Invalid template relationship.');
+      relationships.set(id, { type, target, external: r.getAttribute('TargetMode') === 'External' });
+    }
+    for (const id of ids.get(owner) || []) {
+      if (!relationships.has(id)) throw new Error('Missing template layout relationship.');
+    }
+    const retained = [];
+    for (const [id, rel] of relationships) {
+      const kind = rel.type.split('/').pop();
+      if (!owner && kind !== 'officeDocument') continue;
+      if (kind === 'attachedTemplate') continue;
+      if (ids.has(owner) && !ids.get(owner).has(id) &&
+          !['styles','stylesWithEffects','numbering','fontTable','theme','settings','webSettings','footnotes','endnotes'].includes(kind)) continue;
+      if (!rel.external) {
+        const target = posix.normalize(rel.target.startsWith('/') ? rel.target.slice(1) : posix.join(dir, rel.target));
+        if (!zip.file(target)) throw new Error('Missing template layout part: ' + target);
+        if (!keep.has(target)) { keep.add(target); queue.push(target); }
+      }
+      retained.push('<Relationship Id="' + esc(id) + '" Type="' + esc(rel.type) + '" Target="' + esc(rel.target) + '"' +
+        (rel.external ? ' TargetMode="External"' : '') + '/>');
+    }
+    zip.file(name, relXml(retained));
+  }
+  const types = parse(await xml(zip, '[Content_Types].xml'));
+  for (const node of Array.from(types.documentElement.childNodes)) {
+    if (node.localName === 'Override' && !keep.has(node.getAttribute('PartName').replace(/^\//, '')))
+      types.documentElement.removeChild(node);
+  }
+  zip.file('[Content_Types].xml', types.toString());
+  for (const name of Object.keys(zip.files)) {
+    if (!zip.files[name].dir && !keep.has(name)) zip.remove(name);
+  }
+}
+
 async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { usePlainLayout = false } = {}) {
   const output = await JSZip.loadAsync(templateOrBaseBytes, { checkCRC32: true });
   if (Object.keys(output.files).some(p => /(?:^|\/)vbaProject\.bin$/i.test(p))) {
@@ -298,6 +374,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
   let body = innerBody(scaffoldXml);
   body = withoutTrailingSection(body);
   const baseSection = trailingSection(innerBody(document));
+  if (!usePlainLayout) await retainTemplateLayout(output, baseSection);
   let styles = await xml(output, 'word/styles.xml', false) || simpleRoot('styles');
   let numbering = await xml(output, 'word/numbering.xml', false) || simpleRoot('numbering');
   let footnotes = await xml(output, 'word/footnotes.xml', false) || noteRoot('footnote');
@@ -543,4 +620,20 @@ async function inspectWordPackage(bytes, { template = false, markdown = false } 
   return document;
 }
 
-module.exports = { combineDocx, inspectWordPackage };
+async function previewWordTemplate(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 100 || bytes.length > 25 * 1024 * 1024)
+    throw new Error('Choose a Word template up to 25 MiB.');
+  const doc = await inspectWordPackage(bytes, { template: true });
+  const zip = await JSZip.loadAsync(bytes);
+  const section = trailingSection(innerBody(await xml(zip, 'word/document.xml')));
+  await retainTemplateLayout(zip, section);
+  const count = name => doc.getElementsByTagNameNS(doc.namespaceURI, name).length;
+  const styles = await xml(zip, 'word/styles.xml', false);
+  return {
+    paragraphs: count('p'), sections: count('sectPr'), controls: count('sdt'),
+    finalSection: Boolean(section), styles: children(styles, 'style').length,
+    headers: children(section, 'headerReference').length, footers: children(section, 'footerReference').length,
+  };
+}
+
+module.exports = { combineDocx, inspectWordPackage, previewWordTemplate };

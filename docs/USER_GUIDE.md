@@ -232,7 +232,9 @@ If a source has moved, use **Locate source file** in the compiler to choose the 
 
 ![Compiler showing missing sources](screenshots/12-compiler-sources.png)
 
-The Word export uses the template's styles and page settings and skips its sample body text. It preserves chapter content including tables, embedded images, lists, footnotes and endnotes. Chapter-specific styles and direct formatting can carry through. Use clean chapters and templates without review annotations or macros. Use **Source files** to export the original chapter files as a ZIP.
+Choose **Word template** → **Choose Word template** to inspect a local .docx or .dotx up to 25 MiB. The preview reports style and section counts and the final section's header and footer references. Tracker uses the selected snapshot until you remove or replace it or close Compile Manuscript. Choosing a template does not copy it into the book. Keep a reusable copy in **01 Editorial/Templates** if desired.
+
+Tracker replaces the template body, including placeholders and sample notes. It retains the final section layout and its linked headers and footers. Check these for sample text. Template styles are available but chapters retain their own styles and direct formatting. Tracker adds headings, so check for repeated titles and bylines, page breaks, notes, numbering and references in Word. This preview cannot certify publisher compliance. Use clean chapters and templates without review annotations or macros. Use **Source files** to export the original chapter files as a ZIP.
 
 ## Chapter detail and stage history
 
