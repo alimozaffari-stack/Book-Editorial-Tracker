@@ -20,7 +20,7 @@ export interface EditorialAccess {
   pick?: () => Promise<string | undefined>;
   exportFile: (name: string, text: string, mime: string) => Promise<{cancelled: boolean}>;
 }
-type Props = EditorialAccess & { chapters: Chapter[]; dashboard?: boolean };
+type Props = EditorialAccess & { chapters: Chapter[]; dashboard?: boolean; returnLabel?: string };
 const button = 'rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-accent disabled:opacity-50';
 const primary = 'rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const field = 'mt-1 block w-full min-w-0 rounded-md border border-gray-300 bg-white p-2 font-normal';
@@ -41,14 +41,15 @@ export function EditorialTools(props: Props) {
     setMode(undefined);
     trigger.current?.focus({preventScroll:true});
   }
-  return <div className={props.dashboard ? 'contents' : 'book-actions'}>
-    <button type="button" className="brief-trigger" onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
-    <button type="button" disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>
+  return <>
+    {props.dashboard
+      ? <button type="button" className="brief-trigger" onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
+      : <button type="button" className="sidebar-item" disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>}
     {mode && <ReviewDialog {...props} mode={mode} close={close} />}
-  </div>;
+  </>;
 }
 
-function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard}: Props & {
+function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard,returnLabel}: Props & {
   mode: 'brief'|'letters'; close: ()=>void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -168,7 +169,7 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
     <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-5 py-3">
       <h2 id="editorial-title" className="mr-auto text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
       <QuickHelp topic={blocked ? 'editing stopped' : mode==='brief'?'requirements':'correspondence'} />
-      <button type="button" className={button} disabled={busy} data-return onClick={dismiss}>{dashboard ? 'Back to Dashboard' : 'Back to Tasks'}</button>
+      <button type="button" className={button} disabled={busy} data-return onClick={dismiss}>{dashboard ? 'Back to Dashboard' : returnLabel ?? 'Back to Tasks'}</button>
     </header>
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
       {mode==='brief' ? <>

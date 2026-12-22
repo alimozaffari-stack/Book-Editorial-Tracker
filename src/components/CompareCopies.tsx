@@ -79,7 +79,7 @@ function FieldChange({change}: {change:Difference}) {
 }
 
 type Comparison = ReturnType<typeof compareCopies> & {a:CopySource;b:CopySource};
-export function CompareCopies() {
+export function CompareCopies({ landing = false }: { landing?: boolean } = {}) {
   const inputs = useRef<HTMLFieldSetElement>(null);
   const [left,setLeft] = useState<File|null>(null);
   const [right,setRight] = useState<File|null>(null);
@@ -103,8 +103,8 @@ export function CompareCopies() {
       setError(source+' · '+reason);
     } finally { setBusy(false); }
   }
-  return <details className="mt-5 rounded-xl border border-slate-200 bg-white p-4 text-sm [overflow-wrap:anywhere]">
-    <summary className="cursor-pointer text-base font-semibold text-accent">Compare project copies</summary>
+  return <details name={landing ? 'book-projects' : undefined} className={landing ? 'text-sm [overflow-wrap:anywhere]' : 'mt-5 rounded-xl border border-slate-200 bg-white p-4 text-sm [overflow-wrap:anywhere]'}>
+    <summary className={landing ? undefined : 'cursor-pointer text-base font-semibold text-accent'}>Compare project copies</summary>
     <QuickHelp topic="compare project copies" />
     <p className="my-3">Choose two saved .betp.json files from the same book. This reads snapshots only. It does not open a book for editing, acquire locks, merge changes or inspect linked documents.</p>
     <fieldset ref={inputs} disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">

@@ -68,7 +68,7 @@ function TopicList({topic}: {topic?:string}) {
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Keyboard shortcuts and spacing</h3>
-          <p className="mt-1 leading-relaxed">Outside a form field or dialog, press Alt+Shift and a number from 1 to 9 to open a sidebar destination in order. Dashboard is 1, Chapters is 2 and Figures &amp; Tables is 4. In a chapter, Ctrl+S saves chapter changes. Use Spacing beside Appearance to switch between Relaxed and Compact on this device.</p>
+          <p className="mt-1 leading-relaxed">Outside a form field or dialog, press Alt+Shift and a number from 1 to 9 to open a sidebar destination. Dashboard is 1, Chapters is 2 and Figures &amp; Tables is 4. In a chapter, Ctrl+S saves chapter changes. Open Theme and use Spacing to switch between Relaxed and Compact on this device.</p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Publisher requirements and rights</h3>
@@ -97,7 +97,7 @@ function TopicList({topic}: {topic?:string}) {
         <div>
           <h3 className="font-semibold text-gray-900">Compiling a full or partial manuscript</h3>
           <p className="mt-1 leading-relaxed text-pretty">
-            Open <strong>Compile Manuscript</strong> from Chapters, Dashboard or Tasks &amp; reports. Choose <strong>Working draft</strong> to select chapters at any stage. For <strong>Publisher manuscript</strong>, first open each chapter you want to hand off, choose <strong>Accept for publisher manuscript</strong> and save. You can choose an optional Word template for either export.
+            Open <strong>Compile Manuscript</strong> from the sidebar. Choose <strong>Working draft</strong> to select chapters at any stage. For <strong>Publisher manuscript</strong>, first open each chapter you want to hand off, choose <strong>Accept for publisher manuscript</strong> and save. You can choose an optional Word template for either export.
           </p>
         </div>
         <div>
@@ -292,11 +292,11 @@ export function ProjectHelpView({
           </label>
           <button disabled={saving || !canStartBlank} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50">Start blank</button>
           {!canStartBlank && <p className="mt-2 text-sm text-amber-700">This tracker already contains chapters. Export a JSON backup and use Danger Zone to start a fresh project.</p>}
-          <div className="mt-3 flex flex-wrap gap-3">
+          {canStartBlank && <div className="mt-3 flex flex-wrap gap-3">
             <button type="button" onClick={() => onChoose('import-csv-json')} disabled={saving} className="rounded-lg border px-4 py-2 text-sm">Import CSV/JSON</button>
             <button type="button" onClick={() => onChoose('restore-json-backup')} disabled={saving} className="rounded-lg border px-4 py-2 text-sm">Import chapters from backup</button>
             <button type="button" onClick={() => onChoose('scan-existing-folder')} disabled={saving} className="rounded-lg border px-4 py-2 text-sm">Scan an existing folder</button>
-          </div>
+          </div>}
           {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
           {status && <p className="mt-2 text-sm text-emerald-700">{status}</p>}
         </form>

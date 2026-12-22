@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { SidebarToggle, ThemeMenu } from '../src/components/SidebarControls';
 import { Dashboard } from '../src/components/Dashboard';
 import { createChapter } from '../src/utils/chapterImport';
 import { BiosView } from '../src/components/BiosView';
@@ -16,15 +17,17 @@ for (const [view, field, addLabel] of [[BiosView, 'bioText', 'Add a bio'], [Abst
     const empty = render([chapter], true);
     assert.ok(empty.includes(addLabel) && empty.includes('Choose a chapter'));
     assert.ok(!empty.includes('Save Word document'));
+    assert.doesNotMatch(empty, /Go to Chapters|View chapters/);
     assert.ok(!render([chapter], false).includes(addLabel));
     assert.ok(render([], true).includes('Go to Chapters'));
     const populated = render([{ ...chapter, [field]: 'Text from this chapter.' }], true);
+    assert.doesNotMatch(populated, /Go to Chapters|View chapters/);
     assert.ok(populated.includes('Text from this chapter.') && populated.includes('Save Word document'));
   });
 }
 
 test('dashboard charts and text summary share derived stages for empty and mixed books', () => {
-  const empty = renderToStaticMarkup(<Dashboard chapters={[]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const empty = renderToStaticMarkup(<Dashboard chapters={[]} onOpenChapter={() => {}} />);
   assert.match(empty, /No chapters to chart yet/);
   const chapters = [
     createChapter({ id: 'CH01', title: 'One', contributorName: 'A' }),
@@ -32,7 +35,7 @@ test('dashboard charts and text summary share derived stages for empty and mixed
     createChapter({ id: 'CH03', title: 'Three', contributorName: 'C', feedbackSent: 'Yes' }),
     createChapter({ id: 'CH04', title: 'Four', contributorName: 'D', initialChapterSubmission: 'Yes' }),
   ];
-  const html = renderToStaticMarkup(<Dashboard chapters={chapters} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const html = renderToStaticMarkup(<Dashboard chapters={chapters} onOpenChapter={() => {}} />);
   const legend = html.split('aria-label="Stage chart legend"')[1].split('</section>')[0];
   const summary = html.split('Chapter stages</h2>')[1].split('</section>')[0];
   for (const label of ['No confirmed history', 'Initial manuscript', 'Feedback sent']) {
@@ -45,6 +48,27 @@ test('dashboard charts and text summary share derived stages for empty and mixed
   assert.match(html, /Stage chart legend/);
 });
 
+test('desktop drawer exposes its target, direction and accessible action in both states', () => {
+  for (const expanded of [true, false]) {
+    const html = renderToStaticMarkup(<SidebarToggle expanded={expanded} onToggle={() => {}} />);
+    const label = expanded ? 'Hide navigation sidebar' : 'Show navigation sidebar';
+    assert.ok(html.includes('aria-controls="project-sidebar"'));
+    assert.ok(html.includes(`aria-expanded="${expanded}"`));
+    assert.ok(html.includes(`aria-label="${label}"`) && html.includes(`title="${label}"`));
+    assert.ok(html.includes(expanded ? '←' : '→'));
+  }
+});
+
+test('Theme invokes a native auto popover with labelled appearance and spacing choices', () => {
+  const html = renderToStaticMarkup(<ThemeMenu appearance="classic" spacing="compact"
+    appearanceSaving={false} appearanceError={false} spacingBusy={false} spacingError={false}
+    changeAppearance={() => {}} changeSpacing={() => {}} />);
+  assert.match(html, /<button[^>]*popovertarget="tracker-theme"[^>]*>Theme<\/button>/i);
+  assert.match(html, /id="tracker-theme" popover="auto"/);
+  assert.match(html, /Appearance<select.*Aubergine.*selected="">Classic White &amp; Blue/);
+  assert.match(html, /Spacing<select.*Relaxed.*selected="">Compact/);
+});
+
 test('project word statistics include the active feedback-sent record when it is the only current count', () => {
   const chapter = createChapter({ id: 'CH07', title: 'Russia', contributorName: 'Yulia', submittedWordCount: '0' });
   chapter.submissions = [
@@ -52,7 +76,7 @@ test('project word statistics include the active feedback-sent record when it is
     { id: 'feedback', stage: 'feedback-sent', roundNumber: 1, effectiveOn: '2026-02-05', recordedAt: '2026-02-05T00:00:00Z', recordedBy: 'Editor', state: 'active', wordCount: 16006 },
   ];
 
-  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} />);
 
   assert.match(html, /Recorded words · 16,006/);
   assert.match(html, /Average per counted chapter · 16,006/);
@@ -60,7 +84,7 @@ test('project word statistics include the active feedback-sent record when it is
 
 test('editorial work and actionable classifications appear before stage charts', () => {
   const chapter = createChapter({ id: 'CH01', title: 'Needs classification', contributorName: 'A' });
-  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} onOpenChapter={() => {}} />);
   assert.match(html, /chapter needs editorial classification/);
   assert.match(html, /<button[^>]*>Review CH01: Needs classification<\/button>/);
   const headings = ['Editorial work</h2>', 'chapter needs editorial classification', 'Publisher readiness', 'Chapter stages', 'Progress Breakdown', 'Current chapter stages'];
@@ -79,7 +103,7 @@ test('publisher panel shows the three chapter states and approval file status', 
     { ...chapter('CH02', 'Not ready'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled', manuscriptReadiness: 'not-ready' },
     { ...chapter('CH03', 'Accepted explicitly'), editorialWorkScope: 'contributor', editorialWorkStatus: 'settled', publisherManuscriptAcceptance: 'accepted' },
   ] as const;
-  const html = renderToStaticMarkup(<Dashboard chapters={[...chapters]} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const html = renderToStaticMarkup(<Dashboard chapters={[...chapters]} onOpenChapter={() => {}} />);
   const panel = html.split('aria-label="Publisher readiness"')[1].split('</section>')[0];
   assert.match(panel, /1 accepted for publisher manuscript/);
   assert.match(panel, /Review publisher readiness for CH01: Open editorial work/);
@@ -100,7 +124,7 @@ test('dashboard stage chart and summary follow canonical editorial order regardl
     { ...createChapter({ id: 'CH01', title: 'One', contributorName: 'A' }), publisherSubmission: 'Yes' },
     createChapter({ id: 'CH00', title: 'Zero', contributorName: 'Z' }),
   ];
-  const html = renderToStaticMarkup(<Dashboard chapters={outOfOrder} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const html = renderToStaticMarkup(<Dashboard chapters={outOfOrder} onOpenChapter={() => {}} />);
   const legend = html.split('aria-label="Stage chart legend"')[1].split('</section>')[0];
   const summary = html.split('Chapter stages</h2>')[1].split('</section>')[0];
   const expectedOrder = [

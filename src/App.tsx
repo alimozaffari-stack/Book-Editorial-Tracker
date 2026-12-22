@@ -13,7 +13,8 @@ import { BiosView } from './components/BiosView';
 import { AbstractsView } from './components/AbstractsView';
 import { ActivityView } from './components/ActivityView';
 import { StorageModeChooser } from './components/StorageModeChooser';
-import { LayoutDashboard, List, CheckSquare, FileText, LogOut, ClipboardList, CircleHelp, Users, Menu, Image, Archive } from 'lucide-react';
+import { LayoutDashboard, List, CheckSquare, FileText, ClipboardList, CircleHelp, Users, Menu, Image, Archive } from 'lucide-react';
+import { SidebarToggle, ThemeMenu } from './components/SidebarControls';
 import editorialMark from './assets/editorial-review-tracker-mark-128.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackupIntakeView } from './components/BackupIntakeView';
@@ -44,15 +45,17 @@ function localSetupError(error: unknown, fallback: string): string {
 }
 
 const trackerNavigation = [
-  { tab: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard, group: 'Workspace' },
-  { tab: 'chapters', label: 'Chapters', Icon: List },
-  { tab: 'tasks', label: 'Tasks & reports', Icon: CheckSquare },
-  { tab: 'materials', label: 'Figures & Tables', Icon: Image, group: 'Book materials' },
-  { tab: 'bios', label: 'Bios', Icon: Users },
-  { tab: 'abstracts', label: 'Abstracts', Icon: FileText },
-  { tab: 'project', label: 'Project & Help', Icon: CircleHelp, group: 'Project' },
-  { tab: 'activity', label: 'Activity', Icon: ClipboardList },
-  { tab: 'backups', label: 'Backups & intake', Icon: Archive },
+  { tab: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard, group: 'Workspace', jump: 1 },
+  { tab: 'tasks', label: 'Tasks & reports', Icon: CheckSquare, jump: 3 },
+  { action: 'correspondence' },
+  { action: 'compile' },
+  { tab: 'chapters', label: 'Chapters', Icon: List, group: 'Book contents', jump: 2 },
+  { tab: 'materials', label: 'Figures & Tables', Icon: Image, jump: 4 },
+  { tab: 'bios', label: 'Bios', Icon: Users, jump: 5 },
+  { tab: 'abstracts', label: 'Abstracts', Icon: FileText, jump: 6 },
+  { tab: 'backups', label: 'Backups & intake', Icon: Archive, group: 'Project', jump: 9 },
+  { tab: 'activity', label: 'Activity', Icon: ClipboardList, jump: 8 },
+  { tab: 'project', label: 'Project & Help', Icon: CircleHelp, jump: 7 },
 ] as const;
 
 function AppContent({ appearanceControls }: { appearanceControls: React.ReactNode }) {
@@ -65,11 +68,12 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const [materialsDirty, setMaterialsDirty] = useState(false);
   const openedFileToken = useRef('');
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(true);
   useEffect(() => {
     const jump = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.isComposing || !event.altKey || !event.shiftKey ||
           event.metaKey || event.ctrlKey || !/^Digit[1-9]$/.test(event.code) ||
-          document.querySelector('dialog[open], [aria-modal="true"]') ||
+          document.querySelector('dialog[open], [aria-modal="true"], :popover-open') ||
           (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) return;
       const target = document.querySelector<HTMLButtonElement>('#tracker-menu [data-jump="'+event.code.slice(-1)+'"]');
       if (!target || target.disabled) return;
@@ -239,6 +243,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     compilerTrigger.current = null;
     setTasksQuery('');
     setNavigationOpen(false);
+    setSidebarExpanded(true);
     setDeletions([]);
     setProjectSetupFocus(null);
     setSharedProjectLock(null);
@@ -361,7 +366,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
-  const openProductionHandoff = (action: ProductionHandoffAction, section?: ProofReturnState['section']) => {
+  const openProductionHandoff = async (action: ProductionHandoffAction, section?: ProofReturnState['section']) => {
+    if (activeTab === 'materials' && materialsDirty && !await askEditor('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
     if (section && editingChapter) {
       setProofReturn({ section, chapterId: editingChapter.id, tab: activeTab, closeLabel: editingCloseLabel, origin: chapterReturnState.current });
       chapterReturnState.current = null;
@@ -1057,6 +1063,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     return (
       <StorageModeChooser
         previousEditor={localEditorLabel}
+        themeControl={appearanceControls}
         busy={storageBusy}
         message={setupMessage}
         error={runtimeError}
@@ -1079,7 +1086,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   } : undefined;
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-gray-50 pt-8 font-sans md:flex-row">
-      <aside className="project-sidebar flex max-h-[65%] min-h-0 w-full shrink-0 flex-col border-r border-gray-200 bg-white md:max-h-none md:w-64">
+      <aside id="project-sidebar" data-expanded={sidebarExpanded} className="project-sidebar flex max-h-[65%] min-h-0 w-full shrink-0 flex-col border-r border-gray-200 bg-white md:max-h-none md:w-64">
         <div className="flex shrink-0 items-center gap-3 border-b border-gray-100 p-3 md:p-6">
           <img src={editorialMark} alt="" className="h-8 w-8 shrink-0 rounded-lg md:h-10 md:w-10 md:scale-125" />
           <p className="text-sm font-bold leading-tight text-gray-900 md:text-lg">Book Editorial <span className="md:block">Tracker</span></p>
@@ -1089,7 +1096,18 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         </div>
         <div id="tracker-menu" className={`min-h-0 overflow-y-auto overscroll-contain md:flex md:flex-1 md:flex-col ${navigationOpen ? 'block' : 'hidden'}`}>
           <nav aria-label="Project navigation" className="grid grid-cols-2 gap-1 p-2 md:block md:flex-1 md:space-y-1 md:p-4">
-            {trackerNavigation.map((item, index) => {
+            {trackerNavigation.map(item => {
+              if ('action' in item) {
+                if (item.action === 'correspondence') {
+                  const page = trackerNavigation.find(entry => 'tab' in entry && entry.tab === activeTab);
+                  return editorial
+                    ? <EditorialTools key={item.action} {...editorial} chapters={chapters}
+                        returnLabel={page && 'label' in page && page.tab !== 'tasks' ? 'Back to ' + page.label : undefined} />
+                    : <button key={item.action} type="button" className="sidebar-item" disabled>Correspondence</button>;
+                }
+                return <button key={item.action} type="button" className="sidebar-item" disabled={!chapters.length}
+                  onClick={event => openCompilerModal(event.currentTarget)}>Compile Manuscript</button>;
+              }
               const { tab, label, Icon } = item;
               return <div key={tab} className="contents">
               {'group' in item && <p className="nav-group">{item.group}</p>}
@@ -1109,7 +1127,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                   });
                 }}
                 aria-current={activeTab === tab ? 'page' : undefined}
-                data-jump={index+1} aria-keyshortcuts={'Alt+Shift+'+(index+1)} title={label+' · Alt+Shift+'+(index+1)}
+                data-jump={item.jump} aria-keyshortcuts={'Alt+Shift+'+(item.jump)} title={label+' · Alt+Shift+'+(item.jump)}
                 className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium md:gap-3 md:px-4 md:py-3 ${activeTab === tab
                   ? 'bg-accent-soft text-accent'
                   : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
@@ -1120,20 +1138,20 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               </div>;
             })}
           </nav>
-          <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-sm md:hidden">{appearanceControls}</div>
-          <div className="space-y-2 border-t border-gray-100 p-3 md:p-4">
+          <div className="sidebar-utilities border-t">
+            {appearanceControls}
+            <QuickHelp />
             <button
               type="button"
               onClick={async () => { if (reviewPending() && !await leaveReview()) return; if (materialsDirty && !await askEditor('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
-              className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100"
+              className="sidebar-item"
             >
-              <LogOut aria-hidden="true" className="h-4 w-4" />
               Close project
             </button>
           </div>
         </div>
       </aside>
-
+      <SidebarToggle expanded={sidebarExpanded} onToggle={() => setSidebarExpanded(open => !open)} />
       <main
         ref={mainContent}
         tabIndex={-1}
@@ -1256,12 +1274,16 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} publisherReview={publisherReview} proofReview={proofReview}
               bookTools={editorial && <EditorialTools {...editorial} chapters={chapters} dashboard />}
               handoffRequest={handoffRequest} returnToProofs={returnToProofs} onOpenChapter={openChapterFromDashboard}
-              onViewChapters={async () => { if (await leaveReview()) setActiveTab('chapters'); }} onReport={async category => { if (!await leaveReview()) return; setTaskCategory(category); setActiveTab('tasks'); }} onOpenCompiler={openCompilerModal} />}
+              onIncoming={canEdit && window.editorialTracker?.chooseIntakeFolder ? async () => {
+                if (!await leaveReview()) return;
+                setProjectSetupFocus('incoming');
+                setActiveTab('backups');
+              } : undefined}
+              onReport={async category => { if (!await leaveReview()) return; setTaskCategory(category); setActiveTab('tasks'); }} />}
             {activeTab === 'chapters' && <ChapterList
               chapters={chapters}
               publisherEvents={project?.publisherEvents}
               productionHandoff={productionHandoff}
-              onOpenMaterials={() => setActiveTab('materials')}
               onOpenCompiler={openCompilerModal}
               projectName={project?.name ?? 'Compiled manuscript'}
               projectContext={openedFileToken.current && projectFileHash ? {
@@ -1275,10 +1297,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               onCreate={handleCreateChapters}
               onDelete={handleDeleteChapters}
               onImportChapters={() => handleProjectChoice('import-csv-json')}
-              onIncoming={window.editorialTracker?.chooseIntakeFolder ? () => {
-                setProjectSetupFocus('incoming');
-                setActiveTab('backups');
-              } : undefined}
               canEdit={canEdit}
               canDelete={canDelete}
             />}
@@ -1288,7 +1306,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             />}
             {activeTab === 'tasks' && (
               <TasksView
-                editorial={editorial}
                 chapters={chapters}
                 productionHandoff={productionHandoff}
                 category={taskCategory}
@@ -1410,27 +1427,9 @@ export default function App({ initialAppearance = 'warm', initialSpacing = 'rela
     }
   }
 
-  const appearanceControls = <>
-          <QuickHelp />
-<span className="font-semibold">Version {appVersion} · Built by Ali Mozaffari, 2026</span>
-          <label className="flex items-center gap-2">
-            Appearance
-            <select className="rounded-md border border-slate-300 bg-white px-2 py-1 text-gray-900" value={appearance} aria-busy={appearanceSaving}
-              onChange={event => void changeAppearance(event.currentTarget.value === 'classic' ? 'classic' : 'warm')}>
-              <option value="warm">Aubergine</option>
-              <option value="classic">Classic White &amp; Blue</option>
-            </select>
-          </label>
-          {appearanceError && <span role="status" className="text-red-700">Could not save appearance. Try again.</span>}
-          <label className="flex items-center gap-2">Spacing
-            <select className="rounded-md border border-slate-300 bg-white px-2 py-1 text-gray-900" value={spacing}
-              aria-busy={spacingBusy} onChange={e => void changeSpacing(e.currentTarget.value === 'compact' ? 'compact' : 'relaxed')}>
-              <option value="relaxed">Relaxed</option>
-              <option value="compact">Compact</option>
-            </select>
-          </label>
-          {spacingError && <span role="alert" className="text-red-700">Could not save spacing. Try again.</span>}
-  </>;
+  const appearanceControls = <ThemeMenu appearance={appearance} appearanceSaving={appearanceSaving}
+    appearanceError={appearanceError} changeAppearance={changeAppearance} spacing={spacing}
+    spacingBusy={spacingBusy} spacingError={spacingError} changeSpacing={changeSpacing} />;
   return (
     <ErrorBoundary>
       <div className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-hidden">
@@ -1439,7 +1438,7 @@ export default function App({ initialAppearance = 'warm', initialSpacing = 'rela
           <AppContent appearanceControls={appearanceControls} />
         </div>
         <footer className="application-footer relative z-50 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-slate-200 bg-chrome px-4 py-2 text-sm text-slate-700" aria-label="Application information">
-          {appearanceControls}
+          Version {appVersion} · Built by Ali Mozaffari, 2026
         </footer>
       </div>
     </ErrorBoundary>

@@ -238,6 +238,61 @@
   border-right-color: var(--bet-border);
 }
 
+.project-actions > details { padding-block: 1rem; }
+.project-actions > details > summary {
+  color: var(--bet-accent);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.project-actions > details[open] > summary { margin-bottom: .75rem; }
+
+.sidebar-toggle {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  margin: 1rem -1rem 0;
+  border: 1px solid var(--bet-border-strong);
+  border-radius: 50%;
+  background: var(--bet-surface);
+  color: var(--bet-accent);
+  cursor: pointer;
+}
+.sidebar-toggle:hover { background: var(--bet-accent-soft); }
+.sidebar-toggle:is(:hover, :focus-visible)::after {
+  content: attr(title);
+  position: absolute;
+  left: calc(100% + .5rem);
+  top: 0;
+  white-space: nowrap;
+  padding: .375rem .625rem;
+  border-radius: .375rem;
+  background: var(--bet-ink);
+  color: var(--bet-surface);
+  font-size: .875rem;
+  pointer-events: none;
+}
+@media (min-width: 48rem) {
+  .project-sidebar { transition: margin-left .2s ease, visibility .2s; }
+  .project-sidebar[data-expanded="false"] { margin-left: -14rem; visibility: hidden; }
+  .project-sidebar[data-expanded="false"] + .sidebar-toggle { margin-inline: .25rem 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-sidebar { transition: none; }
+}
+.sidebar-utilities > button, .sidebar-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-weight: 500;
+  text-decoration: none;
+}
+.project-sidebar button:disabled { opacity: .6; }
+
+
 .chapter-tools-toggle { display: none; }
 
 @media (max-width: 36rem) and (max-height: 26rem) {
@@ -262,9 +317,6 @@
 ):enabled:not([readonly]):not([aria-invalid="true"]):not(:focus) {
   border-color: var(--bet-field-border);
 }
-@media (width < 48rem) {
-  #root:has(.project-sidebar) .application-footer { display: none; }
-}
 
 /* Reading density belongs to the interface, independent of the book and palette. */
 :root {
@@ -281,7 +333,7 @@
   --bet-reading-leading: 1.4;
   --bet-section-space: 1rem;
 }
-:root[data-spacing="compact"] :is(.editorial-dialog td, .editorial-dialog th, .project-sidebar nav button) {
+:root[data-spacing="compact"] :is(.editorial-dialog td, .editorial-dialog th, .project-sidebar nav > button, .project-sidebar nav > .contents > button) {
   padding-block: .375rem;
 }
 :root[data-spacing="compact"] :is(main, dialog) .space-y-4 > :not(:last-child) { margin-block-end: .625rem; }
@@ -323,7 +375,7 @@ main :is(button,a,summary,input,select,textarea), dialog :is(button,a,summary,in
   font-size: .8125rem;
   font-weight: 600;
 }
-.project-sidebar nav button {
+.project-sidebar nav > button, .sidebar-utilities > button, .project-sidebar nav > .contents > button {
   font-size: var(--bet-reading-size);
   min-height: var(--bet-action-height);
   margin: .125rem 0;
@@ -337,7 +389,8 @@ main :is(button,a,summary,input,select,textarea), dialog :is(button,a,summary,in
   background: var(--bet-accent);
 }
 .project-sidebar nav button[aria-current]:focus-visible { outline-color: white; outline-offset: -4px; }
-.project-sidebar nav button:not([aria-current]):hover { background: var(--bet-accent-soft); color: var(--bet-accent); }
+.project-sidebar nav > button:enabled:hover, .project-sidebar nav > .contents > button:not([aria-current]):hover,
+.sidebar-utilities > button:hover { background: var(--bet-accent-soft); color: var(--bet-accent); }
 .project-sidebar #tracker-menu > div:last-child { border-color: var(--bet-border); padding: .625rem; }
 @media (min-width: 48rem) {
   .project-sidebar { width: 14rem; }
@@ -348,7 +401,7 @@ main :is(button,a,summary,input,select,textarea), dialog :is(button,a,summary,in
 }
 @media (width < 48rem) {
   .nav-group { margin: .25rem .375rem 0; }
-  .project-sidebar nav button { padding: .375rem; }
+  .project-sidebar nav > button, .project-sidebar nav > .contents > button { padding: .375rem; }
 }
 .book-actions {
   display: flex;

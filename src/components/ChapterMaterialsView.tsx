@@ -88,7 +88,7 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
     {!draft && chapters.length > 0 && <p className="max-w-[65ch] text-sm text-gray-700">{editable
       ? 'Choose a chapter to add figures or tables and record their permissions.'
       : 'Choose a chapter to view its figures, tables and permission records.'}</p>}
-    {chapters.length === 0 ? <p>Add a chapter before uploading materials.</p> :
+    {chapters.length === 0 ? <p>Add a chapter before uploading materials.</p> : draft &&
       <div className="flex flex-wrap items-end gap-3">
         <label className="block min-w-0 max-w-md flex-[1_1_16rem] text-sm font-semibold">Chapter
           <select className="mt-1 block w-full min-w-0 truncate rounded-md border border-gray-300 p-2" value={draft?.id ?? ''} disabled={busy} onChange={e => select(e.target.value)}>
@@ -96,7 +96,7 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
             {chapters.map(chapter => <option key={chapter.id} value={chapter.id}>{chapter.id}: {chapter.title}</option>)}
           </select>
         </label>
-        {draft && <button type="button" className="px-1 py-2 text-sm font-medium text-accent underline underline-offset-2" disabled={busy} onClick={() => select(draft.id)}>Reload chapter records</button>}
+        <button type="button" className="px-1 py-2 text-sm font-medium text-accent underline underline-offset-2" disabled={busy} onClick={() => select(draft.id)}>Reload chapter records</button>
       </div>}
     {!draft && chapters.length > 0 && <section className="space-y-3" aria-labelledby="rights-index">
       <h2 id="rights-index" className="text-lg font-semibold">Permissions by chapter</h2>
@@ -110,7 +110,9 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
       {visible.length === 0 ? <p>No chapters match. Clear the search or filter.</p> :
         <div className="overflow-x-auto rounded-lg border bg-white"><table ref={index} className="rights-index w-full text-left text-sm">
           <thead><tr><th>Chapter</th><th>Item permissions</th><th>Declarations</th></tr></thead>
-          <tbody>{visible.map(chapter => <tr key={chapter.id}>
+          <tbody>{visible.map(chapter => <tr key={chapter.id} className="cursor-pointer hover:bg-gray-50" onClick={event => {
+            if (!(event.target as Element).closest('button')) void select(chapter.id, true);
+          }}>
             <th scope="row"><button data-chapter={chapter.id} className="text-left text-accent underline" type="button" onClick={() => select(chapter.id,true)}>{chapter.id} · {chapter.title}</button></th>
             <td>{chapter.materials?.length ? chapter.materials.map(item => <div key={item.id}>
               {item.label} · <span className={['granted','not-required'].includes(item.permissionStatus) ? '' : 'font-semibold'}>{permissionStatuses[item.permissionStatus]}</span>

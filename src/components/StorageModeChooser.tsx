@@ -20,6 +20,7 @@ export type LocalProjectSetupPlan =
 
 interface StorageModeChooserProps {
   previousEditor?: string;
+  themeControl?: React.ReactNode;
   busy: boolean;
   message: string;
   error: string | null;
@@ -33,6 +34,7 @@ interface StorageModeChooserProps {
 
 export function StorageModeChooser({
   previousEditor,
+  themeControl,
   busy,
   message,
   error,
@@ -176,13 +178,14 @@ export function StorageModeChooser({
         <div className="mb-2 flex items-center gap-2.5 text-sm font-normal text-gray-600">
           <BookOpen className="h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />
           Book Editorial Tracker
+          {themeControl && <div className="ml-auto">{themeControl}</div>}
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:px-7">
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Book projects</h1>
 
         <div className="mt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Your name for the edit history</label>
+            <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Editor's name <span className="text-xs font-normal text-gray-600">(for the edit history)</span></label>
             <span className="text-xs font-normal text-gray-600">Step 1 · Required first</span>
           </div>
           <input ref={nameInput} id="project-editor-name" autoComplete="off" maxLength={80} value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Enter your name (e.g. Ali)" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
@@ -198,32 +201,34 @@ export function StorageModeChooser({
           {nameError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">Enter your name above before opening a project.</p>}
         </div>
 
-        <div className="mt-4 border-t border-gray-200 pt-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-base font-medium text-gray-900">Open a Tracker project</h2>
-            {!label && <span className="text-xs text-gray-600">Enter your name above first</span>}
-          </div>
+        </div>
+        <div className="project-actions mt-4 divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white px-5 sm:px-7">
+        <details name="book-projects" open>
+          <summary>Open project</summary>
+          {!label && <span className="text-xs text-gray-600">Enter your name above first</span>}
         {recent.length > 0 && <section aria-labelledby="recent-heading" className="mt-3">
           <h3 id="recent-heading" className="text-sm font-normal text-gray-600">Recent projects</h3>
-          <ul className="mt-2 grid gap-1 sm:grid-cols-3">
+          <ul className="mt-2 divide-y divide-gray-200">
             {recent.map(item => <li key={item.token}>
               <button type="button" disabled={busyWithSetup}
                 onClick={() => openProject(item.mode === 'shared' ? onOpenSharedProject : onOpenLocalProject, item.token)}
-                className="flex w-full flex-wrap items-center justify-between gap-1 rounded-lg border border-gray-200 px-2 py-2 text-left text-sm text-indigo-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-600">
-                <span className="min-w-0 break-all">{item.name}{item.folder && <span className="block text-xs text-gray-600">{item.folder}</span>}</span>
+                className="flex w-full items-center justify-between gap-2 py-2 text-left text-sm text-indigo-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-600">
+                <span className="min-w-0 truncate" title={[item.name, item.folder].filter(Boolean).join(' · ')}>{item.name}{item.folder && <span className="text-gray-600"> · {item.folder}</span>}</span>
                 <span className="shrink-0 text-xs text-gray-600">{item.mode === 'shared' ? 'Shared' : 'Local'}</span>
               </button>
             </li>)}
           </ul>
         </section>}
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className={`rounded-lg px-4 py-2 text-sm font-medium ${label ? 'bg-indigo-700 text-white hover:bg-indigo-800' : 'border border-gray-300 text-gray-800 hover:bg-gray-50'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-indigo-50 disabled:text-indigo-800`}>Open local project</button>
-          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
+        <div className="mt-2 divide-y divide-gray-200 border-y border-gray-200">
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="block w-full py-3 text-left text-sm font-medium text-accent hover:bg-gray-50 disabled:text-gray-500">Open local project</button>
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="block w-full py-3 text-left text-sm font-medium text-accent hover:bg-gray-50 disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
         </div>
         <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Detected Google Drive projects open read-only. For any synced folder, wait for sync and edit a separate local copy. Agree with your co-editors who will edit next.</p>
-        </div>
+        </details>
 
-        <form className="mt-4 border-t border-gray-200 pt-3" onSubmit={event => event.preventDefault()}>
+        <details name="book-projects">
+          <summary>Start a new book / Import an existing book</summary>
+          <form className="mt-3" onSubmit={event => event.preventDefault()}>
           <div className="mb-3 flex flex-wrap gap-2">
             {([{ label: 'Start a new book', importMode: false }, { label: 'Import an existing book', importMode: true }]).map(({ label, importMode }) => (
               <button key={label} type="button" aria-pressed={forImport === importMode} disabled={busyWithSetup} onClick={() => {
@@ -289,8 +294,9 @@ export function StorageModeChooser({
           </section>}
           {setupError && !error && <p role="alert" className="mt-3 text-sm text-red-700">{setupError}</p>}
         </form>
-        <section className="mt-4 border-t border-gray-200 pt-5" aria-labelledby="restore-backup-heading">
-          <h2 id="restore-backup-heading" className="text-base font-medium text-gray-900">Restore from JSON backup</h2>
+        </details>
+        <details name="book-projects" aria-labelledby="restore-backup-heading">
+          <summary id="restore-backup-heading">Restore from JSON backup</summary>
           <p className="mt-1 text-sm text-gray-600">Review a Tracker JSON backup, then save it as a new project copy. Choose a new local filename ending in .betp.json. Existing projects stay unchanged.</p>
           <input ref={backupInput} type="file" accept=".json,application/json" hidden aria-label="Choose Tracker JSON backup" disabled={busyWithSetup} onChange={event => { void previewBackup(event.target.files?.[0]); event.currentTarget.value = ''; }} />
           <button type="button" disabled={busyWithSetup} ref={backupButton} onClick={() => backupInput.current?.click()} className="mt-3 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:text-gray-500">{backupBusy && !backupPreview ? 'Reviewing backup…' : 'Choose JSON backup…'}</button>
@@ -306,8 +312,10 @@ export function StorageModeChooser({
             <button type="button" disabled={busyWithSetup} onClick={() => { setBackupPreview(null); setBackupError(''); backupButton.current?.focus(); }} className="ml-2 rounded-lg px-3 py-2 font-medium hover:bg-gray-200 disabled:text-gray-500">Cancel</button>
           </div>}
           {backupError && <p role="alert" className="mt-3 text-sm text-red-700">{backupError}</p>}
-        </section>
-        <CompareCopies />
+        </details>
+        <CompareCopies landing />
+        </div>
+        <div>
         <p role="status" className={busyWithSetup || message ? 'mt-4 text-sm text-gray-700' : 'sr-only'}>{busy ? 'Working on your project…' : message}</p>
         {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
         </div>

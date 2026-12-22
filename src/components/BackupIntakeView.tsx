@@ -81,6 +81,7 @@ export function BackupIntakeView({
   onProjectSetupFocusHandled,
 }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const [showIncoming, setShowIncoming] = useState(projectSetupFocus === 'incoming');
   const importCsvButton = useRef<HTMLButtonElement>(null);
   const restoreJsonButton = useRef<HTMLButtonElement>(null);
   const scanProjectButton = useRef<HTMLButtonElement>(null);
@@ -132,12 +133,19 @@ export function BackupIntakeView({
   }, [chapters, projectScan]);
 
   useEffect(() => {
-    if (projectSetupFocus === 'import-csv-json') importCsvButton.current?.focus();
-    else if (projectSetupFocus === 'restore-json') restoreJsonButton.current?.focus();
-    else if (projectSetupFocus === 'scan-folder') scanProjectButton.current?.focus();
-    else if (projectSetupFocus === 'incoming') document.getElementById('incoming-picker')?.focus();
-    if (projectSetupFocus) onProjectSetupFocusHandled?.();
-  }, [projectSetupFocus, onProjectSetupFocusHandled]);
+    if (!projectSetupFocus) return;
+    if (projectSetupFocus === 'incoming' && !showIncoming) {
+      setShowIncoming(true);
+      return;
+    }
+    const target = projectSetupFocus === 'incoming' ? document.getElementById('incoming-picker')
+      : projectSetupFocus === 'scan-folder' ? scanProjectButton.current
+      : projectSetupFocus === 'restore-json' ? restoreJsonButton.current : importCsvButton.current;
+    const disclosure = target?.closest('details');
+    if (disclosure) disclosure.open = true;
+    target?.focus();
+    onProjectSetupFocusHandled?.();
+  }, [showIncoming, projectSetupFocus, onProjectSetupFocusHandled]);
 
   const chooseImport = (kind: 'csv' | 'json') => {
     if (!input.current) return;
@@ -364,7 +372,7 @@ export function BackupIntakeView({
   return <div className="mx-auto max-w-5xl p-4 sm:p-6">
     <h1 className="text-2xl font-semibold text-gray-900">Backups & intake</h1>
     <CompareCopies />
-    {revision !== undefined && typeof window !== 'undefined' && window.editorialTracker?.chooseIntakeFolder && <AssistedIntake chapters={chapters} revision={revision} canEdit={canEdit} busy={busy} actor={userEmail} apply={onApplyProject} onViewChapters={onViewChapters} />}
+    {showIncoming && revision !== undefined && typeof window !== 'undefined' && window.editorialTracker?.chooseIntakeFolder && <AssistedIntake chapters={chapters} revision={revision} canEdit={canEdit} busy={busy} actor={userEmail} apply={onApplyProject} onViewChapters={onViewChapters} />}
     <p className="mt-2 max-w-[72ch] text-sm text-gray-600">Exports use Save As. Imports preview first and never overwrite existing chapters or source documents.</p>
     <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold text-gray-900">Backup and chapter export</h2>
@@ -384,8 +392,8 @@ export function BackupIntakeView({
       </section>}
     </div>
     {canEdit && <>
-      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="font-semibold text-gray-900">Import chapters</h2>
+      <details className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
+        <summary className="cursor-pointer font-semibold text-gray-900">Import chapters</summary>
         <p className="mt-1 max-w-[72ch] text-sm text-gray-600">Choose CSV or JSON, preview new and unchanged IDs, then add only the new chapters.</p>
         <p className="mt-1 max-w-[72ch] text-sm text-gray-700 text-pretty">Publisher acceptance, submission, requirements checks, production clearance and proofs belong to the source book. Record those decisions separately in this project. To recover the full book record, open a copy of its portable project file.</p>
         <input ref={input} type="file" className="hidden" onChange={selectImport} />
@@ -394,12 +402,12 @@ export function BackupIntakeView({
           <button ref={restoreJsonButton} disabled={busy} onClick={() => chooseImport('json')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Import chapters from JSON backup</button>
           <button disabled={busy} onClick={saveTemplate} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Download chapter-list template</button>
         </div>
-      </div>
-      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="font-semibold text-gray-900">Import existing project</h2>
+      </details>
+      <details className="mt-4 rounded-xl border border-slate-200 bg-white p-5">
+        <summary className="cursor-pointer font-semibold text-gray-900">Import existing project</summary>
         <p className="mt-1 max-w-[72ch] text-sm text-gray-600">Choose the book folder or its 02 Chapters folder. The scan reads names, sizes and dates only. Confirm stages yourself. Folder names cannot establish dispatch, rights or approval.</p>
         {!projectPlan && <button ref={scanProjectButton} disabled={busy} onClick={scanProject} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Choose project folder</button>}
-      </div>
+      </details>
     </>}
     {canEdit && project && (
       <details className="mt-4 rounded-xl border border-slate-200 bg-white px-5 py-4 group">

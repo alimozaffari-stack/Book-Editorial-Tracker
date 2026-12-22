@@ -36,7 +36,12 @@ test('storage chooser offers local and shared files without cloud account setup'
   );
   assert.match(html, /Choose project folder/);
   assert.match(html, /Start a new book/);
-  assert.match(html, /Open a Tracker project/);
+  const groups = [...html.matchAll(/<details([^>]*name="book-projects"[^>]*)>\s*<summary[^>]*>([^<]+)<\/summary>/g)];
+  assert.deepEqual(groups.map(match => match[2]), [
+    'Open project', 'Start a new book / Import an existing book', 'Restore from JSON backup', 'Compare project copies',
+  ]);
+  assert.deepEqual(groups.map(match => /\bopen\b/.test(match[1])), [true, false, false, false]);
+  assert.ok(html.indexOf('id="project-editor-name"') < html.indexOf('<details'));
   assert.match(html, /Import an existing book/);
   assert.doesNotMatch(html, />Create project</);
   assert.match(html, /Open local project/);
@@ -62,7 +67,7 @@ test('storage chooser uses one labeled editor name for all project actions', () 
   );
 
   assert.equal((html.match(/id="project-editor-name"/g) ?? []).length, 1);
-  assert.match(html, /<label for="project-editor-name"[^>]*>Your name for the edit history<\/label>/);
+  assert.match(html, /<label for="project-editor-name"[^>]*>Editor&#x27;s name <span[^>]+>\(for the edit history\)<\/span><\/label>/);
   assert.match(html, /id="project-editor-name"[^>]*maxlength="80"/i);
   assert.match(html, /aria-describedby="project-editor-help"/);
 });

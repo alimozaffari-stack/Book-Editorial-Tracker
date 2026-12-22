@@ -332,7 +332,7 @@ async function gateEditorial() {
       {...createChapter({id:'CH02',title:'Approved',contributorName:'Other'}),submissions:[],editorialWorkStatus:'settled',publisherManuscriptAcceptance:'accepted'}]});
   fs.mkdirSync(path.join(bookDir,'mail'));writeNew(path.join(bookDir,'mail','receipt.eml'),'Subject: Revision request\r\n\r\nSynthetic test only.');writeNew(file,seed);writeNew(shared,seed);
   let a=await launch('profile');
-  const open=async()=>{await enter(a,'#project-editor-name','Reviewer');await click(a,path.basename(file));await click(a,'Tasks & reports');};
+  const open=async()=>{await enter(a,'#project-editor-name','Reviewer');await click(a,path.basename(file));await click(a,'Dashboard');};
   const has=text=>waitFor(()=>a.evaluate('document.body.innerText.includes('+JSON.stringify(text)+')'),text,6500);
   const close=async()=>{await a.evaluate("document.querySelector('dialog[open] header button[data-return]').click()");await waitFor(()=>a.evaluate("!document.querySelector('dialog[open]')"),'close');};
   const save=async(text,name)=>{
@@ -355,7 +355,8 @@ async function gateEditorial() {
   await close();
   await waitFor(()=>a.evaluate("document.activeElement.innerText==='Project status brief'"),'focus restored');
   pass('cancel, both exports, publisher checklist and keyboard return');
-  await click(a,'Correspondence');await has('Record sent message');
+  await click(a,'Tasks & reports');
+  await click(a,'Correspondence');await has('Record sent message');await has('Back to Tasks');
   assert.ok(!await a.evaluate("document.body.innerText.includes('Incoming query')"));
   const q='dialog[open]';
   const ev=code=>a.evaluate("(()=>{const d=document.querySelector('dialog[open]');"+code+"})()");

@@ -24,9 +24,16 @@ const project:ProjectState={name:'Fictional',generationId:'test-project',started
 const chapter=createChapter({id:'CH01',title:'Fictional',contributorName:'Example'});
 
 test('Dashboard readiness links directly to its keyboard-focusable publisher review heading', () => {
-  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} project={project} publisherReview={{events:[], revision:1}} onViewChapters={()=>{}} onOpenChapter={()=>{}} />);
+  const html = renderToStaticMarkup(<Dashboard chapters={[chapter]} project={project} publisherReview={{events:[], revision:1}} onOpenChapter={()=>{}} />);
   assert.match(html, /Publisher readiness<\/h2><a href="#publisher-review"/);
   assert.match(html, /<h2 id="publisher-review" tabindex="-1"/i);
+  assert.match(html, /<details class="[^"]+"><summary[^>]*>Publisher review &amp; Volume production/);
+  const handoff = renderToStaticMarkup(<Dashboard chapters={[chapter]} project={project}
+    publisherReview={{events:[], revision:1}} handoffRequest={{action:'publisher-review'}}
+    onOpenChapter={()=>{}} onIncoming={()=>{}} />);
+  assert.match(handoff, /<details open=""[^>]*><summary[^>]*>Publisher review &amp; Volume production/);
+  assert.match(handoff, />Assisted chapter intake<\/button>/);
+  assert.doesNotMatch(handoff, />(Compile Manuscript|Correspondence|Open Tasks &amp; reports|View chapters)<\/button>/);
 });
 
 test('recording an external submission allows incomplete evidence and labels it in review history', () => {
@@ -96,7 +103,7 @@ test('publisher compiler shows the full approved roster and blocks saving when a
   assert.match(html, /P02 · Fictional — File pending/);
   assert.match(html, /P03: Fictional<\/span> · Under revision/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*?Save publisher manuscript as Word/);
-  const dashboard = renderToStaticMarkup(<Dashboard chapters={rows} onOpenChapter={() => {}} onViewChapters={() => {}} />);
+  const dashboard = renderToStaticMarkup(<Dashboard chapters={rows} onOpenChapter={() => {}} />);
   assert.match(dashboard, /2 accepted for publisher manuscript/);
 });
 const row=(status:string,file='',sha='')=>`${readinessTemplate}1,test-project,CH01,Example,${status},${file},${sha}\n`;
@@ -104,7 +111,7 @@ test('readiness is independent from worklist and production stage; pending and l
  const settled={...chapter,editorialWorkScope:'contributor' as const,editorialWorkStatus:'settled' as const,publisherManuscriptAcceptance:'accepted' as const};
  const ready={...chapter,id:'CH02',publisherManuscriptAcceptance:'accepted' as const};
  const linked={...chapter,id:'CH03',publisherManuscriptAcceptance:'accepted' as const,manuscriptReadyFile:'chapters/final.docx',manuscriptReadyFileSha256:'a'.repeat(64)};
- const html=renderToStaticMarkup(<Dashboard chapters={[settled,ready,linked]} onOpenChapter={()=>{}} onViewChapters={()=>{}} />);
+ const html=renderToStaticMarkup(<Dashboard chapters={[settled,ready,linked]} onOpenChapter={()=>{}} />);
  assert.match(html,/Publisher readiness/);assert.match(html,/2 approved Word files to link/);assert.match(html,/file reference recorded/i);assert.equal(settled.manuscriptReadiness,undefined);
  assert.equal(isSafeChapterMetadata(linked),true);assert.equal(isSafeChapterMetadata({...linked,manuscriptReadiness:'not-ready'}),true);assert.equal(isSafeChapterMetadata({...linked,manuscriptReadyFile:'../private.docx'}),false);
 });
@@ -117,7 +124,7 @@ test('dashboard keeps settled, explicit readiness and submission history separat
   {...chapter,id:'CH00',editorialWorkScope:'introduction' as const,editorialWorkStatus:'not-started' as const},
  ];
  const before=JSON.stringify(entries);
- const html=renderToStaticMarkup(<Dashboard chapters={entries} onOpenChapter={()=>{}} onViewChapters={()=>{}} />);
+ const html=renderToStaticMarkup(<Dashboard chapters={entries} onOpenChapter={()=>{}} />);
  assert.match(html,/including the introduction/);assert.match(html,/Editorial work<\/h2>/);
  assert.match(html,/1 accepted for publisher manuscript/);
  assert.match(html,/Review publisher readiness for CH03: Fictional[^<]*[^]*?Fictional<\/button><p[^>]*>Acceptance needed/);

@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { projectOverview } from '../domain/projectOverview';
 import { ProjectOverview } from './ProjectOverview';
-import { allTasks, chapterTasks, type TaskReportCategory } from '../domain/remainingTasks';
+import { chapterTasks, type TaskReportCategory } from '../domain/remainingTasks';
 import { TriangleAlert } from 'lucide-react';
 import type { Chapter, ProjectState } from '../types';
 import { deriveChapterProgress, orderedStageCounts } from '../domain/chapterProgress';
@@ -24,13 +24,12 @@ interface DashboardProps {
   handoffRequest?: ProductionHandoffRequest;
   returnToProofs?: ReturnToChapterProofs;
   onOpenChapter: (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => void;
-  onViewChapters: () => void;
+  onIncoming?: () => void;
   onReport?: (category: TaskReportCategory) => void;
-  onOpenCompiler?: (trigger?: HTMLElement | null) => void;
 }
 
 export function Dashboard({ chapters, project, bookTools, publisherReview, proofReview, handoffRequest, returnToProofs,
-  onOpenChapter, onViewChapters, onReport, onOpenCompiler }: DashboardProps) {
+  onOpenChapter, onIncoming, onReport }: DashboardProps) {
   const progress = chapters.map(chapter => ({ chapter, ...deriveChapterProgress(chapter) }));
   const overview = projectOverview(chapters);
   const { eligible, underRevision, needsAcceptance } = overview;
@@ -47,6 +46,11 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
   const stages = orderedStageCounts(progress.map(item => item.currentStage));
   const showPublisherAction = handoffRequest?.action === 'submission' || handoffRequest?.action === 'publisher-review';
   const canRecord = Boolean(publisherReview?.onRecord);
+
+  const production = useRef<HTMLDetailsElement>(null);
+  useLayoutEffect(() => {
+    if (handoffRequest && production.current) production.current.open = true;
+  }, [handoffRequest]);
 
   useEffect(() => {
     if (handoffRequest?.action === 'publisher-review' || (handoffRequest?.action === 'submission' && !canRecord)) {
@@ -94,8 +98,12 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
   ));
 
   const jumpToReview = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    const heading = document.getElementById('publisher-review');
-    if (heading) { event.preventDefault(); heading.focus({preventScroll:true}); heading.scrollIntoView({block:'start'}); }
+    const heading = document.getElementById(event.currentTarget.hash.slice(1));
+    if (!heading || !production.current) return;
+    event.preventDefault();
+    production.current.open = true;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
   };
   const link = 'text-left font-medium text-accent underline underline-offset-4 hover:text-accent-hover';
     const workRows = (rows: Chapter[]) => rows.map(c => <li key={c.id} className="grid gap-1 border-b border-gray-200 py-2 lg:py-4 sm:grid-cols-[5rem_1fr]">
@@ -106,9 +114,8 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
       <header className="space-y-4 border-b border-gray-200 pb-5">
         <h1 className="text-2xl lg:text-3xl font-semibold">{project?.name || 'Dashboard'}</h1>
         <div role="group" aria-label="Book actions" className="book-actions">
+          {onIncoming && <button type="button" disabled={!chapters.length} onClick={onIncoming}>Assisted chapter intake</button>}
           {bookTools}
-          <button type="button" onClick={onViewChapters}>{chapters.length ? 'View chapters' : 'Go to chapters'}</button>
-          {onReport && <button type="button" onClick={()=>onReport(allTasks)}>Open Tasks &amp; reports</button>}
         </div>
       </header>
       <div className="dashboard-columns">
@@ -123,10 +130,7 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
         <section aria-label="Publisher readiness" className="readiness"><div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <h2 className="text-xl font-semibold">Publisher readiness</h2>
             {project && publisherReview && <a href="#publisher-review" className={link} onClick={jumpToReview}>Publisher review</a>}
-            {project && proofReview && <a href="#volume-production" className={link} onClick={event => {
-              const heading = document.getElementById('volume-production');
-              if (heading) { event.preventDefault(); heading.focus({preventScroll:true}); heading.scrollIntoView({block:'start'}); }
-            }}>Volume production</a>}
+            {project && proofReview && <a href="#volume-production" className={link} onClick={jumpToReview}>Volume production</a>}
           </div>
           <p className="text-lg font-semibold">{eligible.length} accepted for publisher manuscript</p>
           {eligible.length===1 && <ul>{readinessRows(eligible, true)}</ul>}
@@ -139,7 +143,6 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
             <summary className="cursor-pointer text-accent">Acceptance needed · {needsAcceptance.length}</summary>
             <ul>{readinessRows(needsAcceptance)}</ul>
           </details>
-          {onOpenCompiler && <button className="rounded bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50" disabled={!chapters.length} onClick={e=>onOpenCompiler(e.currentTarget)}>Compile Manuscript</button>}
           {eligible.length>1 && overview.missingReferences.length>0 && <div>
             <h3 className="mb-2 text-sm font-semibold">{overview.missingReferences.length} approved Word {overview.missingReferences.length === 1 ? 'file' : 'files'} to link</h3>
             <ul className="space-y-3">{readinessRows(overview.missingReferences)}</ul>
@@ -147,17 +150,23 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
           {eligible.length>1 && overview.references.length>0 && <details><summary className="cursor-pointer text-accent">View chapters with file references</summary><ul>{readinessRows(overview.references, true)}</ul></details>}
         </section>
       </div>
-      <div className="dashboard-columns production-pair">
+      {project && (publisherReview || proofReview) && <details ref={production} open={Boolean(handoffRequest)} className="border-t border-gray-200 pt-3">
+        <summary className="font-semibold text-accent">Publisher review &amp; Volume production</summary>
+        <div className="dashboard-columns production-pair mt-4">
       {project && publisherReview && <PublisherReview key={`publisher-${project.generationId}`} {...publisherReview} chapters={chapters}
         openEntry={handoffRequest?.action === 'submission' ? handoffRequest : undefined} returnToProofs={showPublisherAction ? returnToProofs : undefined}
         onOpenChapter={onOpenChapter} />}
       {project && proofReview && <VolumeProduction key={`production-${project.generationId}`} {...proofReview} chapters={chapters} onOpenChapter={onOpenChapter}
         openEntry={!showPublisherAction ? handoffRequest : undefined} returnToProofs={!showPublisherAction ? returnToProofs : undefined} />}
-      </div>
-      <div className="dashboard-columns border-t border-gray-200 pt-6"><section><h2 className="text-xl font-semibold">Chapter stages</h2><p className="mt-1 text-sm text-gray-600">{chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} in total</p>
+        </div>
+      </details>}
+      <details className="border-t border-gray-200 pt-3">
+        <summary className="font-semibold text-accent">Chapter stages &amp; Recorded milestones</summary>
+      <div className="dashboard-columns pt-4"><section><h2 className="text-xl font-semibold">Chapter stages</h2><p className="mt-1 text-sm text-gray-600">{chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'} in total</p>
         <dl className="mt-4 max-w-3xl space-y-3">{[...stages].map(([label,n])=><div className="grid grid-cols-[minmax(7rem,1fr)_minmax(3rem,2fr)_4rem] items-center gap-3 text-sm" key={label}><dt>{label}</dt><dd aria-hidden="true" className="h-2 rounded bg-accent-soft"><div className="h-full rounded bg-accent" style={{width:(100*n/chapters.length)+'%'}} /></dd><dd>{n} · {Math.round(100*n/chapters.length)}%</dd></div>)}</dl></section>
         <section><h2 className="text-lg font-semibold">Recorded milestones</h2>{flagged.length?<ul>{attentionRows}</ul>:<p className="mt-2 text-sm">{chapters.length?'No conflicts found.':'Add or import chapters to begin.'}</p>}</section></div>
-      <details className="border-t border-gray-200 pt-3"><summary className="cursor-pointer text-accent">View project statistics</summary><ProjectOverview compact overview={overview} onReport={onReport} onOpenCompiler={chapters.length?onOpenCompiler:undefined}/><p className="my-3 text-sm">Recorded words · {wordCounts.length?totalWords.toLocaleString():'Unavailable'}　 Average per counted chapter · {averageWords?.toLocaleString() ?? 'Unavailable'}</p><ProgressCharts stages={stages} total={chapters.length}/></details>
+      <details className="border-t border-gray-200 pt-3"><summary className="cursor-pointer text-accent">View project statistics</summary><ProjectOverview compact overview={overview} onReport={onReport}/><p className="my-3 text-sm">Recorded words · {wordCounts.length?totalWords.toLocaleString():'Unavailable'}　 Average per counted chapter · {averageWords?.toLocaleString() ?? 'Unavailable'}</p><ProgressCharts stages={stages} total={chapters.length}/></details>
+      </details>
     </div>;
 
 }

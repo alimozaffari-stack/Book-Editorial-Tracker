@@ -24,7 +24,7 @@ test('dashboard separates reviewed work from unclassified and introduction', () 
     {...chapter(),id:'CH00',editorialWorkScope:'introduction' as const,editorialWorkStatus:'not-started' as const},
     {...chapter(),id:'CH03'},
   ];
-  const html=renderToStaticMarkup(<Dashboard chapters={entries} onOpenChapter={()=>{}} onViewChapters={()=>{}} />);
+  const html=renderToStaticMarkup(<Dashboard chapters={entries} onOpenChapter={()=>{}} />);
   const visibleWork = html.split('aria-label="Publisher readiness"')[0];
   assert.match(visibleWork, /Editorial work<\/h2>/);
   assert.match(visibleWork, /1 contributor chapter marked settled/);

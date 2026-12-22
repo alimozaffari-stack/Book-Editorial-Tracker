@@ -156,7 +156,7 @@ test('legacy book keeps editorial counts and has no publisher acceptance until r
   assert.equal(o.missingReferences.length, 0);
   assert.equal(o.productionChecks.length, 12);
   const rendered = [
-    renderToStaticMarkup(<Dashboard chapters={fixture} onOpenChapter={() => {}} onViewChapters={() => {}}/>),
+    renderToStaticMarkup(<Dashboard chapters={fixture} onOpenChapter={() => {}}/>),
     renderToStaticMarkup(<TasksView chapters={fixture}/>),
     renderToStaticMarkup(<CompileManuscriptModal chapters={fixture} projectName="Fictional" onClose={() => {}}/>),
   ];
