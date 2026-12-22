@@ -155,6 +155,7 @@ async function gateMaterials() {
   const edit=async()=>{
     await waitFor(()=>a.evaluate("!!document.querySelector('button[aria-label=\"Edit CH01\"]')"),'chapter');
     await a.evaluate("document.querySelector('button[aria-label=\"Edit CH01\"]').click()");
+    await click(a,'Expand');
     await click(a,'Figures & permissions');await has('Photos, figures and tables');
   };
   await edit();
@@ -191,12 +192,16 @@ async function gateMaterials() {
   await has('Permissions by chapter');
   await has('Figure 1 · Granted');
   await click(a,'CH01 ·');
+  await has('Materials & Bio');
+  await a.evaluate("document.querySelector('.chapter-peek [data-peek-close]').click()");
+  await waitFor(()=>a.evaluate("document.activeElement.dataset.chapter==='CH01'"),'peek return focus');
+  await click(a,'Manage materials');
   await has('Back to permissions by chapter');
   await delay(180);
   await waitFor(()=>a.evaluate("document.activeElement.innerText==='Back to permissions by chapter'"),'permissions return focus');
   await click(a,'Back to permissions by chapter');
   await waitFor(()=>a.evaluate("document.activeElement.dataset.chapter==='CH01'"),'chapter link focus');
-  await choose('section[aria-labelledby=materials-view-title] select','CH01');
+  await click(a,'Manage materials');
   await has('Figure 1');
   assert.equal(await a.evaluate("document.querySelector('section[aria-labelledby=materials-view-title] textarea[maxlength=\"4000\"]').value"),'Harbour at dusk');
   await click(a,'Backups & intake');await compare(shared,file);await has('1 changed');
@@ -282,6 +287,7 @@ async function workflowPolish() {
   pass('Previous identity requires opt-in and remains editable for the next book');
   await click(a,'Chapters');
   await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
+  await click(a,'Expand');
   await click(a,'Publisher readiness');await has('Go to publisher feedback');
   await delay(200);await image('readiness');
   await click(a,'Reopen for revision');
@@ -290,6 +296,7 @@ async function workflowPolish() {
   await click(a,'Back to Chapters');await click(a,'Discard changes');
   assert.equal(fs.readFileSync(second,'utf8'),seed);
   await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
+  await click(a,'Expand');
   await click(a,'Publisher readiness');await click(a,'Go to publisher feedback');
   await has('Back to CH01 publisher readiness');
   await waitFor(()=>a.evaluate("document.activeElement.innerText==='Record publisher feedback'"),'feedback focus');
@@ -528,6 +535,28 @@ async function gateEditorial() {
   const beforeHandoff = fs.readFileSync(file);
   await click(a,'Chapters');
   await a.evaluate("document.querySelector('button[aria-label=\"Edit CH01\"]').click()");
+  await has('1 of 2');
+  await enter(a,'.chapter-peek textarea','Unsaved test note');
+  for (const action of ['Next →', 'Expand', 'Close']) {
+    await a.evaluate(`[...document.querySelectorAll('.chapter-peek header button')].find(b=>b.innerText===${JSON.stringify(action)}).click()`);
+    await has('Discard unsaved changes to this chapter?');
+    await click(a,'Go back');
+    assert.equal(await a.evaluate("document.querySelector('.chapter-peek textarea').value"),'Unsaved test note');
+  }
+  await a.evaluate("document.querySelector('button[aria-label=\"Edit CH02\"]').click()");
+  await has('Discard unsaved changes to this chapter?');
+  await click(a,'Discard changes');
+  await has('2 of 2');
+  await a.evaluate("[...document.querySelectorAll('.chapter-peek button')].find(b=>b.innerText==='Correspondence').click()");
+  await has('Back to chapter');
+  assert.ok(await a.evaluate("document.querySelector('dialog[open] select').selectedOptions[0].innerText.startsWith('CH02')"));
+  await close();
+  await click(a,'← Prev'); await has('1 of 2');
+  await click(a,'Next →'); await has('2 of 2');
+  await click(a,'← Prev'); await has('1 of 2');
+  await click(a,'Stage & rounds');
+  await click(a,'Expand');
+  await waitFor(()=>a.evaluate("document.querySelector('dialog[open] button[aria-current=true]')?.innerText==='Stage history'"),'expand active section');
   const chapterSelect = (selector,value) => ev("const s=d.querySelector("+JSON.stringify(selector)+");if(!s.getClientRects().length)throw Error('Hidden control');s.value="+JSON.stringify(value)+";s.dispatchEvent(new Event('change',{bubbles:true}))");
   await click(a,'Finalisation');
   await chapterSelect('select[name=imageListRequirement]','required');
@@ -558,6 +587,7 @@ async function gateEditorial() {
   assert.deepEqual(fs.readFileSync(file),beforeHandoff);
   pass('Chapter dialog protects Complete and restores saved required terms on reversal without changing disk');
   await a.evaluate("document.querySelector('button[aria-label=\"Edit CH01\"]').click()");
+  await click(a,'Expand');
   await click(a,'Publisher review');
   await click(a,'Record first submission…');
   await has('Back to CH01 publisher review');
@@ -903,6 +933,7 @@ async function lostOwnership() {
     })()`);
     await waitFor(()=>a.evaluate(`(document.documentElement.dataset.appearance||'warm')==='${theme}'`),'appearance');
     await a.evaluate('document.querySelector(\'button[aria-label="Edit CH01"]\').click()');
+    await click(a,'Expand');
     const title='#chapter-form input[name=title]';
     await click(a,'Stage history');
     if(scenario==='intake') {

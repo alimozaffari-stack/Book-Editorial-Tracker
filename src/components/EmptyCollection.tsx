@@ -3,7 +3,8 @@ import type { Chapter } from '../types';
 
 export type CollectionActions = {
   chapters: Chapter[];
-  onEditEntry?: (chapter: Chapter, trigger: HTMLElement) => void;
+  editable?: boolean;
+  onEditEntry?: (chapter: Chapter, trigger: HTMLElement, list?: Chapter[]) => void;
   onViewChapters?: () => void;
 };
 
@@ -20,7 +21,7 @@ export function EmptyCollection({ chapters, onEditEntry, onViewChapters, kind }:
         </select>
       </label>
       <button disabled={!selected} className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-        onClick={e => selected && onEditEntry(selected, e.currentTarget)}>Add {kind === 'bio' ? 'a bio' : 'an abstract'}</button>
+        onClick={e => selected && onEditEntry(selected, e.currentTarget, chapters)}>Add {kind === 'bio' ? 'a bio' : 'an abstract'}</button>
     </div> : !chapters.length && onViewChapters ? <button className="text-accent underline" onClick={onViewChapters}>Go to Chapters</button>
       : <p className="text-sm text-gray-600">Open the project for editing to add {kind === 'bio' ? 'a bio' : 'an abstract'}.</p>}
   </div>;

@@ -20,7 +20,7 @@ export interface EditorialAccess {
   pick?: () => Promise<string | undefined>;
   exportFile: (name: string, text: string, mime: string) => Promise<{cancelled: boolean}>;
 }
-type Props = EditorialAccess & { chapters: Chapter[]; dashboard?: boolean; returnLabel?: string };
+type Props = EditorialAccess & { chapters: Chapter[]; dashboard?: boolean; initialChapterId?: string; returnLabel?: string };
 const button = 'rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-accent disabled:opacity-50';
 const primary = 'rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const field = 'mt-1 block w-full min-w-0 rounded-md border border-gray-300 bg-white p-2 font-normal';
@@ -44,19 +44,19 @@ export function EditorialTools(props: Props) {
   return <>
     {props.dashboard
       ? <button type="button" className="brief-trigger" onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
-      : <button type="button" className="sidebar-item" disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>}
+      : <button type="button" className={props.initialChapterId ? 'text-accent underline' : 'sidebar-item'} disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>}
     {mode && <ReviewDialog {...props} mode={mode} close={close} />}
   </>;
 }
 
-function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard,returnLabel}: Props & {
+function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard,initialChapterId,returnLabel}: Props & {
   mode: 'brief'|'letters'; close: ()=>void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [dirty,setDirty] = useState(false);
-  const [index,setIndex] = useState(0);
+  const [index,setIndex] = useState(() => Math.max(0, chapters.findIndex(c => c.id === initialChapterId)));
   const [selection,setSelection] = useState({kind:0,text:templates[0].text,acceptance:templates[0].acceptance});
   const {kind,text:template,acceptance} = selection;
   const [due,setDue] = useState('');

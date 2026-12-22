@@ -9,10 +9,11 @@ interface Props {
   records?: ChapterStageRecord[]; 
   conflictRecordIds?: string[];
   canEdit?: boolean; 
+  onReasonChange?: (dirty: boolean) => void;
   onVoid?: (recordId: string, reason: string) => Promise<{ ok: boolean; message?: string }>; 
 }
 
-export function StageHistory({ records = [], conflictRecordIds = [], canEdit = false, onVoid }: Props) {
+export function StageHistory({ records = [], conflictRecordIds = [], canEdit = false, onReasonChange, onVoid }: Props) {
   const current = deriveCurrentStage(records);
   const [voidingId, setVoidingId] = useState<string | null>(null); 
   const [reason, setReason] = useState(''); 
@@ -33,7 +34,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
         setError(outcome.message ?? 'Nothing was changed. Reload the latest chapter and try again.'); 
         return; 
       } 
-      setVoidingId(null); 
+      setVoidingId(null); onReasonChange?.(false);
       setReason(''); 
     } finally { 
       setBusy(false); 
@@ -122,7 +123,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
             <input 
               autoFocus 
               value={reason} 
-              onChange={event => setReason(event.target.value)} 
+              onChange={event => { setReason(event.target.value); onReasonChange?.(!!event.target.value); }}
               disabled={!canEdit || busy}
               className="mt-1 w-full rounded border bg-white p-2 text-gray-900" 
             />
@@ -131,7 +132,7 @@ export function StageHistory({ records = [], conflictRecordIds = [], canEdit = f
             <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>
           )}
           <div className="mt-3 flex gap-3">
-            <button type="button" className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium" disabled={busy} onClick={() => setVoidingId(null)}>
+            <button type="button" className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium" disabled={busy} onClick={() => { setVoidingId(null); onReasonChange?.(false); }}>
               Cancel
             </button>
             <button 

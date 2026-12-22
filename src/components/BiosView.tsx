@@ -3,7 +3,7 @@ import { EmptyCollection, type CollectionActions } from './EmptyCollection';
 import { Download } from 'lucide-react';
 import { deriveChapterProgress } from '../domain/chapterProgress';
 
-export function BiosView({ chapters, onEditEntry, onViewChapters }: CollectionActions) {
+export function BiosView({ chapters, onEditEntry, onViewChapters, editable = true }: CollectionActions) {
   const [message, setMessage] = useState('');
   const [savedPath, setSavedPath] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,11 +53,12 @@ export function BiosView({ chapters, onEditEntry, onViewChapters }: CollectionAc
 
       <div className="space-y-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
         {!sortedChapters.some(c => c.bioText?.trim()) ? (
-          <EmptyCollection chapters={sortedChapters} kind="bio" onEditEntry={onEditEntry} onViewChapters={onViewChapters} />
+          <EmptyCollection chapters={sortedChapters} kind="bio" onEditEntry={editable ? onEditEntry : undefined} onViewChapters={onViewChapters} />
         ) : (
           sortedChapters.map(chapter => chapter.bioText ? (
             <div key={chapter.id} className="border-b border-gray-100 pb-6 last:border-0 last:pb-0">
-              <h2 className="text-lg font-bold text-gray-900 mb-2">{chapter.contributorName}</h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">{onEditEntry ? <button type="button" className="text-left text-accent underline underline-offset-4"
+                onClick={e => onEditEntry(chapter, e.currentTarget, sortedChapters.filter(c => c.bioText))}>{chapter.contributorName}</button> : chapter.contributorName}</h2>
               <p className="text-xs text-indigo-700 mb-2">{chapter.id} · Current stage: {deriveChapterProgress(chapter).currentStage.label}</p>
               <div className="max-w-[70ch] whitespace-pre-wrap wrap-anywhere leading-relaxed text-gray-700">{chapter.bioText}</div>
             </div>

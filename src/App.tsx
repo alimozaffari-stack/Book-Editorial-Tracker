@@ -5,6 +5,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Chapter, ChapterStageRecord, PublisherCommand, ProjectRecordLink, ProjectState } from './types';
 import { Dashboard } from './components/Dashboard';
 import { ChapterList } from './components/ChapterList';
+import { ChapterSidePeek } from './components/ChapterSidePeek';
 import { ChapterDetail, type ChapterDetailSection } from './components/ChapterDetail';
 import { ChapterMaterialsView } from './components/ChapterMaterialsView';
 import { TasksView } from './components/TasksView';
@@ -102,6 +103,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       compilerTrigger.current = null;
     }
   }, [activeTab, proofReturn]);
+  const [peek, setPeek] = useState<{ids: string[]; generation: number} | null>(null);
+  const peekGuard = useRef<(() => Promise<boolean>) | null>(null);
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
   const publisherChapterToRefresh = useRef<string | undefined>(undefined);
   const [editingChapterSection, setEditingChapterSection] = useState<ChapterDetailSection | undefined>(undefined);
@@ -233,6 +236,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     setProjectFileHash('');
     setStorageKind(null);
     setJsonBackupExportedAt(null);
+    setPeek(null);
     setEditingChapter(null);
     setEditingChapterSection(undefined);
     setEditingCloseLabel(undefined);
@@ -304,8 +308,17 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     return () => window.removeEventListener('beforeunload', preventLosingDraft);
   }, [backend, materialsDirty]);
 
-  const openCompilerModal = (trigger?: HTMLElement | null) => {
+  const leavePeek = async () => {
+    if (!peek) return true;
+    if (!((await peekGuard.current?.()) ?? true)) return false;
+    chapterReturnState.current = null;
+    closeChapterDetail();
+    return true;
+  };
+
+  const openCompilerModal = async (trigger?: HTMLElement | null) => {
     if (chapters.length === 0) return;
+    if (peek && !await leavePeek()) return;
     compilerTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setShowCompiler(true);
   };
@@ -319,36 +332,37 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     }
   };
 
-  const openChapterFromView = (
+  const openChapterFromView = async (
     chapter: Chapter,
     label: string,
     section?: ChapterDetailSection,
     trigger?: HTMLElement | null,
     reopenCompiler = false,
+    list = chapters,
   ) => {
+    const origin = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (peek && !((await peekGuard.current?.()) ?? true)) return;
+    setPeek(reopenCompiler ? null : { ids: list.map(c => c.id), generation: (peek?.generation ?? 0) + 1 });
     chapterReturnState.current = {
       scrollTop: mainContent.current?.scrollTop ?? 0,
-      trigger: trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+      trigger: origin,
       reopenCompiler,
     };
-    if (reopenCompiler) {
-      // Keep CompileManuscriptModal mounted (paused) so format, template, and stage selections stay intact.
-    }
     setEditingChapterSection(section);
     setEditingCloseLabel(label);
     setEditingChapter(chapter);
   };
 
-  const openChapterFromDashboard = (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => {
-    openChapterFromView(chapter, 'Back to Dashboard', section, trigger);
+  const openChapterFromDashboard = (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection, list?: Chapter[]) => {
+    openChapterFromView(chapter, 'Back to Dashboard', section, trigger, false, list);
   };
 
-  const openChapterFromChapters = (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => {
-    openChapterFromView(chapter, 'Back to Chapters', section, trigger);
+  const openChapterFromChapters = (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection, list?: Chapter[]) => {
+    openChapterFromView(chapter, 'Back to Chapters', section, trigger, false, list);
   };
 
-  const openChapterFromTasks = (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null) => {
-    openChapterFromView(chapter, 'Back to Tasks & reports', section, trigger);
+  const openChapterFromTasks = (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null, list?: Chapter[]) => {
+    openChapterFromView(chapter, 'Back to Tasks & reports', section, trigger, false, list);
   };
 
   const openChapterFromCompiler = (chapter: Chapter, section?: ChapterDetailSection) => {
@@ -356,6 +370,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   };
 
   const closeChapterDetail = () => {
+    setPeek(null);
     const saved = chapterReturnState.current;
     setEditingChapter(null);
     setEditingChapterSection(undefined);
@@ -368,7 +383,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
   const openProductionHandoff = async (action: ProductionHandoffAction, section?: ProofReturnState['section']) => {
     if (activeTab === 'materials' && materialsDirty && !await askEditor('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
-    if (section && editingChapter) {
+    if (peek && !await leavePeek()) return;
+    if (section && editingChapter && !peek) {
       setProofReturn({ section, chapterId: editingChapter.id, tab: activeTab, closeLabel: editingCloseLabel, origin: chapterReturnState.current });
       chapterReturnState.current = null;
       setEditingChapter(null);
@@ -568,6 +584,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     if (!backend) throw new Error('Tracker backend is not ready.');
     try {
       if (!project) throw new Error('Open a project first.');
+      if (peek && !await leavePeek()) return;
       const removed = new Set(chaptersToDelete.map(chapter => chapter.id));
       const entries = chapters.map((chapter, index) => ({ chapter, index })).filter(entry => removed.has(entry.chapter.id));
       const result = await backend.deleteChapters(chaptersToDelete, actorLabel);
@@ -727,6 +744,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   };
 
   const handleProjectChoice = async (choice: 'import-csv-json' | 'restore-json-backup' | 'scan-existing-folder') => {
+    if (peek && !await leavePeek()) return;
     if (reviewPending() && !await leaveReview()) return;
     setProjectSetupFocus(choice === 'restore-json-backup' ? 'restore-json' : choice === 'scan-existing-folder' ? 'scan-folder' : 'import-csv-json');
     setActiveTab('backups');
@@ -1116,6 +1134,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                 onClick={async (event) => {
                   if (tab !== activeTab && reviewPending() && !await leaveReview()) return;
                   if (tab !== activeTab && materialsDirty && !await askEditor('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
+                  if (peek && !await leavePeek()) return;
                   if (tab === 'tasks') setTaskCategory(allTasks);
                   setMainFocusFromPointer(event.detail > 0);
                   setActiveTab(tab);
@@ -1143,7 +1162,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
             <QuickHelp />
             <button
               type="button"
-              onClick={async () => { if (reviewPending() && !await leaveReview()) return; if (materialsDirty && !await askEditor('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
+              onClick={async () => { if (reviewPending() && !await leaveReview()) return; if (materialsDirty && !await askEditor('Close without saving materials? Any uploaded files will remain in the materials folder.')) return; if (peek && !await leavePeek()) return; void closeProject().catch(error => setRuntimeError(error instanceof Error ? error.message : 'The project could not be closed.')); }}
               className="sidebar-item"
             >
               Close project
@@ -1276,10 +1295,11 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               handoffRequest={handoffRequest} returnToProofs={returnToProofs} onOpenChapter={openChapterFromDashboard}
               onIncoming={canEdit && window.editorialTracker?.chooseIntakeFolder ? async () => {
                 if (!await leaveReview()) return;
+                if (peek && !await leavePeek()) return;
                 setProjectSetupFocus('incoming');
                 setActiveTab('backups');
               } : undefined}
-              onReport={async category => { if (!await leaveReview()) return; setTaskCategory(category); setActiveTab('tasks'); }} />}
+              onReport={async category => { if (!await leaveReview() || !await leavePeek()) return; setTaskCategory(category); setActiveTab('tasks'); }} />}
             {activeTab === 'chapters' && <ChapterList
               chapters={chapters}
               publisherEvents={project?.publisherEvents}
@@ -1301,6 +1321,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               canDelete={canDelete}
             />}
             {activeTab === 'materials' && <ChapterMaterialsView chapters={chapters} onExport={saveLocalExport} editable={canEdit} onDirtyChange={setMaterialsDirty}
+              onPeek={(c,t,list) => openChapterFromView(c, 'Back to Figures & Tables', 'materials', t, false, list)}
+              beforeManage={leavePeek}
               onSave={chapter => handleSaveChapter(chapter, false)}
               {...materialFiles}
             />}
@@ -1316,8 +1338,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                 onOpenCompiler={openCompilerModal}
               />
             )}
-            {activeTab === 'bios' && <BiosView chapters={chapters} onEditEntry={canEdit ? (c,t) => openChapterFromView(c, 'Back to Bios', 'abstract', t) : undefined} onViewChapters={() => setActiveTab('chapters')} />}
-            {activeTab === 'abstracts' && <AbstractsView chapters={chapters} onEditEntry={canEdit ? (c,t) => openChapterFromView(c, 'Back to Abstracts', 'abstract', t) : undefined} onViewChapters={() => setActiveTab('chapters')} />}
+            {activeTab === 'bios' && <BiosView chapters={chapters} editable={canEdit} onEditEntry={(c,t,list) => openChapterFromView(c, 'Back to Bios', 'abstract', t, false, list)} onViewChapters={async () => { if (await leavePeek()) setActiveTab('chapters'); }} />}
+            {activeTab === 'abstracts' && <AbstractsView chapters={chapters} editable={canEdit} onEditEntry={(c,t,list) => openChapterFromView(c, 'Back to Abstracts', 'abstract', t, false, list)} onViewChapters={async () => { if (await leavePeek()) setActiveTab('chapters'); }} />}
             {activeTab === 'activity' && <ActivityView
               project={project}
               events={activity}
@@ -1366,7 +1388,21 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
         />
       )}
 
-      {editingChapter && (
+      {editingChapter && peek && (
+        <ChapterSidePeek key={peek.generation + ':' + editingChapter.id}
+          chapter={editingChapter} chapters={chapters} ids={peek.ids} guard={peekGuard}
+          section={editingChapterSection ?? 'editorial-work'} editorial={editorial} actor={actorLabel} canEdit={canEdit}
+          currentHandoff={productionHandoff.handoff?.current}
+          onClose={closeChapterDetail}
+          onStep={(id, section) => {
+            const next = chapters.find(c => c.id === id);
+            if (next) { setEditingChapter(next); setEditingChapterSection(section); }
+          }}
+          onExpand={section => { setEditingChapterSection(section); setPeek(null); }}
+          onSave={handleSaveChapter} onAppend={handleAppendStageRecord} onVoid={handleVoidStageRecord}
+        />
+      )}
+      {editingChapter && !peek && (
         <ChapterDetail
           {...materialFiles}
           requirements={project?.publisherRequirements}

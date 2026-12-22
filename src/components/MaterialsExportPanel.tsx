@@ -34,6 +34,8 @@ export function MaterialsExportPanel({ chapters, onExport, disabled }: {
           <option value="figures">List of Figures (Word)</option>
           <option value="tables">List of Tables (Word)</option>
           <option value="permissions">Permissions register (CSV)</option>
+          <option value="permissionsMarkdown">{materialsExportChoices.permissionsMarkdown}</option>
+          <option value="permissionsWord">{materialsExportChoices.permissionsWord}</option>
           <option value="checklist">Materials checklist (CSV)</option>
         </select>
       </label>

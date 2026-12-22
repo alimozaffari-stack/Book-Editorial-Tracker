@@ -17,7 +17,7 @@ import {
   unclassifiedContributors,
   reportLabel,
   taskCategories,
-  taskReportCsv,
+  savedQueues, savedViews, taskReportDocument, taskReportCsv,
   type TaskReportCategory,
 } from '../domain/remainingTasks';
 import type { ChapterDetailSection } from './ChapterDetail';
@@ -39,7 +39,7 @@ export interface TasksViewProps {
   onCategoryChange?: (category: TaskReportCategory) => void;
   query?: string;
   onQueryChange?: (query: string) => void;
-  onOpenChapter?: (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null) => void;
+  onOpenChapter?: (chapter: Chapter, section?: ChapterDetailSection, trigger?: HTMLElement | null, list?: Chapter[]) => void;
   onOpenCompiler?: (trigger?: HTMLElement | null) => void;
 }
 
@@ -104,6 +104,8 @@ export function TasksView({
 }: TasksViewProps) {
   const [internalCategory, setInternalCategory] = useState<TaskReportCategory>(initialCategory);
   const [internalQuery, setInternalQuery] = useState('');
+  const [view, setView] = useState<typeof savedViews[number]>('All open');
+  const [format, setFormat] = useState<'csv' | 'md' | 'doc'>('csv');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -115,7 +117,7 @@ export function TasksView({
   React.useLayoutEffect(() => {
     reportRevision.current++;
     setMessage('');
-  }, [category, query, chapters]);
+  }, [category, query, chapters, format]);
 
   const setCategory = (next: TaskReportCategory) => {
     if (onCategoryChange) onCategoryChange(next);
@@ -128,7 +130,9 @@ export function TasksView({
   };
 
   const overview = projectOverview(chapters);
-  const nextActions = filterTaskReport(chapters, allTasks);
+  const allOpenCount = filterTaskReport(chapters, allTasks).length;
+  const queues = savedQueues(chapters, query);
+  const nextActions = queues[view];
   const introductionRows = filterTaskReport(chapters, 'Introduction');
   const results = filterTaskReport(chapters, category, query);
   const firstFinding = results[0]?.tasks[0];
@@ -153,8 +157,8 @@ export function TasksView({
     heading?.scrollIntoView({ block: 'start' });
   }
 
-  function openChapter(chapter: Chapter, section: ChapterDetailSection | undefined, event: React.MouseEvent<HTMLButtonElement>) {
-    onOpenChapter?.(chapter, section, event.currentTarget);
+  function openChapter(chapter: Chapter, section: ChapterDetailSection | undefined, event: React.MouseEvent<HTMLButtonElement>, rows = results) {
+    onOpenChapter?.(chapter, section, event.currentTarget, rows.map(row => row.chapter));
   }
 
   const exportReport = async () => {
@@ -168,8 +172,8 @@ export function TasksView({
     try {
       const name = reportLabel(category).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const result = await window.editorialTracker.saveLocalExport(
-        `chapter-report-${name}-${new Date().toISOString().slice(0, 10)}.csv`,
-        taskReportCsv(results, category),
+        `chapter-report-${name}-${new Date().toISOString().slice(0, 10)}.${format}`,
+        format === 'csv' ? taskReportCsv(results, category) : taskReportDocument(results, category, format),
       );
       if (revision === reportRevision.current) setMessage(result.cancelled ? 'Report save cancelled.' : result.filePath ? `Report saved to ${result.filePath}` : 'Report saved.');
     } catch {
@@ -184,7 +188,7 @@ export function TasksView({
       <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-slate-200 pb-4">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tasks &amp; reports</h1>
         <p className="text-sm text-slate-600 tabular-nums">
-          {nextActions.length} open contributor {nextActions.length === 1 ? 'action' : 'actions'}
+          {allOpenCount} open contributor {allOpenCount === 1 ? 'action' : 'actions'}
           {' · '}
           {introductionRows.length} introduction
           {' · '}
@@ -204,7 +208,11 @@ export function TasksView({
       {/* 1. NEXT ACTIONS FIRST */}
       <section aria-labelledby="next-actions-heading" className="rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-4">
-          <h2 id="next-actions-heading" className="text-lg font-semibold text-slate-900">Next actions</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="next-actions-heading" className="text-lg font-semibold text-slate-900">Next actions</h2>
+            <input type="search" aria-label="Search next actions and reports" placeholder="Search actions and reports"
+              className="max-w-full rounded-lg border bg-white px-3 py-2 text-sm" value={query} onChange={e => setQuery(e.target.value)} />
+          </div>
           {overview.unclassified.length > 0 && (
             <p className="mt-2 text-sm font-medium text-amber-800">
               {overview.unclassified.length} open contributor {overview.unclassified.length === 1 ? 'chapter has' : 'chapters have'} no classified next action.
@@ -212,6 +220,13 @@ export function TasksView({
           )}
         </div>
 
+        <div className="flex flex-wrap gap-2 px-5 pt-4" role="group" aria-label="Saved views">
+          {savedViews.map(label => <button key={label} type="button" aria-pressed={view === label}
+            onClick={() => setView(label)}
+            className="rounded-full border px-3 py-1.5 text-sm text-accent aria-pressed:bg-accent aria-pressed:text-white">
+            {label} <span className="tabular-nums">{queues[label].length}</span>
+          </button>)}
+        </div>
         {nextActions.length > 0 ? (
           <ul className="divide-y divide-slate-200">
             {nextActions.map(({ chapter, tasks }) => {
@@ -226,7 +241,7 @@ export function TasksView({
                         {onOpenChapter ? (
                           <button
                             type="button"
-                            onClick={event => openChapter(chapter, undefined, event)}
+                            onClick={event => openChapter(chapter, undefined, event, nextActions)}
                             className="rounded text-left text-base font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 hover:decoration-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                           >
                             <span className="tabular-nums">{chapter.id}</span> · {chapter.title}
@@ -259,7 +274,7 @@ export function TasksView({
                             key={task.action}
                             type="button"
                             aria-label={`${chapter.id}: ${taskButtonLabel(task)}`}
-                            onClick={event => openChapter(chapter, targetSection, event)}
+                            onClick={event => openChapter(chapter, targetSection, event, nextActions)}
                             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                               highlight
                                 ? 'bg-indigo-700 text-white hover:bg-indigo-800'
@@ -282,11 +297,11 @@ export function TasksView({
             })}
           </ul>
         ) : (
-          <p className="px-5 py-6 text-sm text-slate-600">No open contributor actions.</p>
+          <p className="px-5 py-6 text-sm text-slate-600">{view === 'All open' ? 'No open contributor actions.' : 'No chapters match this view.'}</p>
         )}
 
         <div className="px-5 pb-4 empty:hidden">
-          <EditorialWorkReview chapters={chapters} onReview={onOpenChapter && ((chapter, trigger) => onOpenChapter(chapter, 'editorial-work', trigger))} />
+          <EditorialWorkReview chapters={chapters} onReview={onOpenChapter && ((chapter, trigger, list) => onOpenChapter(chapter, 'editorial-work', trigger, list))} />
         </div>
 
         {/* INTRODUCTION TRACKED SEPARATELY */}
@@ -303,7 +318,7 @@ export function TasksView({
                       {onOpenChapter ? (
                         <button
                           type="button"
-                          onClick={event => openChapter(chapter, undefined, event)}
+                          onClick={event => openChapter(chapter, undefined, event, introductionRows)}
                           className="rounded text-left text-sm font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-4 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         >
                           <span className="tabular-nums">{chapter.id}</span> · {chapter.title}
@@ -321,7 +336,7 @@ export function TasksView({
                       <button
                         type="button"
                         aria-label={`${chapter.id}: Open introduction`}
-                        onClick={event => openChapter(chapter, introSection, event)}
+                        onClick={event => openChapter(chapter, introSection, event, introductionRows)}
                         className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:self-center"
                       >
                         Open introduction
@@ -389,25 +404,31 @@ export function TasksView({
 
         {productionHandoff?.handoff && <ProductionHandoff {...productionHandoff} />}
 
-        {/* Filterable Report + CSV Export */}
+        {/* Filterable report and export */}
         <div id="task-report" aria-labelledby="task-report-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h3 id="task-report-heading" tabIndex={-1} className="text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-                Filtered report and CSV export
+                Filtered report and export
               </h3>
               <p className="mt-0.5 text-sm text-slate-600">
-                Choose any action or record-check report and filter by chapter, title, or contributor. CSV export matches the rows shown.
+                Choose any action or record-check report and filter by chapter, title, or contributor. CSV, Markdown and Word exports match the rows shown.
               </p>
               {category === allTasks && <p className="mt-1 text-sm text-slate-600">Includes open editorial actions and confirmed requests for image lists or indexing terms. Review the introduction, file links and unconfirmed requirements separately.</p>}
             </div>
+            <label className="text-sm font-medium">Format
+              <select className="ml-2 rounded border bg-white p-2" value={format} disabled={saving}
+                onChange={e => setFormat(e.target.value as typeof format)}>
+                <option value="csv">CSV</option><option value="md">Markdown</option><option value="doc">Word</option>
+              </select>
+            </label>
             <button
               type="button"
               onClick={exportReport}
               disabled={saving}
               className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Save report as CSV'}
+              {saving ? 'Saving...' : format === 'csv' ? 'Save report as CSV' : format === 'md' ? 'Save report as Markdown' : 'Save report as Word'}
             </button>
           </div>
 
@@ -423,7 +444,7 @@ export function TasksView({
             <label className="text-sm font-medium text-slate-700">
               Report
               <select
-                value={category}
+                id="task-report-category" value={category}
                 onChange={event => { setCategory(event.target.value as TaskReportCategory); setMessage(''); }}
                 className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-focus"
               >

@@ -5,9 +5,11 @@ import { chapterMaterialsError, permissionStatuses, sameEditableChapterField } f
 import { MaterialsExportPanel } from './MaterialsExportPanel';
 import { ChapterMaterialsSection } from './ChapterMaterialsSection';
 
-export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange, onUpload, onReveal, onExport }: {
+export function ChapterMaterialsView({ chapters, editable, onPeek, beforeManage, onSave, onDirtyChange, onUpload, onReveal, onExport }: {
   chapters: Chapter[];
   editable: boolean;
+  beforeManage?: () => Promise<boolean>;
+  onPeek?: (chapter: Chapter, trigger: HTMLElement, list: Chapter[]) => void;
   onSave: (chapter: Chapter) => Promise<{ chapter: Chapter; unchanged: boolean }>;
   onDirtyChange: (dirty: boolean) => void;
   onUpload?: () => Promise<string | undefined>;
@@ -39,6 +41,7 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
   }, [draft]);
 
   const select = async (id: string, fromLink = false) => {
+    if (id && !draft && beforeManage && !await beforeManage()) return;
     if (changed && !await askEditor('Discard unsaved tracker changes? Any files already uploaded stay in the materials folder.')) return;
     const chapter = chapters.find(row => row.id === id) ?? null;
     setDraft(chapter);
@@ -111,9 +114,11 @@ export function ChapterMaterialsView({ chapters, editable, onSave, onDirtyChange
         <div className="overflow-x-auto rounded-lg border bg-white"><table ref={index} className="rights-index w-full text-left text-sm">
           <thead><tr><th>Chapter</th><th>Item permissions</th><th>Declarations</th></tr></thead>
           <tbody>{visible.map(chapter => <tr key={chapter.id} className="cursor-pointer hover:bg-gray-50" onClick={event => {
-            if (!(event.target as Element).closest('button')) void select(chapter.id, true);
+            if (!(event.target as Element).closest('button')) event.currentTarget.querySelector('button')?.click();
           }}>
-            <th scope="row"><button data-chapter={chapter.id} className="text-left text-accent underline" type="button" onClick={() => select(chapter.id,true)}>{chapter.id} · {chapter.title}</button></th>
+            <th scope="row"><button data-chapter={chapter.id} className="text-left text-accent underline" type="button" onClick={e => onPeek ? onPeek(chapter, e.currentTarget, visible) : select(chapter.id,true)}>{chapter.id} · {chapter.title}</button>
+              {onPeek && <button type="button" className="block text-accent underline" onClick={() => select(chapter.id,true)}>Manage materials</button>}
+            </th>
             <td>{chapter.materials?.length ? chapter.materials.map(item => <div key={item.id}>
               {item.label} · <span className={['granted','not-required'].includes(item.permissionStatus) ? '' : 'font-semibold'}>{permissionStatuses[item.permissionStatus]}</span>
             </div>) : 'No items recorded'}</td>

@@ -3,7 +3,7 @@ import { EmptyCollection, type CollectionActions } from './EmptyCollection';
 import { Download } from 'lucide-react';
 import { deriveChapterProgress } from '../domain/chapterProgress';
 
-export function AbstractsView({ chapters, onEditEntry, onViewChapters }: CollectionActions) {
+export function AbstractsView({ chapters, onEditEntry, onViewChapters, editable = true }: CollectionActions) {
   const [message, setMessage] = useState('');
   const [savedPath, setSavedPath] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,11 +58,12 @@ export function AbstractsView({ chapters, onEditEntry, onViewChapters }: Collect
 
       <div className="space-y-6 rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
         {!sortedChapters.some(c => c.abstractText?.trim()) ? (
-          <EmptyCollection chapters={sortedChapters} kind="abstract" onEditEntry={onEditEntry} onViewChapters={onViewChapters} />
+          <EmptyCollection chapters={sortedChapters} kind="abstract" onEditEntry={editable ? onEditEntry : undefined} onViewChapters={onViewChapters} />
         ) : (
           sortedChapters.map(chapter => chapter.abstractText ? (
             <div key={chapter.id} className="border-b border-gray-200 pb-8 last:border-0 last:pb-0">
-              <h2 className="text-xl font-bold text-gray-900 mb-1 text-balance">{chapter.title}</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-1 text-balance">{onEditEntry ? <button type="button" className="text-left text-accent underline underline-offset-4"
+                onClick={e => onEditEntry(chapter, e.currentTarget, sortedChapters.filter(c => c.abstractText))}>{chapter.title}</button> : chapter.title}</h2>
               <p className="mb-2 text-sm text-gray-600">{chapter.id} · {deriveChapterProgress(chapter).currentStage.label}</p>
               <div className="text-sm text-gray-600 mb-4">
                 <p className="font-semibold text-gray-900">{chapter.contributorName}</p>

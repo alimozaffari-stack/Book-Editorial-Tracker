@@ -1,3 +1,5 @@
+import { reportDocument } from './reportDocument';
+import { publisherDocument, publisherEligibilityConflicts } from './manuscriptCompiler';
 import type { Chapter, ChapterStage } from '../types';
 import { deriveChapterProgress } from './chapterProgress';
 import { publisherAcceptanceLabel, publisherAcceptanceLabels } from './publisherAcceptance';
@@ -107,6 +109,38 @@ function chapterEvidence(chapter: Chapter, metric: EvidenceMetric) {
   return { recorded: false, reason: 'No positive evidence is recorded for this category.' };
 }
 
+export const savedViews = ['All open', 'Waiting on contributors', 'With editors', 'Publisher blockers', 'Settled'] as const;
+
+export function taskOwner(category: Category) {
+  if (['Abstracts', 'Chapter Submissions', 'Revisions', 'Image Lists', 'Indexing Terms'].includes(category)) return 'Waiting on contributors';
+  return 'With editors';
+}
+
+export function savedQueues(chapters: Chapter[], query = '') {
+  const search = query.trim().toLocaleLowerCase();
+  const visible = chapters.filter(c => !search || [c.id, c.title, c.contributorName].some(v => v?.toLocaleLowerCase().includes(search)));
+  const open = filterTaskReport(visible, allTasks);
+  const owned = (owner: ReturnType<typeof taskOwner>) => open.map(row => ({
+    chapter: row.chapter, tasks: row.tasks.filter(task => taskOwner(task.category) === owner),
+  })).filter(row => row.tasks.length);
+  const conflicts = new Set(publisherEligibilityConflicts(visible));
+  const blockers: TaskReportRow[] = [];
+  const settled: TaskReportRow[] = [];
+  for (const chapter of visible) {
+    const category = publisherAcceptanceLabel(chapter);
+    const action = conflicts.has(chapter) ? 'Check conflicting readiness records'
+      : category !== 'Accepted for publisher manuscript' ? category
+      : !publisherDocument(chapter) ? 'Link approved manuscript' : undefined;
+    if (action) blockers.push({chapter, tasks: [{category, action, reason: defaultEditorialReason}]});
+    if (chapter.editorialWorkScope === 'contributor' && chapter.editorialWorkStatus === 'settled')
+      settled.push({chapter, tasks: [{category: 'Work Status to Check', action: 'Settled', reason: defaultEditorialReason}]});
+  }
+  return {
+    'All open': open, 'Waiting on contributors': owned('Waiting on contributors'),
+    'With editors': owned('With editors'), 'Publisher blockers': blockers, Settled: settled,
+  };
+}
+
 export function filterTaskReport(chapters: Chapter[], category: Category, query = ''): TaskReportRow[] {
   const search = query.trim().toLocaleLowerCase();
   const metric = evidenceMetrics.find(item => item.recorded === category || item.missing === category);
@@ -147,10 +181,18 @@ function csvCell(value: string): string {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-export function taskReportCsv(rows: TaskReportRow[], category: Category): string {
-  return '\uFEFF' + [
+function taskReportFields(rows: TaskReportRow[], category: Category) {
+  return [
     ['Report category', 'Chapter ID', 'Chapter title', 'Contributor', 'Current stage', 'Finding', 'Reason'],
     ...rows.map(({chapter, tasks}) => [reportLabel(category), chapter.id, chapter.title, chapter.contributorName, deriveChapterProgress(chapter).currentStage.label,
       tasks.map(task => task.action).join('; '), tasks.map(task => task.reason).join('; ')]),
-  ].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  ];
+}
+
+export function taskReportDocument(rows: TaskReportRow[], category: Category, format: 'md' | 'doc') {
+  return reportDocument(reportLabel(category), taskReportFields(rows, category), format);
+}
+
+export function taskReportCsv(rows: TaskReportRow[], category: Category): string {
+  return '\uFEFF' + taskReportFields(rows, category).map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

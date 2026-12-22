@@ -23,7 +23,7 @@ interface DashboardProps {
   proofReview?: ProofReviewAccess;
   handoffRequest?: ProductionHandoffRequest;
   returnToProofs?: ReturnToChapterProofs;
-  onOpenChapter: (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => void;
+  onOpenChapter: (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection, list?: Chapter[]) => void;
   onIncoming?: () => void;
   onReport?: (category: TaskReportCategory) => void;
 }
@@ -69,7 +69,7 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
 
   const readinessRows = (items: Chapter[], showFileStatus = false) => items.map(chapter => (
     <li key={chapter.id} className="min-w-0 text-sm [overflow-wrap:anywhere]">
-      <button type="button" onClick={event => onOpenChapter(chapter, event.currentTarget, 'readiness')}
+      <button type="button" onClick={event => onOpenChapter(chapter, event.currentTarget, 'readiness', items)}
         aria-label={`Review publisher readiness for ${chapter.id}: ${chapter.title}`}
         className="rounded text-left font-medium text-accent underline decoration-accent-border underline-offset-4 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
         {chapter.id}: {chapter.title}
@@ -84,7 +84,7 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
   const attentionRows = flagged.map(({ chapter, discrepancies, blocking }) => (
     <li key={chapter.id} className="py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <button type="button" onClick={event => onOpenChapter(chapter, event.currentTarget)} className="rounded text-left text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+        <button type="button" onClick={event => onOpenChapter(chapter, event.currentTarget, undefined, flagged.map(item => item.chapter))} className="rounded text-left text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
           {chapter.id} · {chapter.title}
         </button>
         <span className={blocking ? 'text-xs font-semibold text-amber-900' : 'text-xs font-medium text-gray-600'}>
@@ -108,8 +108,8 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
   const link = 'text-left font-medium text-accent underline underline-offset-4 hover:text-accent-hover';
     const workRows = (rows: Chapter[]) => rows.map(c => <li key={c.id} className="grid gap-1 border-b border-gray-200 py-2 lg:py-4 sm:grid-cols-[5rem_1fr]">
       <span className="text-sm font-semibold text-gray-600">{c.id}</span><div>
-      <button className={link} onClick={e => onOpenChapter(c,e.currentTarget,'editorial-work')}>{c.title}</button>
-      <p className="mt-1 font-semibold">{chapterTasks(c)[0]?.action}{c.editorialNextAction==='send-feedback' && <> · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'feedback')}>Record sent feedback</button></>}</p></div></li>);
+      <button className={link} onClick={e => onOpenChapter(c,e.currentTarget,'editorial-work',overview.open)}>{c.title}</button>
+      <p className="mt-1 font-semibold">{chapterTasks(c)[0]?.action}{c.editorialNextAction==='send-feedback' && <> · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'feedback',overview.open)}>Record sent feedback</button></>}</p></div></li>);
     return <div className="book-dashboard mx-auto max-w-[92rem] space-y-6 p-4 sm:p-6 xl:p-8">
       <header className="space-y-4 border-b border-gray-200 pb-5">
         <h1 className="text-2xl lg:text-3xl font-semibold">{project?.name || 'Dashboard'}</h1>
@@ -123,9 +123,9 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
           <p className="mt-2 text-gray-600">{overview.open.length} open contributor {overview.open.length === 1 ? 'chapter' : 'chapters'}</p>
           <ul className="mt-2 lg:mt-4 border-t border-gray-200">{workRows(overview.open.slice(0,5))}</ul>
           {overview.open.length > 5 && <details><summary>Show {overview.open.length-5} more chapters</summary><ul>{workRows(overview.open.slice(5))}</ul></details>}
-          {chapters.filter(c=>c.editorialWorkScope==='introduction').map(c=><p className="border-b border-gray-200 py-4" key={c.id}>Introduction · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'editorial-work')}>{c.id} · {c.title}</button> · {c.editorialWorkStatus ? editorialStatusLabels[c.editorialWorkStatus] : 'Unclassified'}</p>)}
+          {chapters.filter(c=>c.editorialWorkScope==='introduction').map(c=><p className="border-b border-gray-200 py-4" key={c.id}>Introduction · <button className={link} onClick={e=>onOpenChapter(c,e.currentTarget,'editorial-work',chapters.filter(row=>row.editorialWorkScope==='introduction'))}>{c.id} · {c.title}</button> · {c.editorialWorkStatus ? editorialStatusLabels[c.editorialWorkStatus] : 'Unclassified'}</p>)}
           <p className="mt-4 text-sm text-gray-600">{overview.settled.length} contributor {overview.settled.length===1?'chapter':'chapters'} marked settled</p>
-          <EditorialWorkReview chapters={chapters} onReview={(c,t)=>onOpenChapter(c,t,'editorial-work')} />
+          <EditorialWorkReview chapters={chapters} onReview={(c,t,list)=>onOpenChapter(c,t,'editorial-work',list)} />
         </section>
         <section aria-label="Publisher readiness" className="readiness"><div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <h2 className="text-xl font-semibold">Publisher readiness</h2>

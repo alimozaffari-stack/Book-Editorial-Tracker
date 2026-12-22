@@ -2,7 +2,7 @@ import type { Chapter } from '../types';
 
 export function EditorialWorkReview({ chapters, onReview }: {
   chapters: Chapter[];
-  onReview?: (chapter: Chapter, trigger: HTMLElement) => void;
+  onReview?: (chapter: Chapter, trigger: HTMLElement, list: Chapter[]) => void;
 }) {
   const unclassified = chapters.filter(chapter => !chapter.editorialWorkScope || !chapter.editorialWorkStatus);
   if (unclassified.length === 0) return null;
@@ -10,7 +10,7 @@ export function EditorialWorkReview({ chapters, onReview }: {
   const rows = (items: Chapter[]) => items.map(chapter => (
     <li key={chapter.id} className="break-words">
       {onReview ? (
-        <button type="button" onClick={event => onReview(chapter, event.currentTarget)}
+        <button type="button" onClick={event => onReview(chapter, event.currentTarget, unclassified)}
           className="rounded text-left font-medium text-indigo-700 underline underline-offset-4">
           Review {chapter.id}: {chapter.title}
         </button>

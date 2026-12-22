@@ -53,3 +53,17 @@ test('empty exports explain what was not recorded without claiming that nothing 
   assert.match(buildMaterialsExport([], 'figures').contents, /No figures or photos recorded/);
   assert.match(buildMaterialsExport(chapters.slice(0, 1), 'permissions').contents, /No contributor declaration recorded/);
 });
+
+test('permissions formats preserve order, evidence and declarations and escape imported data', () => {
+  const book = [...chapters, {...chapters[0], id:'CH11', title:'<b> & |'}];
+  for (const [kind, ext] of [['permissions','csv'], ['permissionsMarkdown','md'], ['permissionsWord','doc']] as const) {
+    const {filename, contents, mimeType} = buildMaterialsExport(book,kind);
+    assert.equal(filename, 'permissions-register.'+ext);
+    assert.ok(contents.indexOf('CH2') < contents.indexOf('CH10'));
+    for (const value of [evidence, 'Declarations/author.pdf', 'No contributor declaration recorded', 'Photo 2.2']) assert.ok(contents.includes(value));
+    if (ext === 'csv') assert.match(contents, /'=1\+1/);
+    else assert.ok(contents.includes('&lt;b&gt; &amp;'));
+    if (ext === 'doc') assert.match(mimeType, /msword/);
+    if (ext === 'md') assert.ok(contents.startsWith('# Permissions register'));
+  }
+});

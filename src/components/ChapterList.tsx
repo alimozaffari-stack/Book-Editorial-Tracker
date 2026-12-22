@@ -46,7 +46,7 @@ interface ChapterListProps {
   chapters: Chapter[];
   publisherEvents?: readonly PublisherEvent[];
   productionHandoff?: ProductionHandoffAccess;
-  onEdit: (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection) => void;
+  onEdit: (chapter: Chapter, trigger?: HTMLElement | null, section?: ChapterDetailSection, list?: Chapter[]) => void;
   onBatchUpdate: (
     ids: string[],
     field: keyof Chapter,
@@ -256,7 +256,7 @@ export function ChapterList({
             className="mt-1 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
         )}
         <div className="min-w-0 [overflow-wrap:anywhere]">
-          <button type="button" onClick={event => onEdit(chapter, event.currentTarget)}
+          <button type="button" onClick={event => onEdit(chapter, event.currentTarget, undefined, visibleChapters)}
             className="flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             aria-label={`Open chapter ${chapter.id}: ${chapter.title}`}>
             <span className="block text-xs font-semibold tabular-nums text-gray-600">{chapter.id}</span>
@@ -267,7 +267,7 @@ export function ChapterList({
           {progress.currentStage.key !== "no-confirmed-history" && <span className="ml-1 text-xs text-gray-600">{progress.currentStage.record ? "Stage record" : "Imported milestone"}</span>}
           <p className="mt-1 text-xs font-medium text-indigo-800">
             {publisherCorrectionStatus
-              ? <button type="button" onClick={event => onEdit(chapter, event.currentTarget, 'publisher-review')}
+              ? <button type="button" onClick={event => onEdit(chapter, event.currentTarget, 'publisher-review', visibleChapters)}
                   className="rounded text-left underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus">{publisherCorrectionStatus}</button>
               : publisherAcceptanceLabel(chapter)}
             {overview.eligible.includes(chapter) && <> · <span className="inline-block">{overview.references.includes(chapter) ? "Approved file reference recorded" : "Approved Word file needed"}</span></>}
@@ -288,7 +288,7 @@ export function ChapterList({
             </ul>
             {hasStageMismatch && <div className="mt-1.5 space-y-1">
               <p className="text-gray-700">This warning is separate from publisher acceptance.</p>
-              <button type="button" onClick={event => onEdit(chapter, event.currentTarget, "history")}
+              <button type="button" onClick={event => onEdit(chapter, event.currentTarget, "history", visibleChapters)}
                 aria-label={`Open Stage history for ${chapter.id}`}
                 className="rounded text-left font-medium text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus">
                 Open Stage history
@@ -323,7 +323,7 @@ export function ChapterList({
     };
     const actions = (
       <div className="flex shrink-0 items-center justify-end gap-1">
-        <button type="button" onClick={event => onEdit(chapter, event.currentTarget)}
+        <button type="button" onClick={event => onEdit(chapter, event.currentTarget, undefined, visibleChapters)}
           className="inline-flex items-center justify-center rounded-lg p-2 text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           title={canEdit ? "Edit chapter" : "Open chapter"} aria-label={canEdit ? `Edit ${chapter.id}` : `Open ${chapter.id}`}>
           {canEdit ? <Edit className="h-4 w-4" /> : <History className="h-4 w-4" />}<span className="ml-1 text-sm">{canEdit ? "Edit" : "Open"}</span>

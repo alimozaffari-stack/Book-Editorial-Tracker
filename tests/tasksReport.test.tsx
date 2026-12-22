@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Chapter, ChapterStageRecord } from '../src/types';
+import { ChapterSidePeek, canLeavePeek, peekNeighbours, peekTab } from '../src/components/ChapterSidePeek';
+import { savedQueues, savedViews, taskReportDocument } from '../src/domain/remainingTasks';
 import { TasksView, taskDestinationSection, reportGroups } from '../src/components/TasksView';
 import { chapterTasks, allTasks, filterTaskReport, evidenceMetrics, openContributors, unclassifiedContributors, reportCategories, taskCategories, taskReportCsv } from '../src/domain/remainingTasks';
 import { createChapter, parseRows } from '../src/utils/chapterImport';
@@ -100,7 +102,7 @@ test('Tasks groups every existing report and offers a direct review for unclassi
     assert.ok(group.categories.length <= 6);
     const rendered = renderToStaticMarkup(<TasksView chapters={[chapter]} category={group.categories[0]} />);
     assert.ok(rendered.includes(group.label));
-    const reportChoices = [...rendered.matchAll(/<select[^>]*>([\s\S]*?)<\/select>/g)][1][1];
+    const reportChoices = rendered.match(/<select id="task-report-category"[^>]*>([\s\S]*?)<\/select>/)![1];
     for (const entry of group.categories) assert.ok(reportChoices.includes('value="'+entry+'"'));
     assert.equal((reportChoices.match(/<option /g) ?? []).length, group.categories.length);
   }
@@ -384,4 +386,59 @@ test('dispatch requires confirmed evidence, guards dates, preserves other links 
   assert.equal(correspondenceFor(next,'C1').length,1);
   assert.equal(correspondenceFor(next,'C10').length,0);
   assert.throws(()=>recordSent(next,'C1','2026-02-01','Revisions','mail/message.eml',true,'2026-03-01'),/already/);
+});
+
+test('chapter peek uses the supplied order, exposes section handoffs and protects draft navigation', async () => {
+  const ids = ['CH10', 'CH04', 'CH08'];
+  const props = {
+    chapter: chapters[4], chapters, ids, canEdit: true, actor: 'Editor', guard: {current:null},
+    onClose() {}, onExpand() {}, onStep() {}, onSave: async (chapter: Chapter) => ({chapter}),
+    onAppend: async () => chapters[4], onVoid: async () => chapters[4],
+  };
+  const html = renderToStaticMarkup(<ChapterSidePeek {...props} section="editorial-work" />);
+  for (const label of ['← Prev', '2 of 3', 'Next →', 'Expand', 'Close', 'Save Changes', 'Correspondence', 'Example CH04'])
+    assert.ok(html.includes(label), label);
+  assert.deepEqual(peekNeighbours(ids, 'CH04'), {previous:'CH10', next:'CH08', position:2});
+  assert.equal(peekNeighbours(ids, 'CH10').previous, undefined);
+  assert.equal(peekNeighbours(ids, 'CH08').next, undefined);
+  assert.equal(peekTab('feedback'), 'Stage & rounds');
+  assert.equal(peekTab('abstract'), 'Materials & Bio');
+  const stage = renderToStaticMarkup(<ChapterSidePeek {...props} section="history" />);
+  assert.match(stage, /aria-pressed="true">Stage &amp; rounds/);
+  assert.match(stage, /Attach Word document/);
+  let prompts = 0;
+  const cancel = async () => { prompts++; return false; };
+  assert.equal(await canLeavePeek(true, true, cancel), false);
+  assert.equal(await canLeavePeek(false, false, cancel), true);
+  assert.equal(await canLeavePeek(false, true, cancel), false);
+  assert.equal(prompts, 1);
+  assert.equal(await canLeavePeek(false, true, async () => true), true);
+});
+
+test('saved queue counts follow search, ownership, acceptance and approved file links', () => {
+  const book = [...chapters, chapter('Ready', {publisherManuscriptAcceptance:'accepted',
+    manuscriptReadyFile:'ready.docx', manuscriptReadyFileSha256:'a'.repeat(64)})];
+  const queues = savedQueues(book);
+  assert.deepEqual(queues['Waiting on contributors'].map(r=>r.chapter.id), ['CH08']);
+  assert.deepEqual(queues['With editors'].map(r=>r.chapter.id), ['CH04','CH10']);
+  assert.ok(queues.Settled.some(r=>r.chapter.id==='Ready'));
+  assert.ok(!queues['Publisher blockers'].some(r=>r.chapter.id==='Ready'));
+  assert.equal(savedQueues(book, 'writer CH08')['All open'].length, 1);
+  const html = renderToStaticMarkup(<TasksView chapters={book} />);
+  for (const view of savedViews) assert.ok(html.includes(view+' <span class="tabular-nums">'+queues[view].length));
+  for (const format of ['CSV','Markdown','Word']) assert.ok(html.includes('>'+format+'</option>'));
+});
+
+test('each task format includes only filtered findings and handles markup safely', () => {
+  const rows = filterTaskReport([chapter('X',{title:'<em> | A', editorialWorkStatus:'open', editorialNextAction:'revision',
+    editorialActionNote:'Check & review'}), chapters[8]], 'Revisions', 'Writer X');
+  const md = taskReportDocument(rows,'Revisions','md');
+  const doc = taskReportDocument(rows,'Revisions','doc');
+  for (const output of [md, doc, taskReportCsv(rows,'Revisions')]) {
+    assert.match(output, /Writer X/);
+    assert.match(output, /Revision \/ editorial work/);
+    assert.doesNotMatch(output, /CH08/);
+  }
+  assert.ok(md.includes('&lt;em&gt; \\| A'));
+  assert.match(doc, /<html.*&lt;em&gt;.*Check &amp; review/);
 });

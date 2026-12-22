@@ -1,3 +1,4 @@
+import { reportDocument } from './reportDocument';
 import type { Chapter } from '../types';
 import { materialKinds, permissionStatuses } from './chapterMaterials';
 import { compareChaptersBySequence, defaultCompilerStages, latestCompilerSource } from './manuscriptCompiler';
@@ -6,6 +7,8 @@ export const materialsExportChoices = {
   figures: 'List of Figures',
   tables: 'List of Tables',
   permissions: 'Permissions register',
+  permissionsMarkdown: 'Permissions register (Markdown)',
+  permissionsWord: 'Permissions register (Word)',
   checklist: 'Materials checklist',
 } as const;
 export type MaterialsExportKind = keyof typeof materialsExportChoices;
@@ -51,7 +54,7 @@ export function buildMaterialsExport(chapters: Chapter[], kind: MaterialsExportK
   }
 
   const rows: string[][] = [];
-  if (kind === 'permissions') {
+  if (kind !== 'checklist') {
     rows.push(['Chapter ID', 'Chapter title', 'Record type', 'Item type', 'Item label', 'Rights-holder status', 'Evidence file or link', 'Permission notes', 'Declared by', 'Evidence recorded']);
     for (const chapter of sorted) {
       const base = [chapter.id, chapter.title];
@@ -91,6 +94,14 @@ export function buildMaterialsExport(chapters: Chapter[], kind: MaterialsExportK
           '', '', '', '', '', declaration.contributor]);
       }
     }
+  }
+  if (kind === 'permissionsMarkdown' || kind === 'permissionsWord') {
+    const format = kind === 'permissionsMarkdown' ? 'md' : 'doc';
+    return {
+      filename: 'permissions-register.' + format,
+      mimeType: format === 'md' ? 'text/markdown;charset=utf-8' : 'application/msword;charset=utf-8',
+      contents: reportDocument(materialsExportChoices.permissions, rows, format),
+    };
   }
   return { filename: kind === 'permissions' ? 'permissions-register.csv' : 'materials-checklist.csv', mimeType: 'text/csv;charset=utf-8', contents: csv(rows) };
 }

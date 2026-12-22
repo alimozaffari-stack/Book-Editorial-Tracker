@@ -567,3 +567,36 @@ dialog nav[aria-label="Chapter sections"] button { min-height: 30px; padding-blo
   .worklist > div { margin-top: .5rem; padding-block: .375rem; }
   .production-pair > section { padding: .875rem; }
 }
+
+.chapter-peek {
+  position: fixed;
+  inset: 2rem 0 0 auto;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  width: min(33rem, 48vw);
+  background: var(--bet-surface);
+  color: var(--bet-ink);
+  border-left: 1px solid var(--bet-border);
+  box-shadow: -8px 0 28px rgb(0 0 0 / 10%);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.chapter-peek > header { max-height: 55%; overflow: auto; }
+.chapter-peek > header > div > button {
+  color: var(--bet-accent);
+  border-radius: .375rem;
+  padding: .4rem .5rem;
+  font-weight: 600;
+}
+.chapter-peek > header > div > button:is(:hover,[aria-pressed="true"]) { background: var(--bet-accent-soft); }
+.chapter-peek dl > div { display: flex; justify-content: space-between; gap: 1rem; }
+.chapter-peek dt { font-weight: 600; }
+.chapter-peek dd { text-align: right; }
+@media (max-width: 960px) {
+  .chapter-peek { width: min(26rem, 90vw); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chapter-peek { animation: peek-in .16s ease-out; }
+  @keyframes peek-in { from { transform: translateX(100%); } }
+}
