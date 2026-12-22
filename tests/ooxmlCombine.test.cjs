@@ -486,6 +486,13 @@ test('ambiguous, bookmarked and populated headings cannot be moved and named fie
   assert.throws(()=>mappedNote('<w:p><w:r><w:instrText> STYLE</w:instrText><w:instrText>REF Normal </w:instrText></w:r></w:p>'),/named styles/);
   await assert.rejects(compileC03(withNote+'<w:p><w:fldSimple w:instr="TOC \\t Custom"/></w:p>'),/named styles/);
 });
+test('a terminal label with an inherited page break requires review',async()=>{
+  const heading=paraC03('Endnotes').replace('<w:p>','<w:p><w:pPr><w:pStyle w:val="Final"/></w:pPr>');
+  const defs='<w:style w:type="paragraph" w:styleId="Final"><w:basedOn w:val="StartPage"/></w:style>'+
+    '<w:style w:type="paragraph" w:styleId="StartPage"><w:pPr><w:pageBreakBefore/></w:pPr></w:style>';
+  await assert.rejects(compileC03(withNote+paraC03('References')+heading,defs),/ambiguous Endnotes/);
+});
+
 test('spacer cleanup respects isolated gaps, inherited breaks and anchors',async()=>{
   const blank='<w:p><w:pPr><w:spacing w:line="480"/></w:pPr></w:p>';
   const special=blank.replace('<w:spacing','<w:pStyle w:val="Break"/><w:spacing');

@@ -325,6 +325,8 @@ function prepare(fragment, document, layout, section, options, last, sourceStyle
     if(labels[0]!==terminal || elements(body).at(-1)!==terminal.p ||
        !simpleTitle(terminal.p) || hidden(terminal.p) || nodes(terminal.p,'pageBreakBefore').length ||
        layout.lists?.has(nodes(terminal.p,'pStyle')[0]?.getAttributeNS(W,'val')) ||
+       layout.protectedGaps?.has(nodes(terminal.p,'pStyle')[0]?.getAttributeNS(W,'val')) ||
+       ['framePr','pBdr','keepNext','shd'].some(k=>nodes(terminal.p,k).length) ||
        ['fldChar','bookmarkStart','bookmarkEnd','permStart','permEnd'].some(k=>nodes(body,k).length))
       throw new Error(section.id+' has an ambiguous Endnotes heading after the section boundary. Review it in a separate copy.');
     body.insertBefore(terminal.p,boundary.p);
