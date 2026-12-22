@@ -2,7 +2,7 @@
 
 Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. [Version 0.7.0](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/tag/v0.7.0) brings the project status brief to the Dashboard. Review chapter work and publisher requirements, prepare correspondence, track chapter materials and compare conflict copies.
 
-In version 0.8.1, open **Assisted chapter intake** under Chapters or Backups & intake. Choose the folder containing Word documents such as `CH01 Harbour economies initial.docx` or `CH01 Harbour economies revision 1.docx`. Windows may hide the documents while you choose the folder. Confirm the folder in Tracker and inspect the matches. Tracker checks the chapter ID, full title and stage locally.
+Version 0.8.1 makes chapter intake clearer. Open **Assisted chapter intake** under Chapters or Backups & intake. Choose the folder containing Word documents such as `CH01 Harbour economies initial.docx` or `CH01 Harbour economies revision 1.docx`. Windows may hide the documents while you choose the folder. Confirm the folder in Tracker and inspect the matches. Tracker checks the chapter ID, full title and stage locally.
 
 Select the records you want, choose **Save selected records** and check the confirmation. Keep the originals in place. To attach a document manually, open the chapter and choose **Attach Word document**, then review the details before saving. Check the published release page below for download availability.
 
