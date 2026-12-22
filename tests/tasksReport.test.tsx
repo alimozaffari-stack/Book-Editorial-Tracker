@@ -417,6 +417,8 @@ test('Correspondence selects the requested chapter and keeps editable drafts sep
     pick:async()=>undefined,exportFile:async()=>({cancelled:true})};
   const html = renderToStaticMarkup(<CorrespondenceView {...props} initialChapterId="CH04" />);
   assert.match(html,/^<div[^>]+data-correspondence/);
+  assert.match(html, /<details(?![^>]* open)[^>]*><summary[^>]*>Customize template<\/summary>/);
+  assert.doesNotMatch(html, /Revert edits|published version 0\.6\.2/);
   assert.doesNotMatch(html,/<dialog[^>]+editorial-title|<textarea[^>]+readonly/i);
   for (const label of ['Correspondence','Save template','Load template','Copy draft','Save email draft',
     'Delete draft','Draft · Not sent','Co-editor','Unsent subject','Unsent body','Sent correspondence · CH04',
@@ -433,7 +435,7 @@ test('Correspondence selects the requested chapter and keeps editable drafts sep
     section="editorial-work" canEdit actor="Editor" guard={{current:null}} onCorrespondence={()=>{}}
     onClose={()=>{}} onExpand={()=>{}} onStep={()=>{}} onSave={async chapter=>({chapter})}
     onAppend={async()=>chapters[4]} onVoid={async()=>chapters[4]} />);
-  assert.match(peek,/1 sent · Draft · Not sent/);
+  assert.match(peek,/1 sent · Saved draft \(not sent\)/);
 });
 
 test('chapter peek uses the supplied order, exposes section handoffs and protects draft navigation', async () => {
@@ -444,6 +446,11 @@ test('chapter peek uses the supplied order, exposes section handoffs and protect
     onAppend: async () => chapters[4], onVoid: async () => chapters[4],
   };
   const html = renderToStaticMarkup(<ChapterSidePeek {...props} section="editorial-work" />);
+  for (const [bioText, biographicalStatement, expected] of [['Bio', 'No', 'On record'], [' ', 'Yes', 'On record'], [' ', 'No', 'No text']]) {
+    const chapter = {...props.chapter, bioText, biographicalStatement};
+    const peek = renderToStaticMarkup(<ChapterSidePeek {...props} chapter={chapter} section="editorial-work" />);
+    assert.ok(peek.includes('<dt>Bio</dt><dd>' + expected + '</dd>'));
+  }
   for (const label of ['← Prev', '2 of 3', 'Next →', 'Expand', 'Close', 'Save Changes', 'Correspondence', 'Example CH04'])
     assert.ok(html.includes(label), label);
   assert.deepEqual(peekNeighbours(ids, 'CH04'), {previous:'CH10', next:'CH08', position:2});

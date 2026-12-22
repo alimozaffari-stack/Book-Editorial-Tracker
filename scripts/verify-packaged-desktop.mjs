@@ -371,6 +371,8 @@ async function gateEditorial() {
   const select=async(index,value)=>ev("const s=d.querySelectorAll('select')["+index+"];s.value='"+value+"';s.dispatchEvent(new Event('change',{bubbles:true}))");
   await select(0,1);
   await select(1,5);
+  const openTemplate = () => ev("d.querySelector('details:has(textarea)').open=true");
+  await openTemplate();
   await enter(a,q+' textarea','Custom decision for {chapter}');
   const tagged=await save('Save template','acceptance.md');
   assert.ok(tagged.includes('BET:final-acceptance'));
@@ -378,6 +380,7 @@ async function gateEditorial() {
   await has('Record publisher acceptance');
   await select(1,0);
   const tree=await a.send('DOM.getDocument');
+  await openTemplate();
   const input=await a.send('DOM.querySelector',{nodeId:tree.root.nodeId,selector:q+' input[type=file]'});
   await a.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path.join(output,'acceptance.md')]});
   await has('Record publisher acceptance');
@@ -387,11 +390,13 @@ async function gateEditorial() {
   await has('Supply or remove');
   await enter(a,q+' input:not([type])','Figure 1');
   assert.match(await ev("return d.querySelectorAll('textarea')[1].value"),/Figure 1/);
+  await openTemplate();
   await enter(a,q+' textarea','Hello {contributor} about {chapter}');
   const raw=await save('Save template','template.md');
   assert.equal(raw,'Hello {contributor} about {chapter}');
   await ev("const s=d.querySelectorAll('select')[1]; s.value='1'; s.dispatchEvent(new Event('change',{bubbles:true}))");
   const dom=await a.send('DOM.getDocument');
+  await openTemplate();
   const node=await a.send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:q+' input[type=file]'});
   await a.send('DOM.setFileInputFiles',{nodeId:node.nodeId,files:[path.join(output,'template.md')]});
   await has('Template loaded');

@@ -14,7 +14,7 @@ import { BiosView } from './components/BiosView';
 import { AbstractsView } from './components/AbstractsView';
 import { ActivityView } from './components/ActivityView';
 import { StorageModeChooser } from './components/StorageModeChooser';
-import { LayoutDashboard, List, CheckSquare, FileText, ClipboardList, CircleHelp, Users, Menu, Image, Archive, Mail } from 'lucide-react';
+import { LayoutDashboard, List, CheckSquare, FileText, ClipboardList, CircleHelp, Users, Menu, Image, Archive, Mail, FileOutput } from 'lucide-react';
 import { SidebarToggle, ThemeMenu } from './components/SidebarControls';
 import editorialMark from './assets/editorial-review-tracker-mark-128.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -1087,7 +1087,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
     return (
       <StorageModeChooser
         previousEditor={localEditorLabel}
-        themeControl={appearanceControls}
+        themeControl={<>{appearanceControls}<QuickHelp topic="opening" /></>}
         busy={storageBusy}
         message={setupMessage}
         error={runtimeError}
@@ -1111,7 +1111,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-gray-50 pt-8 font-sans md:flex-row">
       <aside id="project-sidebar" data-expanded={sidebarExpanded} className="project-sidebar flex max-h-[65%] min-h-0 w-full shrink-0 flex-col border-r border-gray-200 bg-white md:max-h-none md:w-64">
-        <div className="flex shrink-0 items-center gap-3 border-b border-gray-100 p-3 md:p-6">
+        <div className="flex shrink-0 items-center gap-3 border-b border-gray-100 p-3 md:pr-12">
           <img src={editorialMark} alt="" className="h-8 w-8 shrink-0 rounded-lg md:h-10 md:w-10 md:scale-125" />
           <p className="text-sm font-bold leading-tight text-gray-900 md:text-lg">Book Editorial <span className="md:block">Tracker</span></p>
           <button type="button" aria-expanded={navigationOpen} aria-controls="tracker-menu" onClick={() => setNavigationOpen(open => !open)} className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 md:hidden">
@@ -1122,8 +1122,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           <nav aria-label="Project navigation" className="grid grid-cols-2 gap-1 p-2 md:block md:flex-1 md:space-y-1 md:p-4">
             {trackerNavigation.map(item => {
               if ('action' in item) {
-                return <button key={item.action} type="button" className="sidebar-item" disabled={!chapters.length}
-                  onClick={event => openCompilerModal(event.currentTarget)}>Compile Manuscript</button>;
+                return <button key={item.action} type="button" className="flex w-full items-center gap-2 whitespace-nowrap text-left font-medium md:gap-2.5" disabled={!chapters.length}
+                  onClick={event => openCompilerModal(event.currentTarget)}>
+                  <FileOutput aria-hidden="true" className="h-5 w-5 shrink-0" />Compile Manuscript
+                </button>;
               }
               const { tab, label, Icon } = item;
               return <div key={tab} className="contents">
@@ -1309,6 +1311,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               } : undefined}
               onReport={async category => { if (!await leaveReview() || !await leavePeek()) return; setTaskCategory(category); setActiveTab('tasks'); }} />}
             {activeTab === 'chapters' && <ChapterList
+              activeChapterId={peek ? editingChapter?.id : undefined}
               chapters={chapters}
               publisherEvents={project?.publisherEvents}
               productionHandoff={productionHandoff}

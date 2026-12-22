@@ -210,8 +210,12 @@ export function TasksView({
         <div className="border-b border-slate-200 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="next-actions-heading" className="text-lg font-semibold text-slate-900">Next actions</h2>
-            <input type="search" aria-label="Search next actions and reports" placeholder="Search actions and reports"
-              className="max-w-full rounded-lg border bg-white px-3 py-2 text-sm" value={query} onChange={e => setQuery(e.target.value)} />
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              <input type="search" aria-label="Search next actions and reports" placeholder="Filter actions & reports"
+                className="w-64 max-w-full rounded-lg border bg-white px-3 py-2 text-sm" value={query} onChange={e => setQuery(e.target.value)} />
+              {query && <button type="button" className="rounded-md px-2 py-1 text-sm font-medium text-accent hover:bg-accent-soft"
+                onClick={() => setQuery('')}>Clear</button>}
+            </div>
           </div>
           {overview.unclassified.length > 0 && (
             <p className="mt-2 text-sm font-medium text-amber-800">
@@ -223,7 +227,7 @@ export function TasksView({
         <div className="flex flex-wrap gap-2 px-5 pt-4" role="group" aria-label="Saved views">
           {savedViews.map(label => <button key={label} type="button" aria-pressed={view === label}
             onClick={() => setView(label)}
-            className="rounded-full border px-3 py-1.5 text-sm text-accent aria-pressed:bg-accent aria-pressed:text-white">
+            className="rounded-full border border-accent-border px-3 py-1.5 text-sm text-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-white">
             {label} <span className="tabular-nums">{queues[label].length}</span>
           </button>)}
         </div>
@@ -374,7 +378,9 @@ export function TasksView({
           <div className="sm:px-4">
             <dt className="text-sm font-medium text-slate-600">Recorded file references</dt>
             <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">
-              {overview.references.length} recorded · {overview.missingReferences.length} missing
+              {overview.eligible.length === 0
+                ? <span className="text-sm font-normal">File checks begin once at least one chapter is accepted.</span>
+                : <>{overview.references.length} recorded · {overview.missingReferences.length} missing</>}
             </dd>
             <dd className="mt-0.5 text-xs text-slate-600">
               Saved file paths, not checked on disk

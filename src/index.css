@@ -177,6 +177,12 @@
 }
 
 @layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--bet-border);
+  }
+
   html,
   body {
     background-color: var(--bet-canvas);
@@ -254,12 +260,16 @@
   flex: none;
   width: 2rem;
   height: 2rem;
-  margin: 1rem -1rem 0;
+  margin: 1rem .25rem 0;
   border: 1px solid var(--bet-border-strong);
   border-radius: 50%;
   background: var(--bet-surface);
   color: var(--bet-accent);
   cursor: pointer;
+}
+.sidebar-toggle[aria-expanded="true"] {
+  margin-inline: -2.75rem .75rem;
+  border-radius: .5rem;
 }
 .sidebar-toggle:hover { background: var(--bet-accent-soft); }
 .sidebar-toggle:is(:hover, :focus-visible)::after {
@@ -277,8 +287,8 @@
 }
 @media (min-width: 48rem) {
   .project-sidebar { transition: margin-left .2s ease, visibility .2s; }
-  .project-sidebar[data-expanded="false"] { margin-left: -14rem; visibility: hidden; }
-  .project-sidebar[data-expanded="false"] + .sidebar-toggle { margin-inline: .25rem 0; }
+  .project-sidebar[data-expanded="false"] { margin-left: -14.5rem; visibility: hidden; }
+  .sidebar-toggle[aria-expanded="false"] { border-radius: 9999px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .project-sidebar { transition: none; }
@@ -366,34 +376,48 @@ main :is(p,li) { overflow-wrap: anywhere; }
 main :is(button,a,summary,input,select,textarea), dialog :is(button,a,summary,input,select,textarea) {
   scroll-margin-block: 5rem;
 }
-.project-sidebar > div:first-child { padding-block: 1rem; border-color: var(--bet-border); }
-.project-sidebar nav { padding: .5rem .875rem; }
+.project-sidebar > div:first-child { padding-block: .75rem; border-color: var(--bet-border); }
+.project-sidebar nav { padding: .375rem .75rem; }
 .nav-group {
   grid-column: 1 / -1;
-  margin: 1rem .75rem .375rem;
+  margin: .625rem .75rem .25rem;
   color: var(--bet-ink-muted);
   font-size: .8125rem;
   font-weight: 600;
 }
+.nav-group:first-child { margin-top: .125rem; }
 .project-sidebar nav > button, .sidebar-utilities > button, .project-sidebar nav > .contents > button {
   font-size: var(--bet-reading-size);
-  min-height: var(--bet-action-height);
-  margin: .125rem 0;
-  padding: .5rem .75rem;
+  min-height: 2.125rem;
+  margin: .0625rem 0;
+  padding: .375rem .625rem;
   color: var(--bet-ink-secondary);
   border-radius: .5rem;
 }
-.project-sidebar nav button[aria-current] {
+.project-sidebar nav button[aria-current="page"] {
   font-weight: 600;
-  color: white;
-  background: var(--bet-accent);
+  color: var(--bet-accent);
+  background: var(--bet-accent-soft);
 }
-.project-sidebar nav button[aria-current]:focus-visible { outline-color: white; outline-offset: -4px; }
+.project-sidebar nav button[aria-current]:focus-visible { outline-color: var(--bet-accent); outline-offset: -4px; }
 .project-sidebar nav > button:enabled:hover, .project-sidebar nav > .contents > button:not([aria-current]):hover,
 .sidebar-utilities > button:hover { background: var(--bet-accent-soft); color: var(--bet-accent); }
-.project-sidebar #tracker-menu > div:last-child { border-color: var(--bet-border); padding: .625rem; }
+.project-sidebar #tracker-menu > div:last-child { border-color: var(--bet-border); padding: .5rem .75rem; }
+.landing-utilities > button {
+  width: auto;
+  color: var(--bet-accent);
+  font-size: .875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--bet-link-underline);
+  text-underline-offset: .22em;
+}
+.landing-utilities > button:hover {
+  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+}
 @media (min-width: 48rem) {
-  .project-sidebar { width: 14rem; }
+  .project-sidebar { width: 14.5rem; }
 }
 @media (max-height: 760px) {
   .nav-group { margin-top: .375rem; }
@@ -478,7 +502,7 @@ main :is(button,a,summary,input,select,textarea), dialog :is(button,a,summary,in
 .production-pair > section > :not(:last-child) { margin-bottom: .75rem; }
 .production-pair > section > p { max-width: 68ch; }
 .production-pair :is(input,select,textarea) { min-width: 0; max-width: 100%; }
-.chapter-page tbody td { padding-block: var(--bet-row-space); }
+.chapter-page tbody :is(th, td) { padding-block: min(.625rem, var(--bet-row-space)); }
 .rights-index :is(th,td) { padding: var(--bet-row-space) .875rem; vertical-align: top; overflow-wrap: anywhere; }
 .rights-index thead { color: var(--bet-accent); background: var(--bet-accent-soft); }
 .rights-index tbody tr { border-top: 1px solid var(--bet-border); }
@@ -582,6 +606,16 @@ dialog nav[aria-label="Chapter sections"] button { min-height: 30px; padding-blo
   font-size: .875rem;
   overflow-wrap: anywhere;
 }
+@media (min-width: 1024px) {
+  .chapter-peek {
+    position: static;
+    z-index: auto;
+    flex: none;
+    width: clamp(22rem, 34vw, 33rem);
+    min-height: 0;
+    box-shadow: none;
+  }
+}
 .chapter-peek > header { max-height: 55%; overflow: auto; }
 .chapter-peek > header > div > button {
   color: var(--bet-accent);
@@ -589,7 +623,10 @@ dialog nav[aria-label="Chapter sections"] button { min-height: 30px; padding-blo
   padding: .4rem .5rem;
   font-weight: 600;
 }
-.chapter-peek > header > div > button:is(:hover,[aria-pressed="true"]) { background: var(--bet-accent-soft); }
+.chapter-peek > header > div:first-child > button { border: 1px solid var(--bet-border); }
+.chapter-peek > header > div > button:disabled { color: var(--bet-ink-secondary); opacity: .65; }
+.chapter-peek > header > div > button:is(:enabled:hover,[aria-pressed="true"]) { background: var(--bet-accent-soft); }
+.chapter-peek > header button[aria-pressed="false"] { color: var(--bet-ink-secondary); font-weight: 500; }
 .chapter-peek dl > div { display: flex; justify-content: space-between; gap: 1rem; }
 .chapter-peek dt { font-weight: 600; }
 .chapter-peek dd { text-align: right; }

@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { ChapterIntake } from "./ChapterIntake";
 import type { ChapterDetailSection } from "./ChapterDetail";
-import { deriveChapterProgress } from "../domain/chapterProgress";
+import { deriveChapterProgress, hasBioOnRecord } from "../domain/chapterProgress";
 import StageSourceActions, { hasStageSourceReference } from "./StageSourceActions";
 import CompileManuscriptModal from "./CompileManuscriptModal";
 import { ProductionHandoff, type ProductionHandoffAccess } from './ProductionHandoff';
@@ -43,6 +43,7 @@ function readHiddenColumns(): Set<SecondaryColumn> {
 }
 
 interface ChapterListProps {
+  activeChapterId?: string;
   chapters: Chapter[];
   publisherEvents?: readonly PublisherEvent[];
   productionHandoff?: ProductionHandoffAccess;
@@ -66,6 +67,7 @@ interface ChapterListProps {
 }
 
 export function ChapterList({
+  activeChapterId,
   chapters,
   publisherEvents = [],
   productionHandoff,
@@ -249,7 +251,8 @@ export function ChapterList({
     const issueCount = progress.discrepancies.length;
     const hasStageMismatch = progress.discrepancies.some(issue => issue.code === "legacy-stage-ahead");
     const selected = selectedIds.has(chapter.id);
-    const selectedSurface = selected ? "bg-indigo-50" : "bg-white group-hover:bg-gray-50";
+    const highlight = chapter.id === activeChapterId ? "bg-accent-soft" : selected ? "bg-indigo-50" : "";
+    const selectedSurface = highlight || "bg-white group-hover:bg-gray-50";
     const identity = (
       <div className="flex min-w-0 items-start gap-3">
         {canEdit && (
@@ -265,15 +268,17 @@ export function ChapterList({
             <span className="line-clamp-2 text-sm font-semibold text-accent underline decoration-accent-border underline-offset-4 hover:text-accent-hover">{chapter.title}</span>
             <span className="w-full truncate text-xs text-gray-600">{chapter.contributorName}</span>
           </button>
-          <span className="mt-1 inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-800">{progress.currentStage.label}</span>
-          {progress.currentStage.key !== "no-confirmed-history" && <span className="ml-1 text-xs text-gray-600">{progress.currentStage.record ? "Stage record" : "Imported milestone"}</span>}
-          <p className="mt-1 text-xs font-medium text-indigo-800">
-            {publisherCorrectionStatus
-              ? <button type="button" onClick={event => onEdit(chapter, event.currentTarget, 'publisher-review', visibleChapters)}
-                  className="rounded text-left underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus">{publisherCorrectionStatus}</button>
-              : publisherAcceptanceLabel(chapter)}
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+            <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">{progress.currentStage.label}</span>
+            {progress.currentStage.key !== "no-confirmed-history" && <span className="ml-1 text-xs text-gray-600">{progress.currentStage.record ? "Stage record" : "Imported milestone"}</span>}
+            <span className="rounded-full bg-gray-100 px-1.5 py-0.5 font-medium text-gray-700">
+              {publisherCorrectionStatus
+                ? <button type="button" onClick={event => onEdit(chapter, event.currentTarget, 'publisher-review', visibleChapters)}
+                    className="rounded text-left underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus">{publisherCorrectionStatus}</button>
+                : publisherAcceptanceLabel(chapter)}
+            </span>
             {overview.eligible.includes(chapter) && <> · <span className="inline-block">{overview.references.includes(chapter) ? "Approved file reference recorded" : "Approved Word file needed"}</span></>}
-          </p>
+          </div>
           {overview.open.includes(chapter) && <p className="mt-1 text-xs text-gray-700">
             {chapterTasks(chapter)[0]?.action ?? "Review editorial work"}
           </p>}
@@ -301,7 +306,7 @@ export function ChapterList({
       </div>
     );
     const fields: Record<SecondaryColumn, React.ReactNode> = {
-      bio: <StatusBadge status={chapter.biographicalStatement || "No"} />,
+      bio: <StatusBadge status={hasBioOnRecord(chapter) ? "Yes" : chapter.biographicalStatement || "No"} />,
       contact: chapter.leadEditor || "—",
       words: progress.currentWordCount?.toLocaleString() ?? "—",
       submission: progress.currentStage.record && hasStageSourceReference(progress.currentStage.record) ? (
@@ -345,7 +350,7 @@ export function ChapterList({
     );
     if (compact) {
       return (
-        <li key={chapter.id} className={`min-w-0 px-3 py-2.5 ${selected ? "bg-indigo-50" : ""}`}>
+        <li key={chapter.id} className={`min-w-0 px-3 py-2.5 ${highlight}`}>
           <div className="flex min-w-0 items-start justify-between gap-2">{identity}{actions}</div>
           {visibleColumns.length > 0 && (
             <details className="mt-2">
@@ -364,7 +369,7 @@ export function ChapterList({
       );
     }
     return (
-      <tr key={chapter.id} className={`group ${selected ? "bg-indigo-50" : "hover:bg-gray-50"}`}>
+      <tr key={chapter.id} className={`group ${highlight || "hover:bg-gray-50"}`}>
         <th scope="row" className={`sticky left-0 z-10 border-r border-gray-200 px-3 py-2 align-top font-normal ${selectedSurface}`}>{identity}</th>
         {visibleColumns.map(([key]) => <td key={key} className="px-3 py-2 text-sm text-gray-700">{fields[key]}</td>)}
         <td className={`sticky right-0 z-10 whitespace-nowrap border-l border-gray-200 px-3 py-2 text-right ${selectedSurface}`}>{actions}</td>

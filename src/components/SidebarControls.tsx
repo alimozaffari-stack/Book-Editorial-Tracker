@@ -3,7 +3,7 @@ import type { Appearance, Spacing } from '../appearance';
 
 export function SidebarToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const label = expanded ? 'Hide navigation sidebar' : 'Show navigation sidebar';
-  return <button type="button" className="sidebar-toggle hidden md:block" aria-controls="project-sidebar"
+  return <button type="button" className="sidebar-toggle hidden md:grid md:place-items-center" aria-controls="project-sidebar"
     aria-expanded={expanded} aria-label={label} title={label} onClick={onToggle}>
     {expanded ? '←' : '→'}
   </button>;

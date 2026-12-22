@@ -1,6 +1,10 @@
 import { Chapter, ChapterDiscrepancy, ChapterStageRecord } from '../types';
 import { activeStageConflicts, chapterStageRank, formatStageEffectiveDate, stageLabel } from './chapterStageHistory';
 
+export function hasBioOnRecord(chapter: Chapter): boolean {
+  return Boolean(chapter.bioText?.trim()) || chapter.biographicalStatement?.trim().toLowerCase() === 'yes';
+}
+
 export interface DerivedCurrentStage { key: string; label: string; record?: ChapterStageRecord; }
 export interface ChapterProgress { currentStage: DerivedCurrentStage; currentWordCount?: number; discrepancies: ChapterDiscrepancy[]; }
 export interface AbstractPresence {

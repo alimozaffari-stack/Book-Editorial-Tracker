@@ -144,6 +144,16 @@ test('unsupported stored approval offers corrections and superseded proof offers
   assert.doesNotMatch(superseded, /Record final proof approval|Record corrections returned/);
 });
 
+test('Chapters highlights the peeked row and recognises bio text despite a legacy No', () => {
+  const chapter = {...fixture[4], bioText: 'Biography', biographicalStatement: 'No'};
+  const html = renderToStaticMarkup(<ChapterList chapters={[chapter]} activeChapterId={chapter.id} projectName="Fictional"
+    canEdit={false} canDelete={false} onEdit={() => {}} onBatchUpdate={async () => {}}
+    onCreate={async () => ({ created: [], skipped: [] })} onDelete={async () => {}}
+    onImportChapters={() => {}} />);
+  assert.match(html, /<tr class="group bg-accent-soft"/);
+  assert.match(html, /<td[^>]*><span[^>]*>Yes<\/span><\/td>/);
+});
+
 test('legacy book keeps editorial counts and has no publisher acceptance until recorded', () => {
   const before = JSON.stringify(fixture);
   const o = projectOverview(fixture);
@@ -160,6 +170,10 @@ test('legacy book keeps editorial counts and has no publisher acceptance until r
     renderToStaticMarkup(<TasksView chapters={fixture}/>),
     renderToStaticMarkup(<CompileManuscriptModal chapters={fixture} projectName="Fictional" onClose={() => {}}/>),
   ];
+  for (const view of rendered.slice(0, 2)) {
+    assert.match(view, /File checks begin once at least one chapter is accepted/);
+    assert.doesNotMatch(view, /0 recorded · 0 missing|0 still needed/);
+  }
   for (const html of rendered) {
     for (const label of ['Editorial work and file preparation', 'Accepted for publisher manuscript', 'Under revision', 'Acceptance needed', 'Open contributor chapters',
       'Next action unclassified', 'Introduction work', 'Approved file references recorded', 'Approved file references missing']) assert.ok(html.includes(label));

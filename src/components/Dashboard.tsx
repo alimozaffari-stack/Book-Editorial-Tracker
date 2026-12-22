@@ -134,7 +134,9 @@ export function Dashboard({ chapters, project, bookTools, publisherReview, proof
           </div>
           <p className="text-lg font-semibold">{eligible.length} accepted for publisher manuscript</p>
           {eligible.length===1 && <ul>{readinessRows(eligible, true)}</ul>}
-          <p className="text-pretty text-sm">{overview.references.length} approved file {overview.references.length === 1 ? 'reference' : 'references'} recorded · {overview.missingReferences.length} still needed. Compile Manuscript verifies files on disk.</p>
+          <p className="text-pretty text-sm">{overview.eligible.length === 0
+            ? 'File checks begin once at least one chapter is accepted.'
+            : <>{overview.references.length} approved file {overview.references.length === 1 ? 'reference' : 'references'} recorded · {overview.missingReferences.length} still needed. Compile Manuscript verifies files on disk.</>}</p>
           <details className="border-t border-gray-200 pt-3 text-sm" open={underRevision.length > 0}>
             <summary className="cursor-pointer text-accent">Under revision · {underRevision.length}</summary>
             <ul>{readinessRows(underRevision)}</ul>

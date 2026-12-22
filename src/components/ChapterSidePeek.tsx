@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Chapter, ChapterStageRecord, ProjectState } from '../types';
-import { deriveAbstractPresence, deriveChapterProgress } from '../domain/chapterProgress';
+import { deriveAbstractPresence, deriveChapterProgress, hasBioOnRecord } from '../domain/chapterProgress';
 import { compilerSources } from '../domain/manuscriptCompiler';
 import { nextActionOwner } from '../domain/publisherRequirements';
 import { publisherAcceptanceLabel } from '../domain/publisherAcceptance';
@@ -74,13 +74,26 @@ export function ChapterSidePeek({chapter, ids, section, project, onCorrespondenc
     if (await guard.current?.()) action();
   }
   useEffect(() => {
-    function escape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.isComposing || event.defaultPrevented || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+      if (event.key !== 'Escape') {
+        if (event.shiftKey) return;
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          if (!event.repeat && !attachment && !reasonDirty && draft) void save();
+        } else if (event.altKey && !event.ctrlKey && !event.metaKey &&
+          (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+          event.preventDefault();
+          const target = event.key === 'ArrowLeft' ? previous : next;
+          if (target && !event.repeat) void navigate(() => onStep(target, active));
+        }
+        return;
+      }
       event.preventDefault();
       void navigate(onClose);
     }
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
   });
 
   const progress = deriveChapterProgress(chapter);
@@ -95,7 +108,7 @@ export function ChapterSidePeek({chapter, ids, section, project, onCorrespondenc
   const canNote = chapter.editorialWorkScope === 'introduction' ? chapter.editorialWorkStatus !== 'settled'
     : !!chapter.editorialNextAction && ['open','not-started'].includes(chapter.editorialWorkStatus ?? '');
   const inventory = <dl className="space-y-2 border-y py-4 tabular-nums">
-    <div><dt>Bio</dt><dd>{chapter.bioText?.trim() ? 'On record' : 'No text'}</dd></div>
+    <div><dt>Bio</dt><dd>{hasBioOnRecord(chapter) ? 'On record' : 'No text'}</dd></div>
     <div><dt>Abstract</dt><dd>{deriveAbstractPresence(chapter).present ? 'On record' : 'No record'}</dd></div>
     <div><dt>Materials &amp; permissions</dt><dd>{items.length - tables} figures/photos · {tables} tables · {outstanding} outstanding</dd></div>
     <div><dt>Proofs</dt><dd>{proofs}</dd></div>
@@ -139,7 +152,7 @@ export function ChapterSidePeek({chapter, ids, section, project, onCorrespondenc
         <div>
           <p className="font-medium text-accent tabular-nums">{chapter.id} · {progress.currentStage.label}</p>
           <h2 ref={heading} id="peek-title" tabIndex={-1} className="text-lg font-semibold">{chapter.title}</h2>
-          <p className="text-ink-secondary tabular-nums">{chapter.contributorName || 'Contributor not recorded'} · {progress.currentWordCount?.toLocaleString() ?? '—'} words</p>
+          <p className="text-ink-secondary tabular-nums">{chapter.contributorName || 'Contributor not recorded'} · {progress.currentWordCount != null ? `${progress.currentWordCount.toLocaleString()} words` : 'Word count not recorded'}</p>
           <p className="mt-2">{nextActionOwner(chapter)}</p>
         </div>
         {source && <StageSourceActions record={source} />}
@@ -163,12 +176,18 @@ export function ChapterSidePeek({chapter, ids, section, project, onCorrespondenc
               }} />
           </label>
           {!canNote && <p>Expand to record an open editorial action before adding a note.</p>}
-          {canEdit && <button disabled={!draft || busy} className="rounded bg-accent px-3 py-2 text-white" onClick={save}>Save Changes</button>}
+          {canEdit && <div className="flex items-center gap-2">
+            <button disabled={!draft || busy} className={draft
+              ? "rounded-md bg-accent px-3 py-2 font-semibold text-white"
+              : "rounded-md border px-3 py-2 text-ink-secondary"} onClick={save}>Save Changes</button>
+            {draft && <button disabled={busy} className="rounded-md border px-3 py-2 text-accent hover:bg-accent-soft"
+              onClick={() => { setDraft(null); setMessage(''); }}>Discard</button>}
+          </div>}
           {inventory}
           <div className="flex items-center justify-between gap-2">
             <button type="button" className="text-accent underline" onClick={onCorrespondence} disabled={!onCorrespondence}>Correspondence</button>
             <span className="tabular-nums">{correspondenceFor(project?.recordLinks ?? [], chapter.id).length} sent
-              {project?.correspondenceDrafts?.some(draft => draft.chapterId === chapter.id) && ' · Draft · Not sent'}</span>
+              {project?.correspondenceDrafts?.some(draft => draft.chapterId === chapter.id) && ' · Saved draft (not sent)'}</span>
           </div>
         </>}
         <div hidden={tab !== 'Stage & rounds'} className="space-y-3">

@@ -178,15 +178,15 @@ export function StorageModeChooser({
         <div className="mb-2 flex items-center gap-2.5 text-sm font-normal text-gray-600">
           <BookOpen className="h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />
           Book Editorial Tracker
-          {themeControl && <div className="ml-auto">{themeControl}</div>}
+          {themeControl && <div className="landing-utilities ml-auto flex items-center gap-4">{themeControl}</div>}
         </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:px-7">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 sm:px-7">
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Book projects</h1>
 
         <div className="mt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <label htmlFor="project-editor-name" className="block text-sm font-medium text-gray-900">Editor's name <span className="text-xs font-normal text-gray-600">(for the edit history)</span></label>
-            <span className="text-xs font-normal text-gray-600">Step 1 · Required first</span>
+            <span className={label ? "text-xs text-gray-600" : "rounded-md bg-accent-soft px-2 py-1 text-xs font-semibold text-accent"}>Step 1 · Required first</span>
           </div>
           <input ref={nameInput} id="project-editor-name" autoComplete="off" maxLength={80} value={editorLabel} onChange={event => { setEditorLabel(event.target.value); setNameError(false); }} placeholder="Enter your name (e.g. Ali)" aria-describedby="project-editor-help" aria-invalid={nameError} disabled={busyWithSetup} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" />
           {previousEditor && !editorLabel && (
@@ -219,9 +219,9 @@ export function StorageModeChooser({
             </li>)}
           </ul>
         </section>}
-        <div className="mt-2 divide-y divide-gray-200 border-y border-gray-200">
-          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="block w-full py-3 text-left text-sm font-medium text-accent hover:bg-gray-50 disabled:text-gray-500">Open local project</button>
-          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="block w-full py-3 text-left text-sm font-medium text-accent hover:bg-gray-50 disabled:text-gray-500" aria-describedby="shared-project-help">Open shared project file</button>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenLocalProject)} className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-60">Open local project</button>
+          <button type="button" disabled={busyWithSetup} onClick={() => openProject(onOpenSharedProject)} className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-accent hover:bg-accent-soft disabled:opacity-60" aria-describedby="shared-project-help">Open shared project file</button>
         </div>
         <p id="shared-project-help" className="mt-2 text-sm text-gray-600">Detected Google Drive projects open read-only. For any synced folder, wait for sync and edit a separate local copy. Agree with your co-editors who will edit next.</p>
         </details>

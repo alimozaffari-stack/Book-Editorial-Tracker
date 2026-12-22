@@ -65,10 +65,17 @@ function TopicList({topic}: {topic?:string}) {
         <div>
           <h3 className="font-semibold text-gray-900">Correspondence</h3>
           <p className="mt-1 leading-relaxed">Check the recipient and dates. Copy the draft into your mail app and send it there. Record the sent message only after checking its reference.</p>
+          <p className="mt-1">The published version 0.6.2 cannot open a book with confirmed correspondence. Keep the separate recovery copy when prompted.</p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Keyboard shortcuts and spacing</h3>
-          <p className="mt-1 leading-relaxed">Outside a form field or dialog, press Alt+Shift and a number from 0 to 9 to open a sidebar destination. Dashboard is 1, Chapters is 2, Figures &amp; Tables is 4 and Correspondence is 0. In a chapter, Ctrl+S saves chapter changes. Open Theme and use Spacing to switch between Relaxed and Compact on this device.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li><kbd>Alt+Shift+0</kbd> through <kbd>Alt+Shift+9</kbd> open sidebar destinations outside fields and dialogs. Dashboard is 1, Chapters is 2, Figures &amp; Tables is 4 and Correspondence is 0.</li>
+            <li><kbd>Ctrl+S</kbd> saves chapter changes. In Side Peek, Ctrl+S or Cmd+S saves the editorial note.</li>
+            <li><kbd>Alt+←</kbd> / <kbd>Alt+→</kbd> move to the previous or next chapter in Side Peek.</li>
+            <li><kbd>Escape</kbd> closes Side Peek after any unsaved changes prompt.</li>
+          </ul>
+          <p className="mt-2">Open Theme and use Spacing to switch between Relaxed and Compact on this device.</p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Publisher requirements and rights</h3>

@@ -328,12 +328,13 @@ export function CorrespondenceView({project,revision,editable,save,saveDraft,pic
     return value ? 'Email draft saved. Nothing sent or recorded.' : 'Draft deleted. Sent correspondence is unchanged.';
   }
 
-  return <div className="editorial-dialog mx-auto my-5 max-w-5xl rounded-xl border bg-white"
+  return <div className="editorial-dialog mx-auto max-w-5xl space-y-5 p-6"
     data-correspondence data-review-dirty={unsaved || busy} data-recording={busy}>
-    <header className="flex items-center justify-between border-b px-5 py-3">
-      <h2 className="text-xl font-semibold">Correspondence</h2>
+    <header className="flex items-center justify-between gap-4">
+      <h1 className="text-2xl font-bold text-gray-900">Correspondence</h1>
       <QuickHelp topic="correspondence" />
     </header>
+    <div className="rounded-xl border bg-white">
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
         <p>Draft only. Review the facts and send through your own email app. Copying never records dispatch.</p>
         {stale && <p role="alert">The book changed. Preserve your draft and reopen Correspondence before recording.</p>}
@@ -345,33 +346,36 @@ export function CorrespondenceView({project,revision,editable,save,saveDraft,pic
             {kind===-1 && <option value={-1}>{acceptance?'Imported final acceptance':'Custom template'}</option>}
             {templates.map((t,i)=><option key={t.label} value={i} disabled={t.acceptance && !isPublisherEligible(chapter)}>{t.label}</option>)}
           </select></label>
-          <ChapterDate label="Due date supplied by editor" name="due" value={due} onChange={(_,value)=>setDue(value)} />
-          <label>Outstanding evidence supplied by editor<input className={field} value={evidence} onChange={e=>setEvidence(e.target.value)} /></label>
+          <ChapterDate label="Due date" name="due" value={due} onChange={(_,value)=>setDue(value)} />
+          <label>Outstanding items<input className={field} value={evidence} onChange={e=>setEvidence(e.target.value)} /></label>
         </div>
-        <label className="block font-semibold">Editable template
-          <textarea className={field} rows={4} maxLength={16000} value={template} onChange={e=>{setDirty(true);setSelection({...selection,text:e.target.value});setMessage('');}} />
-        </label>
-        <p>Use {'{chapter}, {contributor}, {due}, {evidence}'}. Only fields in the template appear in the draft. Saved drafts reopen when you change chapters. Remove any personal wording before reuse.</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <button className={button} disabled={!template.trim()} onClick={()=>run(async()=>{
-            const result = await exportFile('correspondence-template.md',saveTemplate(template,acceptance),'text/markdown');
-            if (!result.cancelled) setDirty(false);
-            return result.cancelled ? 'Save cancelled.' : 'Template saved with placeholders.';
-          })}>Save template</button>
-          <label>Load template <input className="max-w-full" type="file" accept=".md,.txt" onChange={async e=>{
-            const file = e.target.files?.[0];
-            e.target.value='';
-            if (!file || !await replaceTemplate()) return;
-            void run(async()=>{
-              if (file.size>65000 || !/\.(md|txt)$/i.test(file.name)) throw Error('Choose a small Markdown or text template.');
-              const loaded = loadTemplate(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
-              setEdit(undefined); setDraftDirty(false);
-              setSelection({kind:-1,...loaded}); setDirty(false); setConfirmed(false);
-              return 'Template loaded. Review the draft before copying.';
-            });
-          }} /></label>
-        </div>
+        <details className="rounded-lg border p-3" open={dirty || kind === -1}>
+          <summary className="cursor-pointer font-semibold text-accent">Customize template</summary>
+          <label className="mt-3 block font-semibold">Editable template
+            <textarea className={field} rows={4} maxLength={16000} value={template} onChange={e=>{setDirty(true);setSelection({...selection,text:e.target.value});setMessage('');}} />
+          </label>
+          <p>Use {'{chapter}, {contributor}, {due}, {evidence}'}. Only fields in the template appear in the draft. Saved drafts reopen when you change chapters. Remove any personal wording before reuse.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button className={button} disabled={!template.trim()} onClick={()=>run(async()=>{
+              const result = await exportFile('correspondence-template.md',saveTemplate(template,acceptance),'text/markdown');
+              if (!result.cancelled) setDirty(false);
+              return result.cancelled ? 'Save cancelled.' : 'Template saved with placeholders.';
+            })}>Save template</button>
+            <label>Load template <input className="max-w-full" type="file" accept=".md,.txt" onChange={async e=>{
+              const file = e.target.files?.[0];
+              e.target.value='';
+              if (!file || !await replaceTemplate()) return;
+              void run(async()=>{
+                if (file.size>65000 || !/\.(md|txt)$/i.test(file.name)) throw Error('Choose a small Markdown or text template.');
+                const loaded = loadTemplate(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+                setEdit(undefined); setDraftDirty(false);
+                setSelection({kind:-1,...loaded}); setDirty(false); setConfirmed(false);
+                return 'Template loaded. Review the draft before copying.';
+              });
+            }} /></label>
+          </div>
 
+        </details>
         {saved && <p className="tabular-nums"><strong>Draft · Not sent</strong> · {saved.templateLabel} · Updated {new Date(saved.updatedAt).toLocaleString('en-AU')} by {saved.updatedBy}{!edit && ' · Previewing new template'}</p>}
         <label className="block font-semibold">Draft subject
           <input name="draftSubject" className={field} maxLength={500} value={draft.subject}
@@ -392,6 +396,11 @@ export function CorrespondenceView({project,revision,editable,save,saveDraft,pic
             return 'Draft copied. Nothing sent or recorded.';
           })}>Copy draft</button>
           {editable && <button className={primary} disabled={invalidDraft || stale} onClick={()=>run(()=>persist(draft))}>Save email draft</button>}
+          {draftDirty && <button className={button} onClick={() => {
+            setEdit(saved);
+            setDraftDirty(false);
+            setMessage('');
+          }}>Revert edits</button>}
           {editable && saved && <button className={button} disabled={stale} onClick={async()=>{
             if (await ask('Delete the saved draft and discard any draft edits for '+chapter.id+'? Sent correspondence will stay in the book.', 'Delete draft'))
               await run(()=>persist(null));
@@ -399,10 +408,10 @@ export function CorrespondenceView({project,revision,editable,save,saveDraft,pic
         </div>
         {(draft.body.length > 32000 || draft.subject.length > 500) && <p role="alert">Limit the subject to 500 characters and the body to 32,000.</p>}
         {problem && <p role="alert">{problem}</p>}
-        <p role="status">{message}</p>
+        <p role="status" className="empty:hidden">{message}</p>
         <section className="space-y-3 border-t pt-4">
           <h3 className="text-base font-semibold">Sent correspondence · {chapter.id}</h3>
-          <p>The published version 0.6.2 cannot open a book with confirmed correspondence. Keep the separate recovery copy when prompted. {links.length} of {MAX_PROJECT_RECORD_LINKS} project links used.</p>
+          <p>{links.length} of {MAX_PROJECT_RECORD_LINKS} project links used.</p>
           <p>Earlier links remain unverified in Project &amp; Help. Choosing a file outside the project copies it into the book folder immediately.</p>
           {correspondenceFor(links,chapter.id).map(link=><p key={link.id}><strong>[{chapter.id}] {displayDate(link.dispatch?.sentOn)} · {link.label}</strong><br/>{link.reference}</p>)}
           {!editable && <p>This book is read-only.</p>}
@@ -427,5 +436,6 @@ export function CorrespondenceView({project,revision,editable,save,saveDraft,pic
         </section>
 
     </fieldset>
+    </div>
   </div>;
 }
