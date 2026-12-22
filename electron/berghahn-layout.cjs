@@ -110,6 +110,10 @@ function prepare(fragment, document, layout, section, options, last, sourceStyle
   }
   function style(p,role) {
     const pr=ensure(p,'pPr');
+    if(child(pr,'numPr') || layout.lists?.has(child(pr,'pStyle')?.getAttributeNS(W,'val'))){
+      add('Source lists retained. Review numbering.');
+      return;
+    }
     ensure(pr,'pStyle').setAttributeNS(W,'w:val',styles[role]);
     counts[role]=(counts[role]||0)+1;
     cleanTypography(p,pr,counts,layout.typeOnly);
@@ -393,15 +397,23 @@ function noteStyles(xml,kind,layout,reports) {
     // Only an explicit dot and a space immediately after a native marker
     // are a separator. Never consume an ellipsis, decimal or continuation.
     const pieces=[];
+    let linkStart='';
     for(let r=run.nextSibling;r;r=r.nextSibling){
       if(r.nodeType===3 && !r.textContent.trim())continue;
+      if(r.namespaceURI===W && r.localName==='hyperlink'){
+        linkStart=nodes(r,'t')[0]?.textContent || '';
+        break;
+      }
       if(r.namespaceURI!==W || r.localName!=='r' ||
          Array.from(r.childNodes).some(n=>n.nodeType===1 && (n.namespaceURI!==W || !['rPr','t'].includes(n.localName))))break;
       pieces.push(...nodes(r,'t'));
       if(nodes(r,'t').some(t=>/[^. ]/.test(t.textContent)))break;
     }
     const text=pieces.map(t=>t.textContent).join('');
-    const prefix=/^ *\. +\./.test(text)?null:text.match(/^ *\. +|^ +/);
+    // A bookmark, field or another boundary may split a spaced ellipsis.
+    // Require visible evidence after the separator without editing the link.
+    const prefix=/^ *\. +/.test(text) && !/^ *\. +[^.\s]/u.test(text+linkStart)
+      ? null : text.match(/^ *\. +|^ +/);
     if(!prefix){
       issues.push('Check '+kind+' '+note.getAttributeNS(W,'id')+' separator in Word.');
     } else if(prefix[0]!==' '){

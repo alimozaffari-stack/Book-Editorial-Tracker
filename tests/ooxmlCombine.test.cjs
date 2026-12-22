@@ -414,6 +414,8 @@ test('custom marks, spaced ellipses, mixed marker runs, hidden notes and lists s
   const note='<w:p>'+marker+'<w:r><w:t>. Text</w:t></w:r></w:p>';
   for(const text of ['. . . text','.5','... more'])assert.ok(mappedNote(note.replace('. Text',text)).xml.includes(text));
   assert.match(mappedNote(note,'endnote',true).xml,/baseline.*\. Text/);
+  const split=note.replace('Text','</w:t></w:r><w:bookmarkStart w:id="4"/><w:r><w:t>. . Text');
+  assert.match(mappedNote(split).xml,/>\. <\/w:t>.*bookmarkStart/);
   assert.match(mappedNote(note.replace('<w:endnoteRef/>','<w:tab/><w:endnoteRef/>')).xml,/baseline.*\. Text/);
   assert.match(mappedNote(note.replace('<w:rPr>','<w:rPr><w:vanish/>')).xml,/vanish.*baseline.*\. Text/);
   assert.match(mappedNote(note+'<w:p><w:pPr><w:pStyle w:val="InheritedList"/></w:pPr></w:p>').xml,/InheritedList/);
@@ -434,6 +436,17 @@ test('only purely typographic character inheritance is stripped',()=>{
     <w:style w:styleId="listChild" w:type="paragraph"><w:basedOn w:val="numbered"/></w:style></w:styles>`,ids,lists);
   assert.deepEqual([...styles],['BET1_size','BET1_child']);
   assert.ok(lists.has('BET1_listChild'));
+});
+
+test('a bibliography paragraph with inherited numbering keeps its paragraph style',async()=>{
+  const z=await JSZip.loadAsync(await source(1));
+  const doc=await z.file('word/document.xml').async('string');
+  const defs=await z.file('word/styles.xml').async('string');
+  z.file('word/styles.xml',defs.replace('</w:styles>','<w:style w:type="paragraph" w:styleId="Steps"><w:pPr><w:numPr/></w:pPr></w:style></w:styles>'));
+  z.file('word/document.xml',doc.replace('<w:body>','<w:body><w:p><w:r><w:t>References</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Steps"/></w:pPr><w:r><w:t>Numbered work</w:t></w:r></w:p>'));
+  const out=await JSZip.loadAsync(await buildDocx('Book',[{id:'C1',title:'Title',sourceBytes:await z.generateAsync({type:'nodebuffer'})}],
+    {profile:'volume',templateBytes:await editorialTemplate(false)}));
+  assert.match(await out.file('word/document.xml').async('string'),/BET1_Steps.*Numbered work/s);
 });
 
 test('publisher DOCX bytes and findings are reproducible without a clock dependency',async()=>{
