@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Choose a Word template in Compile Manuscript and save a preferred version for the book on this computer.
+- Use a recognised Berghahn template to prepare one chapter or compile a volume. Check the layout report before saving and review inferred headings, biographies and captions in Word.
+- Keep imported Word styles separate from template styles and preserve native notes. Publisher handoff still requires approved files and explicit confirmation.
+
 ## 0.8.1
 
 - Confirm the incoming folder before inspection, even when Windows hides the documents in the folder chooser.

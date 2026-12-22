@@ -753,6 +753,8 @@ async function workflows(a,b,owner,candidate) {
   await click(b,'Save as new copy');
   const copy=path.join(output,'restored.betp.json');
   await saveDialog(b,copy);
+  // Windows can create a temporary destination before the restore has committed.
+  await waitFor(()=>b.evaluate("document.body.innerText.includes('Project & Help') && document.body.innerText.includes('Publisher readiness')"),'restored dashboard');
   const restored=JSON.parse(fs.readFileSync(copy,'utf8'));
   assert.deepEqual(restored.project,original.project);
   assert.deepEqual(restored.activity,JSON.parse(backup).collections.auditEvents);

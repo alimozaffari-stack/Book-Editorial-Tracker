@@ -1,5 +1,7 @@
 # Book Editorial Tracker
 
+Version 0.9.0 adds a local Word template library to **Compile Manuscript**. Choose a supported Word template, then select the Berghahn layout option when available. Use **Working draft** for a single chapter or compile a volume with the publisher template. Select **Check layout** to review the findings before saving. Verify headings, captions and permissions before sharing the manuscript.
+
 Book Editorial Tracker is a Windows desktop application for editors managing a book from contributor drafts through publisher review and proofs. [Version 0.7.0](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases/tag/v0.7.0) brings the project status brief to the Dashboard. Review chapter work and publisher requirements, prepare correspondence, track chapter materials and compare conflict copies.
 
 Version 0.8.1 makes chapter intake clearer. Open **Assisted chapter intake** under Chapters or Backups & intake. Choose the folder containing Word documents such as `CH01 Harbour economies initial.docx` or `CH01 Harbour economies revision 1.docx`. Windows may hide the documents while you choose the folder. Confirm the folder in Tracker and inspect the matches. Tracker checks the chapter ID, full title and stage locally.
