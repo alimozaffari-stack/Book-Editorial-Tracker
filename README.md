@@ -18,11 +18,13 @@ Download and run the Windows x64 **Setup.exe** from the [latest published releas
 
 Before upgrading, close your book and keep a separate copy of its `.betp.json` project file and linked documents. Earlier installers are available in the [release archive](https://github.com/alimozaffari-stack/Book-Editorial-Tracker/releases).
 
-## Appearance
+## Theme and spacing
 
-Use **Appearance** in the footer to choose **Aubergine** or **Classic White & Blue**. Both use the same pages and actions, and your choice is remembered on this computer. In compact windows or at high zoom, open **Menu** to find Appearance.
+Use **Theme** (top-right on **Book projects** and at the bottom of the left sidebar) to choose **Aubergine** or **Classic White & Blue** appearance and **Relaxed** or **Compact** spacing. Both themes share the same pages and actions, and your choice is remembered on this computer. **Quick help** sits beside **Theme** on the opening screen and in the sidebar footer.
 
-![Opening screen with recent projects](docs/screenshots/11-recent-projects.png)
+![Book projects opening screen](docs/screenshots/01-landing.png)
+
+![Dashboard and collapsible left sidebar](docs/screenshots/02-dashboard.png)
 
 ## Storage choices
 
@@ -45,7 +47,7 @@ Scanning proposes chapter metadata for review. It does not automatically add sta
 
 Use **Figures & Tables** in the main navigation to upload photos, figures and tables separately from manuscripts. Choose a chapter, add an item, and upload the file or link to an existing one. Captions, credits and rights-holder evidence are recorded per item; contributor copyright declarations are recorded separately. Uploads go next to the project file in **Tracker chapter materials**, without changing the original or inserting files into manuscripts. Keep that folder with the project when backing up or moving it. JSON backups include the records, not the files; CSV reports omit those records and permission links.
 
-From **Chapters**, choose **Compile Manuscript** to export a Word document, Markdown file or ZIP of source files. You can select a Word .docx or .dotx template for page layout and matching styles. The compiler checks selected sources before saving and helps locate missing files.
+Choose **Compile Manuscript** in the sidebar to export a Word document, Markdown file or ZIP of source files. You can select a Word .docx or .dotx template for page layout and matching styles. The compiler checks selected sources before saving and helps locate missing files.
 
 ![Compiler identifying missing chapter sources](docs/screenshots/12-compiler-sources.png)
 
@@ -53,11 +55,19 @@ Deleted chapters can be restored with **Undo deletion** while the project remain
 
 ## Current work, readiness and recorded milestones
 
-Dashboard puts **Editorial work** and **Publisher readiness** first. Open a chapter from its listed action to reach the relevant section, then use the contextual Back action to return. **Production stages** summarizes recorded history. Expand **View project statistics** for the detailed totals.
+Dashboard puts **Editorial work** and **Publisher readiness** first, with **Assisted chapter intake** and **Project status brief** in the header and collapsible disclosures for **Publisher review & Volume production** and **Chapter stages & Recorded milestones**. Open a chapter from its listed action to reach the relevant section.
 
-In **Tasks & reports**, use **Next actions** for current work or **Find a report** to choose a report group and report. Search by chapter or contributor to narrow the rows. A shared finding appears once above a filtered report. Select a chapter title to review its record, then **Back to Tasks & reports** to return to the same row. **Save report as CSV** saves the filtered results. Changing the report or search clears the previous save confirmation.
+In **Tasks & reports**, use the saved-view filter pills (**All open**, **Waiting on contributors**, **With editors**, **Publisher blockers**, **Settled**) or **Find a report** to choose a report group and report. Filter by chapter or contributor to narrow the rows. A shared finding appears once above a filtered report. Export filtered reports as **CSV**, **Markdown (`.md`)**, or **Word-compatible (`.doc`)**.
 
-In **Chapters**, search and use **Columns** (or **Fields** in compact windows) to choose the information you need. Select **Clear selection** to cancel a batch selection while keeping your search. Chapter details has named section links for metadata, editorial work, stage history and publisher readiness. **Save Changes** or `Ctrl+S` saves your edits. Closing a changed record asks whether to keep editing or discard the changes.
+![Tasks and reports with saved views](docs/screenshots/04-tasks-reports.png)
+
+In **Chapters**, search and use **Columns** (or **Fields** in compact windows) to choose the information you need. Selecting a chapter opens the docked split-pane **Chapter Side-Peek** (`← Prev`, `Next →`, `Expand`, `Ctrl+S`, `Alt+←/→`) so you can review notes, stage rounds, bio/abstract/materials status, and jump straight to chapter correspondence without losing your place in the table. Choose **Expand** for full chapter details with named section links. Closing a changed record asks whether to keep editing or discard the changes.
+
+![Chapters with docked split-pane Side-Peek](docs/screenshots/03-chapters-sidepeek.png)
+
+Open **Correspondence** in the sidebar (`Alt+Shift+0`) to draft contributor emails from templates (expand **Customize template** when editing template text), save per-chapter working drafts labelled **Draft · Not sent** inside `.betp.json` and v2 JSON backups, copy drafts to your mail app, and log confirmed sent messages separately.
+
+![Unified Correspondence workspace with saved draft](docs/screenshots/05-correspondence.png)
 
 To include a chapter in the **Publisher manuscript**, open its record, choose **Accept for publisher manuscript** and save. Existing projects start with their historical milestones, readiness decisions and file links intact. Each chapter needs an explicit acceptance for the publisher manuscript. Reopening a chapter for revision removes it from that manuscript until you accept it again. The compiler checks every accepted chapter’s approved Word file before export.
 
@@ -91,7 +101,7 @@ The executable may be unsigned; signing and Windows trust behaviour must be repo
 
 Open **Figures & Tables** in the sidebar and expand **Export materials**. Choose a separate
 Word-compatible List of Figures (including photos), Word-compatible List of
-Tables, Permissions register (CSV), or Materials checklist (CSV, readable by
+Tables, Permissions register (CSV, Markdown `.md`, or Word-compatible `.doc`), or Materials checklist (CSV, readable by
 Excel). Exports cover all saved chapters. The permissions register separates
 item-specific rights-holder evidence from contributor declarations; the
 checklist shows file references and missing records. A recorded path or link

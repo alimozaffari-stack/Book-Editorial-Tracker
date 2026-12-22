@@ -37,9 +37,9 @@ Book Editorial Tracker records:
 
 It does **not** embed the Word documents that you inspect. If a source document is later moved, deleted, or unavailable on the current computer, its tracker record remains, but `Open document` cannot open it.
 
-### The footer and application version
+### The footer, Theme menu and application version
 
-The footer shows the application version and `Built by Ali Mozaffari, 2026`. Use **Appearance** to choose **Aubergine** or **Classic White & Blue**. Both themes have the same layout and actions. The app remembers your choice on this computer. In compact windows or at high zoom, open **Menu** for Appearance.
+The footer shows the application version and `Built by Ali Mozaffari, 2026`. Use **Theme** (top-right on **Book projects** and at the bottom of the left sidebar) to choose **Aubergine** or **Classic White & Blue** appearance and **Relaxed** or **Compact** spacing. Both themes share the same layout and actions, and the app remembers your choice on this computer. On desktop, use the sidebar arrow toggle (`←` / `→`) to hide or show the navigation sidebar; in compact windows, open **Menu**.
 
 ### Editing versus reading
 
@@ -49,7 +49,7 @@ In particular, the import controls in **Backups & intake** are hidden in read-on
 
 ## Open or create a book project
 
-Enter **Your name for the edit history** to enable the project actions. The tracker records this name alongside your edits.
+Enter **Editor's name (for the edit history)** (`Step 1 · Required first`) to enable the project actions. The tracker records this name alongside your edits. Below the identity card, four exclusive accordions organise **Open project** (open by default), **Start a new book / Import an existing book**, **Restore from JSON backup**, and **Compare project copies**. **Theme** and **Quick help** sit in the top-right header.
 
 After closing a book, choose **Use my previous name** to fill the blank name field, or type another name. Check the name before opening the next book. Closing or reloading the app clears the suggestion.
 
@@ -336,11 +336,11 @@ After sending, enter the actual subject, date and a project-relative message fil
 
 Confirmed messages share the 50-link project limit. **v0.6.2 cannot open a project containing these records.** Save the separate recovery copy when prompted. Cancelling leaves the original unchanged. Earlier correspondence links in Project & Help stay unverified, regardless of their labels. Confirmed records cannot be reassigned by editing the label. To correct an error, remove the reference and record it again. Deleting a chapter archives its sent references under Project & Help. Reusing the chapter ID does not transfer them.
 
-Use **Next actions** for current editorial work. The introduction is listed separately from contributor chapters.
+Use **Next actions** for current editorial work, with saved-view filter pills (**All open**, **Waiting on contributors**, **With editors**, **Publisher blockers**, **Settled**) and live search. The introduction is listed separately from contributor chapters.
 
-Select **Find a report**, choose a report group and report, and search by chapter or contributor. A finding above the table applies to all listed chapters. **Save report as CSV** exports the filtered results. Changing the search or report clears the previous save confirmation.
+Select **Find a report**, choose a report group and report, and filter by chapter or contributor. A finding above the table applies to all listed chapters. Export filtered reports as **CSV**, **Markdown (`.md`)**, or **Word-compatible (`.doc`)**. Changing the search or report clears the previous save confirmation.
 
-Select a chapter title to review the relevant section. **Back to Tasks & reports** returns to the originating row. **Compile Manuscript** checks file availability and offers recovery for missing files. At publisher export, every format checks the approved document bytes and any selected template. Unresolved comments, tracked revisions and incomplete inspection block saving. Resolve issues in a separate Word copy and review that version before approving it. Working Markdown includes field results and omits field instructions. Check formatting, equations and notes separately in Word. Optional Word template controls start collapsed when compilation is blocked and can be expanded without losing the chosen template.
+Select a chapter title to open the docked split-pane **Chapter Side-Peek** (`← Prev`, `Next →`, `Expand`, `Ctrl+S`, `Alt+←/→`), where you can update editorial notes, inspect stage rounds and inventory, or jump straight to **Correspondence**. Choose **Expand** for full chapter details. **Compile Manuscript** (in the sidebar) checks file availability and offers recovery for missing files. At publisher export, every format checks the approved document bytes and any selected template. Unresolved comments, tracked revisions and incomplete inspection block saving. Resolve issues in a separate Word copy and review that version before approving it. Working Markdown includes field results and omits field instructions. Check formatting, equations and notes separately in Word. Optional Word template controls start collapsed when compilation is blocked and can be expanded without losing the chosen template.
 
 When you combine Word chapters without a template, Tracker adds spacing to bare tables and superscripts unformatted footnote and endnote markers. It inserts a nonbreaking space where unformatted markers would run together or touch the note text. These defaults apply only to the exported copy. Check table columns and notes in Word before sending the manuscript.
 
