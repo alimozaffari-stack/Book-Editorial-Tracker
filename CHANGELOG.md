@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Confirm the incoming folder before inspection, even when Windows hides the documents in the folder chooser.
+- See which chapter and stage each selection belongs to, which files stayed out and when the selected records have been saved.
+- Choose a Word document directly from the chapter, then review its details. Cancelling the file chooser leaves the chapter unchanged.
+
 ## 0.8.0
 
 - Use Assisted chapter intake from Chapters or Backups & intake to match Word documents against saved chapters by chapter ID, full title and stage.
