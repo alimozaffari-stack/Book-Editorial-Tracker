@@ -367,6 +367,19 @@ test('mapped contents follow source title and name variants and do not repeat pr
   assert.equal(count(hidden.xml,'Private'),1);
 });
 
+test('inherited hidden text stays out of generated contents',async()=>{
+  const z=await JSZip.loadAsync(await source(1));
+  z.file('word/styles.xml',styles('Source').replace('</w:styles>',
+    '<w:style w:type="paragraph" w:styleId="Normal"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>'));
+  z.file('word/document.xml',body('<w:p><w:pPr><w:pStyle w:val="Custom"/></w:pPr><w:r><w:t>Hidden label</w:t></w:r></w:p><w:p><w:r><w:t>Author</w:t></w:r></w:p>'));
+  const opts={profile:'volume',templateBytes:await editorialTemplate(false),includeContents:true};
+  const bytes=await buildDocx('Book',[{id:'CH01',title:'Recorded',contributorName:'Author',
+    sourceBytes:await z.generateAsync({type:'nodebuffer'})}],opts);
+  const xml=await (await JSZip.loadAsync(bytes)).file('word/document.xml').async('string');
+  assert.match(xml,/CH01: Recorded — Author/);
+  assert.equal(count(xml,'Hidden label'),1);
+});
+
 test('an opening Introduction is a heading even when followed by short text',async()=>{
   const z=await JSZip.loadAsync(await source(1));
   z.file('word/document.xml',body('<w:p><w:r><w:t>Introduction</w:t></w:r></w:p><w:p><w:r><w:t>A short opening.</w:t></w:r></w:p>'));

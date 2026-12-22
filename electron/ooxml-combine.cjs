@@ -504,7 +504,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     fragment = fragment.replace(/<wp:docPr\b[^>]*>/g, tag => tag.replace(/\bid="\d+"/, `id="${nextDrawingId++}"`));
     document = mergeNamespaces(document, sourceDoc, 'document');
     if (layout) {
-      const mapped = berghahn.prepare(fragment, document, layout, editorial.sections[index], editorial, index === sourceChapters.length - 1);
+      const mapped = berghahn.prepare(fragment, document, layout, editorial.sections[index], editorial, index === sourceChapters.length - 1, sourceStyles);
       fragment = mapped.xml;
       displayEntries.push(mapped.entry);
       baseSection = mapped.final;

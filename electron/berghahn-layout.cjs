@@ -23,7 +23,7 @@ function profile(styles, document) {
   return { styles:{...roles,abstract}, sections:sections.map(s=>s.toString()), kind:abstract.endsWith('s')?'chapter':'volume' };
 }
 
-function prepare(fragment, document, layout, section, options, last) {
+function prepare(fragment, document, layout, section, options, last, sourceStyles='') {
   const {styles, sections} = layout;
   const doc=parse(document.replace(/<w:body\b[^>]*>[\s\S]*?<\/w:body>/,()=>'<w:body>'+fragment+'</w:body>'));
   const body=nodes(doc,'body')[0];
@@ -105,7 +105,10 @@ function prepare(fragment, document, layout, section, options, last) {
   const second=paras[1];
   const titleMatch=normal(first.text) && normal(first.text)===normal(section.title);
   const structural=/^(introduction|abstract|key ?words|references|bibliography|endnotes|author bios?|about the authors?|acknowledg[e]?ments?|works cited|conclusions?|preface|discussion)\s*[:.]?$/i;
-  const hidden=p=>['vanish','webHidden','specVanish'].some(k=>nodes(p,k).length);
+  // Never materialise potentially hidden source text in plain running text.
+  // A style can inherit visibility through defaults, links or basedOn chains.
+  const hiddenStyle=/<(?:[\w.-]+:)?(?:vanish|webHidden|specVanish)\b/.test(sourceStyles);
+  const hidden=p=>hiddenStyle || ['vanish','webHidden','specVanish'].some(k=>nodes(p,k).length);
   const contact=t=>/@|https?:\/\/|www\.|(?:\d[\s().-]*){7,}/i.test(t||'');
   const openingByline=normal(section.contributorName) &&
     normal(first.text.replace(/\S+@\S+/g,''))===normal(section.contributorName);
