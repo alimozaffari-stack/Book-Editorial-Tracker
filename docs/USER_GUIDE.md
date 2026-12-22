@@ -234,7 +234,19 @@ If a source has moved, use **Locate source file** in the compiler to choose the 
 
 Choose **Word template** → **Choose Word template** to inspect a local .docx or .dotx up to 25 MiB. The preview reports style and section counts and the final section's header and footer references. Tracker uses the selected snapshot until you remove or replace it or close Compile Manuscript. Choosing a template does not copy it into the book. Keep a reusable copy in **01 Editorial/Templates** if desired.
 
-Tracker replaces the template body, including placeholders and sample notes. It retains the final section layout and its linked headers and footers. Check these for sample text. Template styles are available but chapters retain their own styles and direct formatting. Tracker adds headings, so check for repeated titles and bylines, page breaks, notes, numbering and references in Word. This preview cannot certify publisher compliance. Use clean chapters and templates without review annotations or macros. Use **Source files** to export the original chapter files as a ZIP.
+In standard layout, Tracker replaces the template body, including placeholders and sample notes. It retains the final section layout and its linked headers and footers. Check these for sample text. Template styles are available but chapters retain their own styles and direct formatting. Tracker adds headings, so check for repeated titles and bylines, page breaks, notes, numbering and references in Word. This preview cannot certify publisher compliance. Use clean chapters and templates without review annotations or macros. Use **Source files** to export the original chapter files as a ZIP.
+
+### Preparing Berghahn chapters and volumes
+
+In **Compile Manuscript**, choose Word and select your template. Standard layout remains available. A compatible three-section template with the expected Berghahn paragraph styles offers an additional checkbox.
+
+1. For one chapter, choose **Working draft**, include one original chapter file and select **Prepare one chapter with Berghahn styles** using the chapter template.
+2. For a volume, select **Compile volume with Berghahn styles** using the manuscript template. Use the original files in the intended order. Prepared outputs have internal section breaks and are unsuitable as inputs. Publisher mode checks the approved roster and file fingerprints.
+3. Choose whether to include contents, saved abstracts and biographies. Mapped exports omit internal metadata. Tracker uses the source opening where recognised, adds missing titles or bylines from saved records and preserves source text. A source abstract or biography heading takes precedence over a saved version. Check these entries for empty sections or competing versions.
+4. Select **Check layout** to inspect chapter findings without writing a document. Resolve concerns in the source or records and check again. The publisher handoff confirmation is required for saving. Saving recompiles the file and reports findings for that export.
+5. In Word check the running text, headings, chapter and section breaks, lists, note placement, page numbers, captions, bibliography and biographies. The style mapping preserves inline emphasis and fields. It cannot establish citation correctness, image rights or publisher acceptance. Footnotes remain footnotes. Chapters without supplied biographies do not get empty biography sections.
+
+**This book’s templates on this device** stores validated snapshots by book identity in the local app profile. Choose a file and select **Add version**, or **Set selected template as default** to remember both the file and the mapping choice. To replace a template, select the updated file and set it as default. Choose any earlier snapshot, **Use this version**, select the desired mapping and set the default again to roll back. **Clear default** keeps saved versions. **Remove saved version** affects only that local copy. Remove the current selection separately if needed. The library stays local to this profile and is excluded from project backups. Retain original templates separately.
 
 ## Chapter detail and stage history
 

@@ -271,6 +271,57 @@ test('preview measures template structure without returning sample text and refu
   await assert.rejects(previewWordTemplate(await dirty.generateAsync({type:'nodebuffer'})), /comments/);
 });
 
+async function editorialTemplate(chapter) {
+  const z=await JSZip.loadAsync(await template());
+  const ids=['Berghahn-ChapterTitle','Berghahn-AuthorNames','BerghahnBody','Berghahn-Heading1',
+    'Berghahn-Heading2','Berghahn-Heading3','Barghahn-longquotes','Berghahn-Captions',
+    'Berghahn-Bibliography','Berghahn-endnotes','Berghahn-ToC',chapter?'Berghahn-ChapterAbstracts':'Berghahn-Chapterabstract'];
+  z.file('word/styles.xml','<w:styles xmlns:w="'+W+'">'+ids.map(id=>'<w:style w:type="paragraph" w:styleId="'+id+'"/>').join('')+'</w:styles>');
+  z.file('word/document.xml',body(('<w:p><w:pPr>'+sect+'</w:pPr><w:r><w:t>SAMPLE</w:t></w:r></w:p>').repeat(2)));
+  z.file('word/settings.xml','<w:settings xmlns:w="'+W+'"><w:endnotePr><w:pos w:val="sectEnd"/></w:endnotePr></w:settings>');
+  return z.generateAsync({type:'nodebuffer'});
+}
+
+test('Berghahn chapter uses real sections and explicit styles without duplicating opening text',async()=>{
+  const templateBytes=await editorialTemplate(true);
+  const z=await JSZip.loadAsync(await source(1));
+  const p=t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>';
+  z.file('word/document.xml',body(['Title','A Writer','Introduction','Abstract art in collections.',
+    'Figure 1. Photo','References','Citation.'].map(p).join('')));
+  const original=await z.generateAsync({type:'nodebuffer'});
+  const s={id:'CH01',title:'Title',contributorName:'A Writer',sourceBytes:original,abstractText:'Synopsis.',bioText:'Editor. '.repeat(150)};
+  const opts={profile:'chapter',templateBytes,includeAbstracts:true};
+  const out=await JSZip.loadAsync(await buildDocx('Book',[s],opts));
+  const doc=await out.file('word/document.xml').async('string');
+  assert.equal(count(doc,'<w:sectPr'),3);
+  for(const text of ['Title','A Writer','Synopsis.','Author Bios'])assert.equal(count(doc,'>'+text+'<'),1);
+  assert.match(doc,/Berghahn-Captions/);
+  assert.match(doc,/Berghahn-ChapterAbstracts/);
+  assert.doesNotMatch(doc,/SAMPLE|>Manuscript</);
+  assert.match(opts.report[0].issues.join(' '),/150 words/);
+  await assert.rejects(buildDocx('Book',[s,s],opts),/one chapter/);
+  await assert.rejects(buildDocx('Book',[s],{...opts,profile:'volume'}),/corresponding/);
+  await assert.rejects(buildDocx('Book',[s],{...opts,includeMetadata:true}),/metadata/);
+});
+
+test('mapped volume preserves notes, lists and pictures, and never treats References as an author',async()=>{
+  const opts={profile:'volume',templateBytes:await editorialTemplate(false)};
+  const z=await JSZip.loadAsync(await source(1));
+  const doc=await z.file('word/document.xml').async('string');
+  z.file('word/document.xml',doc.replace('<w:body>','<w:body><w:p><w:r><w:t>Title</w:t></w:r></w:p><w:p><w:r><w:t>References</w:t></w:r></w:p>'));
+  const out=await JSZip.loadAsync(await buildDocx('Book',[
+    {id:'C1',title:'Title',contributorName:'Jane Doe',sourceBytes:await z.generateAsync({type:'nodebuffer'})},
+    {id:'C2',title:'Other',sourceBytes:await source(2)}],opts));
+  const result=await out.file('word/document.xml').async('string');
+  assert.match(result,/Jane Doe.*References/s);
+  assert.equal(count(result,'<w:endnoteReference'),2);
+  assert.equal(count(result,'<w:footnoteReference'),2);
+  assert.equal(count(result,'<w:drawing>'),2);
+  assert.match(await out.file('word/endnotes.xml').async('string'),/Berghahn-endnotes/);
+  assert.equal(opts.report.length,2);
+  assert.match(opts.report[1].issues.join(' '),/footnote/);
+});
+
 test('requires clean sources and templates rather than attempting to merge annotations', async () => {
   const annotated = await JSZip.loadAsync(await source(1));
   const sourceXml = await annotated.file('word/document.xml').async('string');

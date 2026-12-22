@@ -1,3 +1,4 @@
+import { TemplateLibrary } from './TemplateLibrary';
 import { projectOverview } from '../domain/projectOverview';
 import { ProjectOverview } from './ProjectOverview';
 import { ProductionHandoff, type ProductionHandoffAccess } from './ProductionHandoff';
@@ -32,6 +33,7 @@ import type { PublisherEvent } from '../types';
 import type { ChapterDetailSection } from './ChapterDetail';
 
 interface CompileManuscriptModalProps {
+  libraryBook?: string;
   chapters: Chapter[];
   publisherEvents?: PublisherEvent[];
   productionHandoff?: ProductionHandoffAccess;
@@ -42,7 +44,7 @@ interface CompileManuscriptModalProps {
   paused?: boolean;
 }
 
-export default function CompileManuscriptModal({ chapters, publisherEvents, productionHandoff, projectName, projectContext, onClose, onOpenChapter, paused = false }: CompileManuscriptModalProps) {
+export default function CompileManuscriptModal({ libraryBook, chapters, publisherEvents, productionHandoff, projectName, projectContext, onClose, onOpenChapter, paused = false }: CompileManuscriptModalProps) {
   const overview = useMemo(() => projectOverview(chapters), [chapters]);
   const confirmedIds = useMemo(() => confirmedSubmissionChapterIds(publisherEvents), [publisherEvents]);
   const roster = useMemo(() => confirmedIds ? overview.eligible.filter(chapter => confirmedIds.includes(chapter.id)) : overview.eligible, [overview, confirmedIds]);
@@ -51,11 +53,15 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   const [format, setFormat] = useState<CompileManuscriptFormat>('docx');
   const [template, setTemplate] = useState<{ name: string; bytes?: Uint8Array; preview?: WordTemplatePreview; error?: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [mapped,setMapped]=useState(false);
+  const [report,setReport]=useState<CompileManuscriptResult['report']>(undefined);
+  const [loadingLibrary,setLoadingLibrary]=useState(Boolean(libraryBook));
+  const profile=format==='docx' && mapped ? template?.preview?.profile : undefined;
   const [draftChoices, setDraftChoices] = useState(() => new Map<string, WorkingDraftChoice>());
   const [includeAbstracts, setIncludeAbstracts] = useState(true);
   const [draftMetadata, setDraftMetadata] = useState(true);
   const [publisherMetadata, setPublisherMetadata] = useState(false);
-  const includeMetadata = publisher ? publisherMetadata : draftMetadata;
+  const includeMetadata = profile ? false : publisher ? publisherMetadata : draftMetadata;
   const setIncludeMetadata = publisher ? setPublisherMetadata : setDraftMetadata;
   const [includeBios, setIncludeBios] = useState(false);
   const [omittedBios, setOmittedBios] = useState<Set<string>>(new Set());
@@ -77,7 +83,7 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   const locateButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const focusAfterRecovery = useRef(false);
-  const working = busy || locating || choosingDraftFile || previewing;
+  const working = busy || locating || choosingDraftFile || previewing || loadingLibrary;
 
   const draftRows = useMemo(() => [...chapters].sort(compareChaptersBySequence).map(chapter => {
     const choice = draftChoices.get(chapter.id);
@@ -106,6 +112,7 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   const omittedCount = draftRows.filter(row => !row.source).length;
   const staleDraftChoice = draftRows.some(row => !row.source && row.choice !== undefined && row.choice !== null);
   const sourceCount = publisher ? roster.filter(chapter => publisherDocument(chapter)).length : chapters.length - omittedCount;
+  const invalidCount=profile==='chapter' && (publisher || sourceCount!==1);
   const pending = publisher ? roster.length - sourceCount : 0;
   let reviewBlock = '';
   if (publisher && publisherEvents?.length) {
@@ -137,6 +144,7 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
     : undefined;
   useEffect(() => {
     let active = true;
+    setReport(undefined);
     setCheckError('');
     setMissingFiles([]);
     setUnavailableSource(undefined);
@@ -165,8 +173,9 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   }, [checkRequest, blockedReason]);
   const compilationBlocked = Boolean(checkError || unavailableSource || blockedReason || pending);
   const handoffConfirmed = publisher && approvedCheck === checkRequest;
-  const saveDisabled = working || checking || compilationBlocked || (publisher && !handoffConfirmed)
+  const reviewDisabled = working || checking || compilationBlocked || invalidCount
     || (format === 'docx' && template !== null && !template.preview);
+  const saveDisabled = reviewDisabled || (publisher && !handoffConfirmed);
   const saveAppearance = saveDisabled
     ? 'cursor-not-allowed bg-gray-100 text-gray-600'
     : unavailableSource
@@ -227,6 +236,7 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
   };
 
   const clearResult = () => {
+    setReport(undefined);
     setMessage('');
     setSavedPath('');
   };
@@ -258,14 +268,14 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
     }
   };
 
-  const compile = async () => {
-    if (saveDisabled) return;
+  const compile = async (reviewOnly=false) => {
+    if (reviewOnly ? reviewDisabled : saveDisabled) return;
     if (!window.editorialTracker?.compileManuscript) {
       setMessage('Manuscript compilation is available in the desktop application only.');
       return;
     }
     setBusy(true);
-    setApprovedCheck(undefined);
+    if(!reviewOnly)setApprovedCheck(undefined);
     clearResult();
     setUnavailableSource(undefined);
     try {
@@ -283,14 +293,15 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
         }
       }
       if (format === 'docx') {
-        request.wordLayout = wordLayout;
+        request.wordLayout = profile ? 'chapter' : wordLayout;
+        if(profile){request.profile=profile;request.reviewOnly=reviewOnly;}
         request.biographyHeading = biographyHeading.trim() || 'Contributor biographies';
         request.includeContents = includeContents;
         const byId = new Map(chapters.map(c => [c.id, c]));
         for (const row of request.chapters) {
           const c = byId.get(row.id);
           row.contributorName = c?.contributorName;
-          if (wordLayout !== 'standard') row.institutionalAffiliation = c?.institutionalAffiliation;
+          if (profile || wordLayout !== 'standard') row.institutionalAffiliation = c?.institutionalAffiliation;
         }
       }
       request.chapterOrder = ordered.map(c => c.id);
@@ -312,6 +323,8 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
         setMessage('Save cancelled.');
         return;
       }
+      setReport(result.report);
+      if(reviewOnly){setMessage('Layout checked. No file saved. Review the chapter findings below.');return;}
       setSavedPath(result.filePath ?? '');
       const omitted = (publisher ? roster.length : chapters.length) - result.includedChapters;
       setMessage(`Saved ${result.includedChapters} chapter${result.includedChapters === 1 ? '' : 's'}. ${omitted ? `${omitted} omitted.` : ''}`.trim());
@@ -576,20 +589,20 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
             <p id="export-format-help" role="status" className="mt-2 text-sm text-gray-600">{formatHelp[format]}</p>
           </fieldset>
 
-          {format === 'docx' && (
-            <details key={compilationBlocked ? 'blocked-template' : 'available-template'} open={!compilationBlocked} className="rounded-lg border border-gray-200 px-4 py-3">
+            <details hidden={format!=='docx'} open={!compilationBlocked} className="rounded-lg border border-gray-200 px-4 py-3">
               <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">
                 Word template (optional){template && <span className="ml-2 break-all font-normal">{template.name}</span>}
               </summary>
               <fieldset disabled={working} aria-label="Word template controls" className="mt-2">
               <p className="text-sm text-gray-700">
                 Choose a .docx or .dotx up to 25 MiB. Tracker replaces the template body with its own headings and your chapters.
-                It keeps chapter formatting and does not fill placeholders or enforce publisher styles.
+                Standard layout keeps chapter formatting. Recognised Berghahn templates offer a separate style and placement check.
               </p>
               <input ref={templateInput} type="file" accept=".docx,.dotx" className="hidden" onChange={async event => {
                 const file = event.target.files?.[0];
                 event.target.value = '';
                 if (!file) return;
+                setMapped(false);
                 clearResult();
                 if (!/^[^\\/]{1,255}\.(docx|dotx)$/i.test(file.name) || file.size < 100 || file.size > 25 * 1024 * 1024) {
                   setTemplate({ name: file.name, error: 'Choose a .docx or .dotx template up to 25 MiB.' });
@@ -611,20 +624,26 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
               {template?.preview && <div role="status" className="mt-2 space-y-1 text-sm">
                 <p>Template styles available · {template.preview.styles}. Sections · {template.preview.sections}.
                   {' '}Body paragraphs replaced · {template.preview.paragraphs}. Content controls skipped · {template.preview.controls}.</p>
-                <p>{template.preview.finalSection
-                  ? 'Only the final section layout is used. Header references · ' + template.preview.headers + '. Footer references · ' + template.preview.footers + '.'
+                <p>{profile ? 'Section layouts are used for chapter text, references and biographies when present.' : template.preview.finalSection
+                  ? 'Standard layout uses only the final section. Check headers and footers in Word.'
                   : 'No final section layout found. Check page settings in Word.'}</p>
                 <p>Check running text and repeated chapter titles in Word. This selection lasts until you close Compile Manuscript.</p>
               </div>}
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => templateInput.current?.click()} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">Choose Word template</button>
                 {template && <>
-                  <button type="button" onClick={() => { setTemplate(null); clearResult(); }} className="text-sm text-indigo-700 underline">Remove template</button>
+                  <button type="button" onClick={() => { setTemplate(null); setMapped(false); clearResult(); }} className="text-sm text-indigo-700 underline">Remove template</button>
                 </>}
               </div>
+              {template?.preview?.profile && <div className="mt-3 space-y-2 text-sm">
+                <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={mapped} onChange={e=>{setMapped(e.target.checked);clearResult();}}/>
+                  {template.preview.profile==='chapter'?'Prepare one chapter':'Compile volume'} with Berghahn styles</label>
+                {profile && <p>Use original chapter files. Tracker infers titles, authors and headings, places selected biographies after references and excludes internal metadata. Check the report before sharing.</p>}
+                {invalidCount && <p role="alert">Switch to Working draft and include exactly one chapter. Use the manuscript template for a volume.</p>}
+              </div>}
             </fieldset>
+            {libraryBook && <TemplateLibrary book={libraryBook} mapped={mapped} selected={template} choose={(t,m)=>{setTemplate(t);setMapped(Boolean(m));clearResult();}} working={working} setLoading={setLoadingLibrary}/>}
             </details>
-          )}
 
           {ordered.length > 1 && <details className="rounded-lg border border-gray-200 px-4 py-3">
             <summary className="cursor-pointer rounded text-sm font-semibold text-gray-900">Chapter order</summary>
@@ -646,13 +665,13 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
                   <p className="text-sm text-gray-600">Each chapter includes its recorded author name. A source ZIP lists authors separately and preserves the original files.</p>
                   <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeContents} onChange={event => { setIncludeContents(event.target.checked); clearResult(); }} /> Table of contents with chapter titles and authors</label>
                 </>}
-                {format === 'docx' && <label className="block text-sm">Word layout
+                {format === 'docx' && !profile && <label className="block text-sm">Word layout
                   <select className="ml-2 rounded border p-1" value={wordLayout} onChange={e=>{setWordLayout(e.target.value as typeof wordLayout); clearResult();}}>
                     <option value="standard">Abstracts with chapters, biographies at the end</option>
                     <option value="grouped">Biographies together, then abstracts, then chapters</option>
                     <option value="chapter">Each chapter with biography, affiliation and abstract</option>
                   </select></label>}
-                {format === 'docx' && includeBios && wordLayout !== 'chapter' && <label className="block text-sm">Biographies heading
+                {format === 'docx' && !profile && includeBios && wordLayout !== 'chapter' && <label className="block text-sm">Biographies heading
                   <input className="ml-2 rounded border p-1" value={biographyHeading} maxLength={100} onChange={e=>{setBiographyHeading(e.target.value);clearResult();}} /></label>}
                 <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeAbstracts} onChange={event => { setIncludeAbstracts(event.target.checked); clearResult(); }} /> Chapter abstracts</label>
                 <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeBios} onChange={e => { setIncludeBios(e.target.checked); clearResult(); }} /> Contributor biographies</label>
@@ -660,7 +679,7 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
                   {availableBios.map(c => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!omittedBios.has(c.id)} onChange={e => {
                     const next = new Set(omittedBios); if (e.target.checked) next.delete(c.id); else next.add(c.id); setOmittedBios(next); clearResult();
                   }} />{c.id} · {c.contributorName || c.title}</label>)}</fieldset>}
-                <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeMetadata} onChange={event => { setIncludeMetadata(event.target.checked); clearResult(); }} /> {publisher ? 'Additional metadata (email, affiliation and source details)' : 'Chapter and source metadata'}</label>
+                {!profile && <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={includeMetadata} onChange={event => { setIncludeMetadata(event.target.checked); clearResult(); }} /> {publisher ? 'Additional metadata (email, affiliation and source details)' : 'Chapter and source metadata'}</label>}
               </div>
             </fieldset>
           </details>
@@ -678,6 +697,14 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
               Revisions are complete and I approve these chapters for publisher handoff.
             </label>
           )}
+          {profile && report && <details open className="max-h-[25vh] overflow-auto text-sm">
+            <summary className="font-semibold">Layout report · {report.length} chapters · editorial review required</summary>
+            {report.map(r=><section key={r.chapter} className="my-2 border-t py-2">
+              <h3>{r.chapter} · {r.notes} endnotes · {r.foot} footnotes</h3>
+              <p>{Object.entries(r.counts).map(([k,v])=>k+' '+v).join(' · ')}</p>
+              <ul className="list-disc pl-5">{r.issues.map(i=><li key={i}>{i}</li>)}</ul>
+            </section>)}
+          </details>}
           <div id="compile-status" role="status" className={footerMessage || (unavailableSource && message) ? 'mb-2 max-h-[14dvh] overflow-y-auto break-words text-xs sm:text-sm text-gray-700' : 'sr-only'}>
             {footerMessage && <p className="text-pretty">{footerMessage}</p>}
             {unavailableSource && !locating && message && (
@@ -695,7 +722,8 @@ export default function CompileManuscriptModal({ chapters, publisherEvents, prod
                 <FolderSearch aria-hidden="true" className="h-4 w-4" /> {locating ? 'Checking source…' : locateLabel}
               </button>
             )}
-            <button ref={saveButton} type="button" onClick={compile} disabled={saveDisabled} aria-describedby={footerMessage ? 'compile-status' : undefined} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${saveAppearance}`}>
+            {profile && <button type="button" disabled={reviewDisabled} onClick={()=>void compile(true)} className="rounded border px-3 py-2 text-sm">Check layout</button>}
+            <button ref={saveButton} type="button" onClick={()=>void compile()} disabled={saveDisabled} aria-describedby={footerMessage ? 'compile-status' : undefined} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${saveAppearance}`}>
               <Download aria-hidden="true" className="h-4 w-4" /> {busy ? 'Preparing export…' : saveLabel}
             </button>
           </div>

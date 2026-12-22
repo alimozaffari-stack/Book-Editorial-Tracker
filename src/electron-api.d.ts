@@ -29,6 +29,8 @@ interface CompileManuscriptProjectContext {
 }
 
 interface CompileManuscriptRequest {
+  profile?: 'chapter' | 'volume';
+  reviewOnly?: boolean;
   mode?: 'publisher' | 'stages';
   publisherHandoffConfirmed?: boolean;
   format: CompileManuscriptFormat;
@@ -46,11 +48,13 @@ interface CompileManuscriptRequest {
 }
 
 interface WordTemplatePreview {
+  profile?: 'chapter' | 'volume';
   paragraphs: number; sections: number; controls: number; styles: number;
   finalSection: boolean; headers: number; footers: number;
 }
 
 interface CompileManuscriptResult {
+  report?: { chapter:string; counts:Record<string,number>; notes:number; foot:number; issues:string[] }[];
   cancelled: boolean;
   filePath?: string;
   includedChapters: number;

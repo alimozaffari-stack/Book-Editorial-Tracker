@@ -38,8 +38,8 @@ try {
     env:{...process.env,APPDATA:profile,LOCALAPPDATA:profile,ELECTRON_RUN_AS_NODE:undefined}});
   log(result.stdout+' '+result.stderr);
   if(result.status!==0 || !result.stdout.includes('PASS')) throw Error('Fixture exit '+result.status);
-  log('processed=6 matches=6 failures=0');
+  log('processed=8 matches=8 failures=0');
 } catch(error) {
-  log('processed=6 failures=1 '+error);
+  log('processed=8 failures=1 '+error);
   process.exitCode=1;
 }

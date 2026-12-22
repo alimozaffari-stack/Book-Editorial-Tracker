@@ -5,6 +5,19 @@ import { ProjectImportPreview } from '../src/components/ProjectImportPreview';
 import { planProjectImport, markProjectFileInspected, updateProjectInspectedRecord } from '../src/domain/projectImportPlan';
 import { ProjectRecordLinks } from '../src/components/ProjectRecordLinks';
 
+import CompileManuscriptModal from '../src/components/CompileManuscriptModal';
+import {TemplateLibrary, type Template} from '../src/components/TemplateLibrary';
+
+function LibraryFixture({book,version}:{book:string;version:number}) {
+  const [busy,setBusy]=React.useState(false);
+  const [result,setResult]=React.useState('none');
+  const selected:Template={name:'Same.dotx',bytes:new Uint8Array([version]),preview:{profile:'chapter',paragraphs:1,styles:1,controls:0,sections:3,finalSection:true,headers:0,footers:0}};
+  return <div id="library" data-result={result} data-version={version}>
+    <TemplateLibrary book={book} mapped selected={selected} working={busy} setLoading={setBusy}
+      choose={(t,m)=>setResult(String(t?.bytes?.[0])+'-'+String(Boolean(m)))}/>
+  </div>;
+}
+
 function ImportFixture() {
   const plan = planProjectImport({ displayLabel: 'A/B', chapterFolders: [{ name: 'C01 Test', stageFolders: [{ name: 'Revision 02', files: [{ relativePath: 'C01/Revision/file.docx', extension: '.docx', sizeBytes: 20, filesystemModifiedAt: '2026-02-01T00:00:00Z' }] }] }] }, [chapter]);
   const inspected = markProjectFileInspected(plan, 'C01/Revision/file.docx', { fileName: 'file.docx', sizeBytes: 20, sha256: 'same-hash', filesystemModifiedAt: '2026-02-01T00:00:00Z' }, { valid: true, errors: [], hash: 'same-hash', size: 20, xmlSizes: {}, calculatedWordCount: 1000, wordCountSource: 'calculated' }, [chapter], 'editor@example.com');
@@ -156,5 +169,62 @@ async function probe() {
   button('Add 1 new chapter')!.click();
   await until(()=>document.body.innerText.includes('project folder is available and writable'),'import write refusal');
   console.log('PASS manual and import file-availability guidance');
+  Object.defineProperty(window,'editorialTracker',{configurable:true,value:{previewWordTemplate:async()=>({profile:'chapter'})}});
+  const show=async(book:string,v:number)=>{
+    root.render(<LibraryFixture book={book} key={book+v} version={v}/>);
+    await until(()=>find('#library[data-version="'+v+'"] fieldset:not(:disabled)'),'library opens');
+  };
+  await show('A',1);
+  button('Set selected template as default')!.click();
+  await until(()=>find('option[value]:checked')?.textContent?.includes('Default'),'default saved');
+  await show('A',2);
+  await until(()=>find('#library')?.dataset.result==='1-true','default loads with mapping');
+  button('Set selected template as default')!.click();
+  await until(()=>document.querySelectorAll('option').length===3,'replacement retains predecessor');
+  const select=find('select') as HTMLSelectElement;
+  select.selectedIndex=2;
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+  await new Promise(resolve=>setTimeout(resolve,50));
+  button('Use this version')!.click();
+  await until(()=>find('#library')?.dataset.result==='1-false','rollback selection');
+  button('Remove saved version')!.click();
+  await until(()=>button('Keep version'),'confirm local removal');
+  button('Keep version')!.click();
+  await until(()=>button('Remove saved version'),'cancel local removal');
+  if(select.options.length!==3)throw Error('Removed without consent');
+  await show('B',3);
+  if(find('select') || find('#library')?.dataset.result!=='none')throw Error('Cross-book library leak');
+  await show('A',4);
+  await until(()=>find('#library')?.dataset.result==='2-true','new default after reopening');
+  console.log('PASS local library replacement, rollback, cancellation, isolation and mapped default');
+  let request:CompileManuscriptRequest|undefined;
+  Object.defineProperty(window,'editorialTracker',{configurable:true,value:{
+    previewWordTemplate:async()=>({profile:'volume',sections:3,paragraphs:10,styles:20,finalSection:true}),
+    checkCompilerSources:async()=>({includedChapters:1}),
+    compileManuscript:async(req:CompileManuscriptRequest)=>{
+      request=req;
+      return {includedChapters:1,report:[{chapter:'CH01',notes:2,foot:0,counts:{title:1},issues:['Check references.']}]};
+    }
+  }});
+  const accepted={...createChapter({id:'CH01',title:'Approved',contributorName:'Example'}),
+    editorialWorkScope:'contributor' as const,editorialWorkStatus:'settled' as const,
+    publisherManuscriptAcceptance:'accepted' as const,manuscriptReadyFile:'One.docx',manuscriptReadyFileSha256:'a'.repeat(64)};
+  root.render(<CompileManuscriptModal chapters={[accepted]} projectName="Book" onClose={()=>{}}/>);
+  await until(()=>button('Choose Word template'),'template picker');
+  const input=find('input[accept=".docx,.dotx"]') as HTMLInputElement;
+  const picked=new DataTransfer();
+  picked.items.add(new File([new Uint8Array(200)],'Trial.dotx'));
+  input.files=picked.files;
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+  await until(()=>document.body.innerText.includes('Compile volume'),'profile detected');
+  const option=Array.from(document.querySelectorAll('label')).find(l=>l.textContent?.includes('Compile volume'));
+  option!.querySelector('input')!.click();
+  await until(()=>button('Check layout') && !button('Check layout')!.disabled,'review before approval');
+  button('Check layout')!.click();
+  await until(()=>document.body.innerText.includes('Check references.'),'chapter report');
+  if(!request?.reviewOnly || request.profile!=='volume' || request.publisherHandoffConfirmed || request.includeMetadata)
+    throw Error('Review request is not isolated');
+  if(!button('Save publisher manuscript as Word')?.disabled)throw Error('Approval missing');
+  console.log('PASS template selection, review before handoff and approval still required');
 }
 probe().then(()=>{document.title='PASS';},e=>{document.title='FAIL '+String(e);});

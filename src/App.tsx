@@ -1332,6 +1332,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
       {showCompiler && (
         <CompileManuscriptModal
+          libraryBook={project?.generationId}
           chapters={chapters}
           publisherEvents={project?.publisherEvents}
           productionHandoff={productionHandoff}

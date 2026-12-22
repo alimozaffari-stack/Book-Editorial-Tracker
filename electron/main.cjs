@@ -727,10 +727,13 @@ async function processManuscript(event, request, checkOnly) {
     }
     const hasPublisherStage = chapters.some(chapter => chapter?.source?.stage === 'publisher-ready-file');
     const isPublisherMode = request.mode === 'publisher' || hasPublisherStage;
+    const reviewOnly = request.reviewOnly === true;
+    if (reviewOnly && !request.profile) throw new Error('Choose a template layout to review.');
+    if (isPublisherMode && request.profile === 'chapter') throw new Error('Use Working draft to prepare one chapter.');
     if (request.mode === 'stages' && hasPublisherStage) {
       throw new Error('Publisher-ready files cannot be exported through production-stage mode.');
     }
-    if (isPublisherMode && !checkOnly && request.publisherHandoffConfirmed !== true) {
+    if (isPublisherMode && !checkOnly && !reviewOnly && request.publisherHandoffConfirmed !== true) {
       throw new Error('Confirm that revisions are complete and the selected chapters are approved for publisher handoff.');
     }
     if (!isPublisherMode && chapters.length === 0) {
@@ -753,6 +756,11 @@ async function processManuscript(event, request, checkOnly) {
         try { await inspectWordPackage(options.templateBytes, { template: true }); }
         catch (error) { throw new Error('Word template: ' + error.message); }
       }
+    }
+    if (request.profile !== undefined) {
+      if (!options.templateBytes || !['chapter','volume'].includes(request.profile))
+        throw new Error('Choose a matching Word template first.');
+      options.profile = request.profile;
     }
     let combinedSourceBytes = options.templateBytes?.byteLength || 0;
     const scope = sourceScope(event);
@@ -808,6 +816,7 @@ async function processManuscript(event, request, checkOnly) {
         : request.format === 'docx'
           ? await buildDocx(projectName, sections, options)
           : await buildSourceArchive(projectName, sources, options);
+      if (reviewOnly) return {cancelled:false, includedChapters:sections.length, report:options.report};
       const result = await dialog.showSaveDialog({
         title: 'Save compiled manuscript',
         defaultPath: path.join(app.getPath('documents'), compilerFileName(projectName, format.extension)),
@@ -821,7 +830,7 @@ async function processManuscript(event, request, checkOnly) {
       resolveSavedProjectContext({ projectContext: request.projectContext, projectFilePolicy: projectFilePolicy(), activeProject });
       fs.writeFileSync(result.filePath, output);
       rememberExport(scope, result.filePath);
-      return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
+      return { cancelled: false, filePath: result.filePath, includedChapters: sections.length, ...(options.report ? {report:options.report} : {}) };
     }
 
     if (!isPublisherMode) {
@@ -907,6 +916,7 @@ async function processManuscript(event, request, checkOnly) {
       : request.format === 'docx'
         ? await buildDocx(projectName, sections, options)
         : await buildSourceArchive(projectName, sources, options);
+    if (reviewOnly) return {cancelled:false, includedChapters:sections.length, report:options.report};
     const result = await dialog.showSaveDialog({
       title: 'Save compiled manuscript',
       defaultPath: path.join(app.getPath('documents'), compilerFileName(projectName, format.extension)),
@@ -920,7 +930,7 @@ async function processManuscript(event, request, checkOnly) {
     }
     fs.writeFileSync(result.filePath, output);
     rememberExport(scope, result.filePath);
-    return { cancelled: false, filePath: result.filePath, includedChapters: sections.length };
+    return { cancelled: false, filePath: result.filePath, includedChapters: sections.length, ...(options.report ? {report:options.report} : {}) };
   } catch (error) {
     console.error('Manuscript compilation failed:', error?.message || error);
     throw new Error(error instanceof Error ? error.message : 'The manuscript could not be compiled.');

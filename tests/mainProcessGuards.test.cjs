@@ -893,11 +893,30 @@ test('publisher routes inspect verified Word bytes before showing Save As and pr
     fs.writeFileSync(project, contents);
     h.setOpenDialogResult({ canceled: false, filePaths: [project] });
     const opened = await h.ipcHandlers.get('choose-project-file')(event);
-    const compile = (format, template) => h.ipcHandlers.get('compile-manuscript')(event, {
+    const compile = (format, template, extra={}) => h.ipcHandlers.get('compile-manuscript')(event, {
       mode:'publisher', format, publisherHandoffConfirmed:true, template, projectName:'Book',
+      ...extra,
       projectContext: { fileToken:opened.fileToken, storageMode:'local', expectedProjectRevision:1, expectedProjectHash:sha(contents) },
       chapters:[{ id:'CH01', title:'One', source:{ stage:'publisher-ready-file', sourceRelativePath:'source.docx', sourceSha256:sha(bytes) } }],
     });
+    if(key==='clean'){
+      const tpl=await JSZip.loadAsync(clean);
+      const prefix='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+      const ids=['BerghahnBody','Barghahn-longquotes',...['ChapterTitle','AuthorNames','Heading1','Heading2','Heading3',
+        'Captions','Bibliography','endnotes','ToC','Chapterabstract'].map(s=>'Berghahn-'+s)];
+      tpl.file('word/styles.xml','<w:styles xmlns:w="'+prefix+'">'+ids.map(id=>'<w:style w:type="paragraph" w:styleId="'+id+'"/>').join('')+'</w:styles>');
+      tpl.file('word/document.xml','<w:document xmlns:w="'+prefix+'"><w:body>'+
+        '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>'.repeat(2)+'<w:sectPr/></w:body></w:document>');
+      const template={fileName:'book.dotx',bytes:await tpl.generateAsync({type:'nodebuffer'})};
+      const calls=h.getSaveDialogCalls();
+      const review={profile:'volume',publisherHandoffConfirmed:false,reviewOnly:true};
+      const result=await compile('docx',template,review);
+      assert.equal(result.report[0].chapter,'CH01');
+      await assert.rejects(compile('docx',template,{...review,reviewOnly:false}),/Confirm/);
+      await assert.rejects(compile('docx',template,{...review,reviewOnly:'true'}),/Confirm/);
+      await assert.rejects(compile('docx',template,{...review,profile:'chapter'}),/Working draft/);
+      assert.equal(h.getSaveDialogCalls(),calls);
+    }
     for (const format of ['zip','md','docx']) {
       const target = path.join(h.userDataDir, key + '.' + format);
       h.setSaveDialogResult({ canceled:false, filePath:target });

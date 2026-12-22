@@ -2,6 +2,7 @@
 
 // File-only OOXML merger. Source manuscripts and Word installations are never modified or launched.
 const JSZip = require('jszip');
+const berghahn = require('./berghahn-layout.cjs');
 const posix = require('node:path').posix;
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -360,7 +361,7 @@ async function retainTemplateLayout(zip, section) {
   }
 }
 
-async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { usePlainLayout = false } = {}) {
+async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { usePlainLayout = false, editorial } = {}) {
   const output = await JSZip.loadAsync(templateOrBaseBytes, { checkCRC32: true });
   if (Object.keys(output.files).some(p => /(?:^|\/)vbaProject\.bin$/i.test(p))) {
     throw new Error('Macro-enabled Word templates are not permitted. Choose a .docx or .dotx without macros.');
@@ -373,8 +374,12 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
   }
   let body = innerBody(scaffoldXml);
   body = withoutTrailingSection(body);
-  const baseSection = trailingSection(innerBody(document));
-  if (!usePlainLayout) await retainTemplateLayout(output, baseSection);
+  let baseSection = trailingSection(innerBody(document));
+  const layout = editorial && berghahn.profile(await xml(output,'word/styles.xml'), document);
+  if (editorial && (!layout || layout.kind !== editorial.profile))
+    throw new Error('Choose the corresponding three-section Berghahn template for this layout.');
+  if (!usePlainLayout) await retainTemplateLayout(output, layout ? layout.sections.join('') : baseSection);
+  if(layout)await berghahn.runningText(output, layout, editorial);
   let styles = await xml(output, 'word/styles.xml', false) || simpleRoot('styles');
   let numbering = await xml(output, 'word/numbering.xml', false) || simpleRoot('numbering');
   let footnotes = await xml(output, 'word/footnotes.xml', false) || noteRoot('footnote');
@@ -498,6 +503,11 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     fragment = remapRelations(fragment, rels(await xml(sourceZip, 'word/_rels/document.xml.rels', false)), docRels, prefix, sourceZip);
     fragment = fragment.replace(/<wp:docPr\b[^>]*>/g, tag => tag.replace(/\bid="\d+"/, `id="${nextDrawingId++}"`));
     document = mergeNamespaces(document, sourceDoc, 'document');
+    if (layout) {
+      const mapped = berghahn.prepare(fragment, document, layout, editorial.sections[index], editorial, index === sourceChapters.length - 1);
+      fragment = mapped.xml;
+      baseSection = mapped.final;
+    }
     if (sourceStyles) styles = mergeNamespaces(styles, sourceStyles, 'styles');
     if (sourceNumbers) numbering = mergeNamespaces(numbering, sourceNumbers, 'numbering');
     const marker = `<w:p><w:r><w:t xml:space="preserve">BET_COMPILE_MARKER_${index}</w:t></w:r></w:p>`;
@@ -529,6 +539,12 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     output.file('word/_rels/footnotes.xml.rels', relXml(footRels.entries));
   }
   if (hasEnd) {
+    if(layout){
+      const settings=await xml(output,'word/settings.xml',false);
+      if(!/<w:endnotePr\b[^>]*>\s*<w:pos\b[^>]*w:val="sectEnd"/.test(settings))
+        throw new Error('Set Word endnotes to the end of each section in this template.');
+      endnotes=berghahn.endnoteStyles(endnotes);
+    }
     output.file('word/endnotes.xml', endnotes);
     ensureCoreRel(docRels, 'endnotes', 'endnotes.xml');
     setContentType(extraTypes, 'word/endnotes.xml', PART_TYPES['endnotes.xml']);
@@ -626,13 +642,16 @@ async function previewWordTemplate(bytes) {
   const doc = await inspectWordPackage(bytes, { template: true });
   const zip = await JSZip.loadAsync(bytes);
   const section = trailingSection(innerBody(await xml(zip, 'word/document.xml')));
-  await retainTemplateLayout(zip, section);
   const count = name => doc.getElementsByTagNameNS(doc.namespaceURI, name).length;
   const styles = await xml(zip, 'word/styles.xml', false);
+  const layout = styles && berghahn.profile(styles, doc.toString());
+  const retained = layout ? layout.sections.join('') : section;
+  await retainTemplateLayout(zip, retained);
   return {
+    ...(layout ? {profile:layout.kind} : {}),
     paragraphs: count('p'), sections: count('sectPr'), controls: count('sdt'),
     finalSection: Boolean(section), styles: children(styles, 'style').length,
-    headers: children(section, 'headerReference').length, footers: children(section, 'footerReference').length,
+    headers: children(retained, 'headerReference').length, footers: children(retained, 'footerReference').length,
   };
 }
 
