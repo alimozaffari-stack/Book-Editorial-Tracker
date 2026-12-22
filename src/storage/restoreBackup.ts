@@ -47,6 +47,9 @@ export function restoreBackup(contents: string): PortableProjectFile {
     throw new Error('The backup must include chapters, users and audit events.');
   }
   if (users.length) throw new Error('Local projects cannot restore user accounts from this backup.');
+  // Empty draft lists have the same meaning as the original v2 format.
+  if (isRecord(parsed.project) && Array.isArray(parsed.project.correspondenceDrafts) && !parsed.project.correspondenceDrafts.length)
+    delete parsed.project.correspondenceDrafts;
   const file = validatePortableProjectFile({
     format: PORTABLE_PROJECT_FORMAT,
     version: PORTABLE_PROJECT_VERSION,

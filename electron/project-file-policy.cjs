@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { validateCorrespondenceDrafts } = require('./correspondence-drafts.mjs');
 const { validateProduction } = require('./volume-production.mjs');
 const { validatePublisherEvents } = require('./publisher-review-history.mjs');
 const { validateProjectRecordLinks } = require('./project-record-links.mjs');
@@ -56,6 +57,7 @@ function validateProjectFileContents(contents) {
   if (!parsed.project || !Array.isArray(parsed.chapters) || !Array.isArray(parsed.activity)) throw new Error('Invalid project file data.');
   if (parsed.project.production !== undefined) validateProduction(parsed.project.production);
   if (parsed.project.publisherEvents !== undefined) validatePublisherEvents(parsed.project.publisherEvents);
+  if (parsed.project.correspondenceDrafts !== undefined) validateCorrespondenceDrafts(parsed.project.correspondenceDrafts, parsed.chapters);
   if (parsed.project.recordLinks !== undefined) validateProjectRecordLinks(parsed.project.recordLinks);
 }
 

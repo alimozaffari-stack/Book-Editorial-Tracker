@@ -33,7 +33,7 @@ export function QuickHelp({topic = ''}: {topic?:string}) {
         <h2 className="text-lg font-semibold">Quick help</h2>
         <button type="button" className="rounded-md border px-3 py-2 text-accent" onClick={closeHelp}>Close help</button>
       </div>
-      <p className="text-sm">Ctrl+S saves chapter changes. Escape closes help. Alt+Shift+1–9 opens sidebar sections outside dialogs.</p>
+      <p className="text-sm">Ctrl+S saves chapter changes. Escape closes help. Alt+Shift+0–9 opens sidebar sections outside dialogs.</p>
       {open && <TopicList key={topic} topic={topic} />}
     </dialog>
   </>;
@@ -68,7 +68,7 @@ function TopicList({topic}: {topic?:string}) {
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Keyboard shortcuts and spacing</h3>
-          <p className="mt-1 leading-relaxed">Outside a form field or dialog, press Alt+Shift and a number from 1 to 9 to open a sidebar destination. Dashboard is 1, Chapters is 2 and Figures &amp; Tables is 4. In a chapter, Ctrl+S saves chapter changes. Open Theme and use Spacing to switch between Relaxed and Compact on this device.</p>
+          <p className="mt-1 leading-relaxed">Outside a form field or dialog, press Alt+Shift and a number from 0 to 9 to open a sidebar destination. Dashboard is 1, Chapters is 2, Figures &amp; Tables is 4 and Correspondence is 0. In a chapter, Ctrl+S saves chapter changes. Open Theme and use Spacing to switch between Relaxed and Compact on this device.</p>
         </div>
         <div>
           <h3 className="font-semibold text-gray-900">Publisher requirements and rights</h3>

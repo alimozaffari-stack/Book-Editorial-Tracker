@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Chapter, ChapterStageRecord } from '../src/types';
+import { leaveReview } from '../src/components/useDecision';
+import { CorrespondenceView } from '../src/components/EditorialTools';
 import { ChapterSidePeek, canLeavePeek, peekNeighbours, peekTab } from '../src/components/ChapterSidePeek';
 import { savedQueues, savedViews, taskReportDocument } from '../src/domain/remainingTasks';
 import { TasksView, taskDestinationSection, reportGroups } from '../src/components/TasksView';
@@ -386,6 +388,52 @@ test('dispatch requires confirmed evidence, guards dates, preserves other links 
   assert.equal(correspondenceFor(next,'C1').length,1);
   assert.equal(correspondenceFor(next,'C10').length,0);
   assert.throws(()=>recordSent(next,'C1','2026-02-01','Revisions','mail/message.eml',true,'2026-03-01'),/already/);
+});
+
+test('Correspondence navigation blocks pending writes and respects both answers to the discard prompt', async () => {
+  const root = (dirty:boolean, busy:boolean) => ({
+    querySelector(selector:string) {
+      if (selector === '[data-recording="true"]') return busy;
+      return dirty && selector.includes('[data-review-dirty="true"]');
+    },
+  }) as unknown as ParentNode;
+  const questions: string[] = [];
+  const ask = async (question:string) => {questions.push(question); return questions.length === 2;};
+  assert.equal(await leaveReview(root(false,false),ask),true);
+  assert.equal(await leaveReview(root(true,true),ask),false);
+  assert.equal(questions.length,0);
+  assert.equal(await leaveReview(root(true,false),ask),false);
+  assert.equal(await leaveReview(root(true,false),ask),true);
+  assert.match(questions[0],/unsaved draft and any unrecorded details/);
+});
+
+test('Correspondence selects the requested chapter and keeps editable drafts separate from sent evidence', () => {
+  const at = '2026-01-01T12:00:00.000Z';
+  const project = {name:'Book',generationId:'book',startedBy:'Editor',startedAt:at,updatedAt:at,
+    correspondenceDrafts:[{id:'d',chapterId:'CH04',templateLabel:'Revision request',subject:'Unsent subject',
+      body:'Unsent body',updatedAt:at,updatedBy:'Co-editor'}],
+    recordLinks:recordSent([],'CH04','2026-01-01','Earlier message','mail.eml',true,'2026-01-02')};
+  const props = {project,chapters,revision:3,editable:true,save:async()=>{},saveDraft:async()=>{},
+    pick:async()=>undefined,exportFile:async()=>({cancelled:true})};
+  const html = renderToStaticMarkup(<CorrespondenceView {...props} initialChapterId="CH04" />);
+  assert.match(html,/^<div[^>]+data-correspondence/);
+  assert.doesNotMatch(html,/<dialog[^>]+editorial-title|<textarea[^>]+readonly/i);
+  for (const label of ['Correspondence','Save template','Load template','Copy draft','Save email draft',
+    'Delete draft','Draft · Not sent','Co-editor','Unsent subject','Unsent body','Sent correspondence · CH04',
+    'Earlier message','Subject as sent','Sent date','Choose file','Record sent message'])
+    assert.ok(html.includes(label),label);
+  assert.doesNotMatch(html.split('Sent correspondence · CH04')[1],/Unsent subject|Unsent body/);
+  assert.match(html,/data-review-dirty="false"/);
+  const other = renderToStaticMarkup(<CorrespondenceView {...props} initialChapterId="CH01" />);
+  assert.doesNotMatch(other,/Delete draft|Unsent body|Draft · Not sent|Earlier message/);
+  const locked = renderToStaticMarkup(<CorrespondenceView {...props} editable={false} initialChapterId="CH04" />);
+  assert.match(locked,/Draft · Not sent/);
+  assert.doesNotMatch(locked,/Save email draft|Delete draft|Record sent message/);
+  const peek = renderToStaticMarkup(<ChapterSidePeek chapter={chapters[4]} ids={['CH04']} project={project}
+    section="editorial-work" canEdit actor="Editor" guard={{current:null}} onCorrespondence={()=>{}}
+    onClose={()=>{}} onExpand={()=>{}} onStep={()=>{}} onSave={async chapter=>({chapter})}
+    onAppend={async()=>chapters[4]} onVoid={async()=>chapters[4]} />);
+  assert.match(peek,/1 sent · Draft · Not sent/);
 });
 
 test('chapter peek uses the supplied order, exposes section handoffs and protects draft navigation', async () => {

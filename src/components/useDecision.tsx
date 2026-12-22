@@ -51,16 +51,18 @@ export function reviewPending(root: ParentNode = document) {
   return !!root.querySelector('[data-review-dirty="true"]');
 }
 
-export function leaveReview(root: ParentNode = document) {
+export function leaveReview(root: ParentNode = document, ask = askEditor) {
   if (root.querySelector('[data-recording="true"]')) return false;
+  if (root.querySelector('[data-correspondence][data-review-dirty="true"]'))
+    return ask('Discard the unsaved draft and any unrecorded details? Saved drafts and references will stay in the book.');
   const link = root.querySelector('[data-record-link][data-review-dirty="true"]');
   if (root.querySelector('[data-requirements][data-review-dirty="true"]'))
-    return askEditor(link
+    return ask(link
       ? 'Discard the unsaved publisher requirements and record link? Attached files will stay in the project folder.'
       : 'Discard the unsaved publisher requirements? Saved requirements will stay in the book.');
   if (link)
-    return askEditor('Discard the unsaved record link? Attached files will stay in the project folder.');
-  return !reviewPending(root) || askEditor('Discard the unsaved review or production entry? Saved records will stay in the book.');
+    return ask('Discard the unsaved record link? Attached files will stay in the project folder.');
+  return !reviewPending(root) || ask('Discard the unsaved review or production entry? Saved records will stay in the book.');
 }
 
 export function resumeEntry(trigger: HTMLElement) {

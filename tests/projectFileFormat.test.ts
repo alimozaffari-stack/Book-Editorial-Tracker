@@ -67,6 +67,30 @@ function portable(overrides: Partial<PortableProjectFile> = {}): PortableProject
   };
 }
 
+test('v0.9.0 projects omit empty drafts and validate each saved draft against the roster', () => {
+  const draft = {id:'d1',chapterId:'CH-01',templateLabel:'Initial submission',subject:'Hello',
+    body:'First line\nSecond line',updatedAt:project.updatedAt,updatedBy:'Editor'};
+  const legacy = portable();
+  const candidate = (rows: unknown) => ({...legacy,project:{...project,correspondenceDrafts:rows}});
+  const read = (rows: unknown) => parsePortableProjectFile(JSON.stringify(candidate(rows)));
+  assert.equal(serializePortableProjectFile(read([])),serializePortableProjectFile(legacy));
+  for (const rows of [null,{},Array(51).fill(draft),[draft,draft],[draft,{...draft,id:'d2'}],
+    ...[{chapterId:'missing'},{body:' '},{body:'x'.repeat(32001)},{subject:'x'.repeat(501)},
+      {subject:'a\nb'},{updatedAt:'2026-02-30T00:00:00Z'},{updatedBy:''},{id:'../bad'},
+      {templateLabel:''},{dispatch:true}].map(change=>[{...draft,...change}])])
+    assert.throws(()=>read(rows),/email draft/i);
+  const saved = read([draft]);
+  assert.deepEqual(saved.project.correspondenceDrafts,[draft]);
+  const changed = read([{...draft,body:'Revised'}]);
+  for (const [a,b] of [[legacy,saved],[saved,changed],[changed,legacy]]) {
+    const diff = compareCopies(a,b).groups.find(g=>g.title==='Project records')!.differences[0];
+    assert.equal(diff.field,'correspondenceDrafts');
+    const rows = recordChanges(diff)!;
+    assert.match(rows[0].title,/CH-01 · Draft · Not sent/);
+    if (a===saved) assert.deepEqual(rows[0].differences,[{field:'body',left:draft.body,right:'Revised'}]);
+  }
+});
+
 test('comparison matches IDs, separates revision metadata, detects reordered and one-sided chapters', () => {
   const a = portable({chapters:[chapter('A'),chapter('B'),chapter('C')]});
   const b = portable({projectRevision:2, savedBy:'Other', chapters:[chapter('C'),{...chapter('A'),title:'Revised'},chapter('D')]});

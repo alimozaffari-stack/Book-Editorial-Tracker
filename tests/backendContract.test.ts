@@ -9,6 +9,7 @@ import { LocalFileTrackerBackend } from '../src/storage/LocalFileTrackerBackend'
 import { SharedFolderTrackerBackend } from '../src/storage/SharedFolderTrackerBackend';
 import { PortableProjectFile, assertPortableProjectRevision, parsePortableProjectFile, preparePortableProjectOpen, serializePortableProjectFile } from '../src/storage/projectFileFormat';
 import { recordSent, correspondenceFor } from '../src/domain/editorialTools';
+import { restoreBackup } from '../src/storage/restoreBackup';
 import { buildProjectBackup } from '../src/utils/backupExport';
 import { applyPublisherCommand, validatePublisherEvents } from '../src/domain/publisherWorkflow';
 import { productionStatus } from '../electron/volume-production.mjs';
@@ -363,13 +364,13 @@ for (const mode of ['local', 'shared'] as const) {
     };
     let preserved = false;
     const preservePriorProject = async () => preserved;
-    const reopen = (canEdit = true) => {
+    const reopen = (canEdit = true, ownsLock = true) => {
       const base = { fileToken: 'record-test-token', contents, initialHash: hash, editorLabel: 'Editor' };
       return mode === 'local'
         ? new LocalFileTrackerBackend({ ...base, fileApi: { preservePriorProject, saveProjectFile: async (_token, expectedHash, next) => save(next, expectedHash) } })
         : new SharedFolderTrackerBackend({ ...base, canEdit, instanceId: 'record-test-instance', fileApi: { preservePriorProject,
           saveSharedProjectFile: async (_token, _instance, expectedHash, _revision, next) => save(next, expectedHash),
-          verifySharedOwnership: async () => ({ ok: true }), saveSharedProjectFileAs: async () => ({ cancelled: true }),
+          verifySharedOwnership: async () => ({ ok: ownsLock, message: 'Lost lock' }), saveSharedProjectFileAs: async () => ({ cancelled: true }),
         } });
     };
     const links: ProjectRecordLink[] = [
@@ -399,11 +400,50 @@ for (const mode of ['local', 'shared'] as const) {
     const active = () => parsePortableProjectFile(contents).project.recordLinks!;
     const sent = recordSent(active(),'CH01','2026-01-01','Proof request','request.eml',true,'2026-01-02');
     const prior = contents;
+    const input = {templateLabel:'Revision request', subject:'New subject', body:'Dear Author,\nPlease revise.'};
+    await assert.rejects(reopen().saveEmailDraft('CH01',input,2,'Editor'),/recovery copy/);
+    assert.equal(contents,prior);
     await assert.rejects(reopen().saveProjectRecordLinks(sent,2,'Editor'),/recovery copy/);
     assert.equal(contents,prior);
     preserved = true;
     await reopen().saveProjectRecordLinks(sent,2,'Editor');
     assert.equal(correspondenceFor(active(),'CH01').length,1);
+    const beforeDraft = parsePortableProjectFile(contents);
+    const backupOf = (file: PortableProjectFile) => buildProjectBackup({
+      project:file.project, chapters:file.chapters.map(c=>({...c})), users:[], auditEvents:file.activity.map(e=>({...e})),
+      exportedBy:'Editor', exportedAt:timestamp,
+    });
+    assert.ok(!Object.hasOwn(restoreBackup(JSON.stringify(backupOf(beforeDraft))).project,'correspondenceDrafts'));
+    const beforeWrite = contents;
+    await assert.rejects(reopen().saveEmailDraft('CH01',input,2,'Editor'),/project changed/);
+    await assert.rejects(reopen().saveEmailDraft('CH02',input,3,'Editor'),/one chapter/);
+    if (mode === 'shared') {
+      await assert.rejects(reopen(false).saveEmailDraft('CH01',input,3,'Editor'),/read-only/i);
+      await assert.rejects(reopen(true,false).saveEmailDraft('CH01',input,3,'Editor'),/Lost lock/);
+    }
+    assert.equal(contents,beforeWrite);
+    await reopen().saveEmailDraft('CH01',input,3,'Editor');
+    const withDraft = parsePortableProjectFile(contents);
+    const [draft] = withDraft.project.correspondenceDrafts!;
+    assert.deepEqual(draft,{...input,chapterId:'CH01',updatedBy:'Editor',updatedAt:draft.updatedAt,id:draft.id});
+    assert.ok(draft.id && Number.isFinite(Date.parse(draft.updatedAt)));
+    assert.deepEqual(withDraft.chapters,beforeDraft.chapters);
+    assert.deepEqual(withDraft.project.recordLinks,beforeDraft.project.recordLinks);
+    assert.deepEqual(restoreBackup(JSON.stringify(backupOf(withDraft))).project,withDraft.project);
+    await assert.rejects(reopen().deleteChapters([originalChapter],'Editor'),/saved email draft/);
+    await reopen().saveEmailDraft('CH01',{...input,body:'Edited'},4,'Co-editor');
+    const revised = parsePortableProjectFile(contents).project.correspondenceDrafts!;
+    assert.equal(revised.length,1);
+    assert.equal(revised[0].id,draft.id);
+    assert.equal(revised[0].body,'Edited');
+    assert.equal(revised[0].updatedBy,'Co-editor');
+    await assert.rejects(reopen().saveEmailDraft('CH01',null,4,'Editor'),/project changed/);
+    await reopen().saveEmailDraft('CH01',null,5,'Editor');
+    const deleted = parsePortableProjectFile(contents);
+    assert.equal(deleted.projectRevision,6);
+    assert.ok(!Object.hasOwn(deleted.project,'correspondenceDrafts'));
+    assert.deepEqual(deleted.project.recordLinks,beforeDraft.project.recordLinks);
+    assert.deepEqual(deleted.chapters,beforeDraft.chapters);
     await reopen().deleteChapters([originalChapter],'Editor');
     assert.equal(active().at(-1)?.dispatch?.archived,true);
     await reopen().createChapters([originalChapter],'Editor','test');

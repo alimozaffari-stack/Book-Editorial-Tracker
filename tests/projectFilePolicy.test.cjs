@@ -73,6 +73,19 @@ test('saved project fallback checks source and ownership through publication and
   assert.equal(fs.readFileSync(source,'utf8'),raw);
 });
 
+test('desktop file policy rejects malformed and orphaned drafts before writing', () => {
+  const file = JSON.parse(validContents());
+  const draft = {id:'d1',chapterId:'CH01',templateLabel:'Revision request',subject:'Hello',
+    body:'Please revise.',updatedAt:file.project.updatedAt,updatedBy:'Editor'};
+  file.project.correspondenceDrafts = [draft];
+  const check = () => validateProjectFileContents(JSON.stringify(file));
+  assert.throws(check,/email draft/);
+  file.chapters.push({id:'CH01'});
+  assert.doesNotThrow(check);
+  draft.body = 'x'.repeat(32001);
+  assert.throws(check,/email draft/);
+});
+
 test('opening a backup as a destination points to recovery', () => {
   assert.throws(() => validateProjectFileContents(JSON.stringify({
     format: 'editorial-review-tracker-backup', version: 2,

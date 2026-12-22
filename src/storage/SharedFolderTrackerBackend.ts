@@ -12,8 +12,8 @@ import { addProofCorrection, addProofReview, addTypesetProof, approveFinalProof,
 import type { ProductionDecisionDetails, ProductionDecisionKind, PublisherCommand } from '../types';
 import { ProjectImportPlan, ProjectImportResult, validateInventoryChaptersForCreation } from '../domain/projectImportPlan';
 import { verifyIntake } from '../domain/assistedIntake';
-import { archiveDispatches, normalizeProjectState, validateProjectState } from '../domain/projectState';
-import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState, ReviewedResetInput, WriteResult } from '../types';
+import { archiveDispatches, updateEmailDraft, normalizeProjectState, validateProjectState } from '../domain/projectState';
+import { Chapter, ChapterStageRecord, EmailDraftInput, ProjectRecordLink, ProjectState, ReviewedResetInput, WriteResult } from '../types';
 import { TrackerBackend, TrackerSnapshot, Unsubscribe } from './TrackerBackend';
 import {
   PortableProjectFile,
@@ -271,6 +271,15 @@ export class SharedFolderTrackerBackend implements TrackerBackend {
       nextFile.chapters[index] = updated;
       await this.recordMutation(nextFile, actor, action, `Recorded ${action.replaceAll('-', ' ')} for ${chapterId}`, { chapterId, changedFields: ['proofCycles'] });
       return {kind: 'ok', new: updated};
+    });
+  }
+
+  async saveEmailDraft(chapterId: string, draft: EmailDraftInput | null, expectedRevision: number, actor: string): Promise<void> {
+    return this.withMutation(async nextFile => {
+      if (nextFile.projectRevision !== expectedRevision) throw Error('The project changed. Reopen Correspondence before saving.');
+      nextFile.project = updateEmailDraft(nextFile.project, chapterId, draft, actor, nowIso(), nextId('draft'));
+      await this.recordMutation(nextFile, actor, draft ? 'email-draft-saved' : 'email-draft-deleted',
+        (draft ? 'Saved' : 'Deleted') + ' email draft for ' + chapterId + ' · Not sent', { chapterId });
     });
   }
 

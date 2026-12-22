@@ -65,6 +65,7 @@ const projectProse = new Set(['name']);
 export function requiresNewerReader(file: PortableProjectFile): boolean {
   return file.activity.length > LEGACY_ACTIVITY_LIMIT
     || !!file.project.recordLinks?.some(link => link.kind === 'sent')
+    || !!file.project.correspondenceDrafts?.length
     || hasUnsafeReference(file.project.name)
     || file.chapters.some(ch => [...chapterProse].some(key => {
       const value = ch[key];
@@ -137,6 +138,10 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
   if (file.chapters.length > MAX_PORTABLE_CHAPTERS) throw new Error('A portable project file may contain at most 50 chapters.');
   if (!Array.isArray(file.activity)) throw new Error('Invalid activity records.');
   const chapters = file.chapters.map(validateChapter);
+  for (const draft of project.correspondenceDrafts ?? []) {
+    if (chapters.filter(c => c.id === draft.chapterId).length !== 1)
+      throw Error('An email draft must refer to one chapter.');
+  }
   for (const {dispatch} of project.recordLinks ?? []) {
     if (dispatch && !dispatch.archived && chapters.filter(c => c.id === dispatch.chapterId).length !== 1)
       throw Error('A confirmed message must refer to one chapter.');
@@ -148,7 +153,7 @@ export function validatePortableProjectFile(candidate: unknown): PortableProject
     }
   }
   const activity = file.activity.map(validateActivity);
-  const { recordLinks: _recordLinks, publisherEvents: _publisherEvents, ...legacyProjectFields } = project;
+  const { correspondenceDrafts: _drafts, recordLinks: _recordLinks, publisherEvents: _publisherEvents, ...legacyProjectFields } = project;
   assertNoUnsafeReferences(legacyProjectFields, 'project file.project', projectProse);
   assertNoUnsafeReferences({ ...file, project: undefined, chapters: [], activity: [] });
   return {

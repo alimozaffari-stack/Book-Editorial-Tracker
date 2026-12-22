@@ -47,10 +47,10 @@ function fields(left: object, right: object) {
 // Align nested records by stable ID so that a single insertion does not
 // make every subsequent figure, proof or submission look edited.
 export function recordChanges({field,left=[],right=[]}: Difference): ChangeGroup[] | undefined {
-  if (!['materials','proofCycles','submissions','contributorDeclarations','recordLinks','publisherRequirements'].includes(field))
+  if (!['materials','proofCycles','submissions','contributorDeclarations','recordLinks','correspondenceDrafts','publisherRequirements'].includes(field))
     return;
   if (!Array.isArray(left) || !Array.isArray(right) || (!left.length && !right.length)) return;
-  type Row = {id:string;label?:string;contributor?:string;stage?:string;round?:number};
+  type Row = {id:string;chapterId?:string;label?:string;contributor?:string;stage?:string;round?:number};
   const index = (rows: Row[]) => new Map(rows.map(row=>[row.id,row]));
   if (![...left,...right].every(row=>row && typeof row.id==='string' && row.id)) return;
   const a = index(left), b = index(right);
@@ -63,7 +63,7 @@ export function recordChanges({field,left=[],right=[]}: Difference): ChangeGroup
   for (const id of new Set([...a.keys(),...b.keys()])) {
     const first = a.get(id), second = b.get(id);
     const row = (first ?? second)!;
-    const name = row.label || row.contributor || row.stage || (row.round ? 'Round '+row.round : 'Record');
+    const name = field === 'correspondenceDrafts' ? row.chapterId + ' · Draft · Not sent' : row.label || row.contributor || row.stage || (row.round ? 'Round '+row.round : 'Record');
     const differences = first && second ? fields(first,second) :
       [{field:first?'Only in A · Position '+(left.indexOf(first)+1):'Only in B · Position '+(right.indexOf(second)+1),left:first,right:second}];
     if (differences.length) groups.push({title:name+' · '+id,differences});

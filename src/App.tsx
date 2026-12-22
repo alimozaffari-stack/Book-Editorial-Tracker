@@ -9,12 +9,12 @@ import { ChapterSidePeek } from './components/ChapterSidePeek';
 import { ChapterDetail, type ChapterDetailSection } from './components/ChapterDetail';
 import { ChapterMaterialsView } from './components/ChapterMaterialsView';
 import { TasksView } from './components/TasksView';
-import { EditorialTools, type EditorialAccess } from './components/EditorialTools';
+import { CorrespondenceView, EditorialTools, type EditorialAccess } from './components/EditorialTools';
 import { BiosView } from './components/BiosView';
 import { AbstractsView } from './components/AbstractsView';
 import { ActivityView } from './components/ActivityView';
 import { StorageModeChooser } from './components/StorageModeChooser';
-import { LayoutDashboard, List, CheckSquare, FileText, ClipboardList, CircleHelp, Users, Menu, Image, Archive } from 'lucide-react';
+import { LayoutDashboard, List, CheckSquare, FileText, ClipboardList, CircleHelp, Users, Menu, Image, Archive, Mail } from 'lucide-react';
 import { SidebarToggle, ThemeMenu } from './components/SidebarControls';
 import editorialMark from './assets/editorial-review-tracker-mark-128.png';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -36,7 +36,7 @@ import type { ProofReviewAccess } from './components/ProofReview';
 import type { ProductionHandoffAccess, ProductionHandoffAction, ProductionHandoffRequest } from './components/ProductionHandoff';
 import { productionStatus } from '../electron/volume-production.mjs';
 
-type ActiveTab = 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
+type ActiveTab = 'correspondence' | 'dashboard' | 'project' | 'chapters' | 'materials' | 'tasks' | 'bios' | 'abstracts' | 'activity' | 'backups';
 type ProjectSetupFocus = 'import-csv-json' | 'restore-json' | 'scan-folder' | 'incoming' | null;
 type ChapterReturnState = { scrollTop: number; trigger: HTMLElement | null; reopenCompiler?: boolean };
 type ProofReturnState = { section: 'proofs' | 'publisher-review' | 'readiness'; chapterId: string; tab: ActiveTab; closeLabel?: string; origin: ChapterReturnState | null };
@@ -48,7 +48,7 @@ function localSetupError(error: unknown, fallback: string): string {
 const trackerNavigation = [
   { tab: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard, group: 'Workspace', jump: 1 },
   { tab: 'tasks', label: 'Tasks & reports', Icon: CheckSquare, jump: 3 },
-  { action: 'correspondence' },
+  { tab: 'correspondence', label: 'Correspondence', Icon: Mail, jump: 0 },
   { action: 'compile' },
   { tab: 'chapters', label: 'Chapters', Icon: List, group: 'Book contents', jump: 2 },
   { tab: 'materials', label: 'Figures & Tables', Icon: Image, jump: 4 },
@@ -63,6 +63,8 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const SHARED_OWNERSHIP_LOST_MESSAGE = 'Shared editing access was lost. Wait for the other editor to finish, then reopen the file to edit.';
   const isPublicBuild = import.meta.env.VITE_APP_VARIANT === 'public';
   const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [correspondenceChapter, setCorrespondenceChapter] = useState<string | undefined>(undefined);
+  const [correspondenceVersion, setCorrespondenceVersion] = useState(0);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [taskCategory, setTaskCategory] = useState<TaskReportCategory>(allTasks);
   const [tasksQuery, setTasksQuery] = useState('');
@@ -73,7 +75,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   useEffect(() => {
     const jump = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.isComposing || !event.altKey || !event.shiftKey ||
-          event.metaKey || event.ctrlKey || !/^Digit[1-9]$/.test(event.code) ||
+          event.metaKey || event.ctrlKey || !/^Digit[0-9]$/.test(event.code) ||
           document.querySelector('dialog[open], [aria-modal="true"], :popover-open') ||
           (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) return;
       const target = document.querySelector<HTMLButtonElement>('#tracker-menu [data-jump="'+event.code.slice(-1)+'"]');
@@ -319,6 +321,10 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
   const openCompilerModal = async (trigger?: HTMLElement | null) => {
     if (chapters.length === 0) return;
     if (peek && !await leavePeek()) return;
+    if (activeTab === 'correspondence' && reviewPending()) {
+      if (!await leaveReview()) return;
+      setCorrespondenceVersion(version => version + 1);
+    }
     compilerTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setShowCompiler(true);
   };
@@ -828,7 +834,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
       confirmRetry: (message: string) => askEditor(message + ' Retry this exact edit? Go back to keep it for a separate copy.', 'Retry save'),
     };
     const preservePriorProject = async (token: string, expectedHash: string) => {
-      if (!await askEditor('Tracker v0.6.2 cannot open the project after this edit. Update all co-editors before continuing. Save a separate recovery copy now? It will contain only the records from before this edit.', 'Save recovery copy')) return false;
+      if (!await askEditor('Older versions of Tracker cannot open this project or will drop saved email drafts after this edit. Update all co-editors before continuing. Save a separate recovery copy now? It will contain only the records from before this edit.', 'Save recovery copy')) return false;
       return await window.editorialTracker?.preservePriorProject(token, expectedHash) ?? false;
     };
     const configuredBackend = createBackend(mode, {
@@ -1116,13 +1122,6 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
           <nav aria-label="Project navigation" className="grid grid-cols-2 gap-1 p-2 md:block md:flex-1 md:space-y-1 md:p-4">
             {trackerNavigation.map(item => {
               if ('action' in item) {
-                if (item.action === 'correspondence') {
-                  const page = trackerNavigation.find(entry => 'tab' in entry && entry.tab === activeTab);
-                  return editorial
-                    ? <EditorialTools key={item.action} {...editorial} chapters={chapters}
-                        returnLabel={page && 'label' in page && page.tab !== 'tasks' ? 'Back to ' + page.label : undefined} />
-                    : <button key={item.action} type="button" className="sidebar-item" disabled>Correspondence</button>;
-                }
                 return <button key={item.action} type="button" className="sidebar-item" disabled={!chapters.length}
                   onClick={event => openCompilerModal(event.currentTarget)}>Compile Manuscript</button>;
               }
@@ -1135,6 +1134,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                   if (tab !== activeTab && reviewPending() && !await leaveReview()) return;
                   if (tab !== activeTab && materialsDirty && !await askEditor('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
                   if (peek && !await leavePeek()) return;
+                  if (tab === 'correspondence' && tab !== activeTab) setCorrespondenceChapter(undefined);
                   if (tab === 'tasks') setTaskCategory(allTasks);
                   setMainFocusFromPointer(event.detail > 0);
                   setActiveTab(tab);
@@ -1146,6 +1146,7 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
                   });
                 }}
                 aria-current={activeTab === tab ? 'page' : undefined}
+                disabled={tab === 'correspondence' && !editorial}
                 data-jump={item.jump} aria-keyshortcuts={'Alt+Shift+'+(item.jump)} title={label+' · Alt+Shift+'+(item.jump)}
                 className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium md:gap-3 md:px-4 md:py-3 ${activeTab === tab
                   ? 'bg-accent-soft text-accent'
@@ -1290,8 +1291,15 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
               onStartNewProject={handleStartNewProject}
               onChoose={handleProjectChoice}
             />}
+            {activeTab === 'correspondence' && editorial && <CorrespondenceView
+              key={correspondenceVersion} {...editorial} chapters={chapters} initialChapterId={correspondenceChapter}
+              saveDraft={async (chapterId, draft, revision) => {
+                if (!backend || !canEdit) throw Error('This project is read-only.');
+                try { await backend.saveEmailDraft(chapterId, draft, revision, actorLabel); }
+                catch (error) { recordSaveFailure(error); throw error; }
+              }} />}
             {activeTab === 'dashboard' && <Dashboard chapters={chapters} project={project} publisherReview={publisherReview} proofReview={proofReview}
-              bookTools={editorial && <EditorialTools {...editorial} chapters={chapters} dashboard />}
+              bookTools={editorial && <EditorialTools {...editorial} chapters={chapters} />}
               handoffRequest={handoffRequest} returnToProofs={returnToProofs} onOpenChapter={openChapterFromDashboard}
               onIncoming={canEdit && window.editorialTracker?.chooseIntakeFolder ? async () => {
                 if (!await leaveReview()) return;
@@ -1390,8 +1398,17 @@ function AppContent({ appearanceControls }: { appearanceControls: React.ReactNod
 
       {editingChapter && peek && (
         <ChapterSidePeek key={peek.generation + ':' + editingChapter.id}
-          chapter={editingChapter} chapters={chapters} ids={peek.ids} guard={peekGuard}
-          section={editingChapterSection ?? 'editorial-work'} editorial={editorial} actor={actorLabel} canEdit={canEdit}
+          chapter={editingChapter} ids={peek.ids} guard={peekGuard}
+          section={editingChapterSection ?? 'editorial-work'} project={project}
+          onCorrespondence={async () => {
+            if (!await leaveReview()) return;
+            if (materialsDirty && !await askEditor('Leave without saving materials? Any uploaded files will remain in the materials folder.')) return;
+            if (!await leavePeek()) return;
+            setCorrespondenceChapter(editingChapter.id);
+            setActiveTab('correspondence');
+            setNavigationOpen(false);
+            requestAnimationFrame(() => mainContent.current?.focus({preventScroll:true}));
+          }} actor={actorLabel} canEdit={canEdit}
           currentHandoff={productionHandoff.handoff?.current}
           onClose={closeChapterDetail}
           onStep={(id, section) => {

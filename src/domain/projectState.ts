@@ -1,7 +1,8 @@
 import { validateProduction } from '../../electron/volume-production.mjs';
 import { validateRequirements } from './publisherRequirements';
 import { validatePublisherEvents } from './publisherWorkflow';
-import { ProjectState } from '../types';
+import { validateCorrespondenceDrafts } from '../../electron/correspondence-drafts.mjs';
+import { EmailDraftInput, ProjectState } from '../types';
 import { validateProjectRecordLinks } from '../../electron/project-record-links.mjs';
 
 function isSafeText(value: unknown): value is string {
@@ -41,12 +42,14 @@ export function validateProjectState(candidate: unknown): ProjectState {
   if (!startedBy || startedBy.length > 120) throw new Error('Invalid project state.');
   if (!isSafeText(project.startedAt) || !isIsoTimestamp(project.startedAt)) throw new Error('Invalid project state.');
   if (!isSafeText(project.updatedAt) || !isIsoTimestamp(project.updatedAt)) throw new Error('Invalid project state.');
+  const drafts = project.correspondenceDrafts === undefined ? [] : validateCorrespondenceDrafts(project.correspondenceDrafts);
   return {
     name,
     generationId,
     startedAt: project.startedAt,
     startedBy,
     updatedAt: project.updatedAt,
+    ...(drafts.length ? { correspondenceDrafts: drafts } : {}),
     ...(project.publisherRequirements !== undefined ? { publisherRequirements: validateRequirements(project.publisherRequirements) } : {}),
     ...(project.recordLinks !== undefined ? { recordLinks: validateProjectRecordLinks(project.recordLinks) } : {}),
     ...(project.production !== undefined ? {production:validateProduction(project.production)} : {}),
@@ -54,8 +57,25 @@ export function validateProjectState(candidate: unknown): ProjectState {
   };
 }
 
+export function updateEmailDraft(project: ProjectState, chapterId: string, input: EmailDraftInput | null,
+  actor: string, timestamp: string, newId: string): ProjectState {
+  const drafts = [...(project.correspondenceDrafts ?? [])];
+  const index = drafts.findIndex(draft => draft.chapterId === chapterId);
+  if (input === null) {
+    if (index < 0) throw Error('There is no saved email draft for this chapter.');
+    drafts.splice(index, 1);
+  } else {
+    const draft = { ...input, id: drafts[index]?.id ?? newId, chapterId, updatedBy: actor, updatedAt: timestamp };
+    drafts[index < 0 ? drafts.length : index] = draft;
+  }
+  return validateProjectState({ ...project, correspondenceDrafts: drafts });
+}
+
 // Retain the evidence without reattaching it if a chapter ID is reused.
 export function archiveDispatches(project: ProjectState, deleted: string[]): ProjectState {
+  const blocking = project.correspondenceDrafts?.filter(draft => deleted.includes(draft.chapterId)).map(draft => draft.chapterId) ?? [];
+  if (blocking.length)
+    throw Error('Delete the saved email draft in Correspondence before deleting ' + blocking.join(', ') + '.');
   if (!project.recordLinks) return project;
   return {...project, recordLinks: project.recordLinks.map(link =>
     link.dispatch && deleted.includes(link.dispatch.chapterId)

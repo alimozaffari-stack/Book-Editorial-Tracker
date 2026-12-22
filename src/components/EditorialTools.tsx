@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { QuickHelp } from './ProjectHelpView';
 import { ChapterDate, displayDate } from './EditorialDate';
 import { feedbackDateForHistory } from '../utils/submissionUtils';
-import { askEditor as ask } from './useDecision';
-import type { Chapter, ProjectRecordLink, ProjectState } from '../types';
+import { askEditor as ask, leaveReview, useDraftProtection } from './useDecision';
+import type { Chapter, EmailDraftInput, ProjectRecordLink, ProjectState } from '../types';
 import { correspondenceFor, fillTemplate, loadTemplate, saveTemplate, projectBrief, recordSent, renderBrief, templates } from '../domain/editorialTools';
 import { isPublisherEligible } from '../domain/publisherAcceptance';
 import { canExcludeImages, editDecision, linkedRules, type DecisionLinks } from '../domain/publisherRequirements';
@@ -20,7 +20,7 @@ export interface EditorialAccess {
   pick?: () => Promise<string | undefined>;
   exportFile: (name: string, text: string, mime: string) => Promise<{cancelled: boolean}>;
 }
-type Props = EditorialAccess & { chapters: Chapter[]; dashboard?: boolean; initialChapterId?: string; returnLabel?: string };
+type Props = EditorialAccess & { chapters: Chapter[] };
 const button = 'rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-accent disabled:opacity-50';
 const primary = 'rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const field = 'mt-1 block w-full min-w-0 rounded-md border border-gray-300 bg-white p-2 font-normal';
@@ -30,36 +30,24 @@ const dateToday = () => {
 };
 
 export function EditorialTools(props: Props) {
-  const [mode,setMode] = useState<'brief'|'letters'|undefined>(undefined);
+  const [open,setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  function show(action: 'brief'|'letters', element: HTMLButtonElement) {
-    element.focus({preventScroll:true});
-    trigger.current = element;
-    setMode(action);
-  }
-  function close() {
-    setMode(undefined);
-    trigger.current?.focus({preventScroll:true});
-  }
   return <>
-    {props.dashboard
-      ? <button type="button" className="brief-trigger" onClick={e=>show('brief',e.currentTarget)}>Project status brief</button>
-      : <button type="button" className={props.initialChapterId ? 'text-accent underline' : 'sidebar-item'} disabled={!props.chapters.length} onClick={e=>show('letters',e.currentTarget)}>Correspondence</button>}
-    {mode && <ReviewDialog {...props} mode={mode} close={close} />}
+    <button ref={trigger} type="button" className="brief-trigger" onClick={e=>{
+      e.currentTarget.focus({preventScroll:true});
+      setOpen(true);
+    }}>Project status brief</button>
+    {open && <ReviewDialog {...props} close={()=>{
+      setOpen(false);
+      trigger.current?.focus({preventScroll:true});
+    }} />}
   </>;
 }
 
-function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pick,exportFile,chapters,mode,close,dashboard,initialChapterId,returnLabel}: Props & {
-  mode: 'brief'|'letters'; close: ()=>void;
-}) {
+function ReviewDialog({project,revision,editable,ownershipLost,saveCheck,exportFile,chapters,close}: Props & {close: ()=>void}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
-  const [dirty,setDirty] = useState(false);
-  const [index,setIndex] = useState(() => Math.max(0, chapters.findIndex(c => c.id === initialChapterId)));
-  const [selection,setSelection] = useState({kind:0,text:templates[0].text,acceptance:templates[0].acceptance});
-  const {kind,text:template,acceptance} = selection;
-  const [due,setDue] = useState('');
   const lastOpen = useRef(-1);
   const saveButton = useRef<HTMLButtonElement>(null);
   const [copyMessage,setCopyMessage] = useState('');
@@ -73,20 +61,9 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
     next.focus({preventScroll:true});
     next.scrollIntoView({block:'center'});
   }
-  const [evidence,setEvidence] = useState('');
-  const [subject,setSubject] = useState('');
-  const [reference,setReference] = useState('');
-  const [sent,setSent] = useState('');
-  const [confirmed,setConfirmed] = useState(false);
-  const [startRevision,setStartRevision] = useState(revision);
-  const stale = startRevision !== revision;
-  const links = project.recordLinks ?? [];
-  const [initialChapters] = useState(chapters);
-  const chapter = initialChapters[index];
   const rules = linkedRules(project.publisherRequirements ?? []);
   const {image,index:indexRule} = rules;
-  const brief = useMemo(()=>mode==='brief' ? projectBrief(project,chapters,revision) : [],[mode,project,chapters,revision]);
-  const hasDetails = !!(reference || subject || sent || due || evidence || confirmed);
+  const brief = useMemo(()=>projectBrief(project,chapters,revision),[project,chapters,revision]);
   type Changes = Record<number, BriefCheck['status']>;
   type Snapshot = {chapter:Chapter; links:DecisionLinks; changes:Changes};
   type Pending = Snapshot & {chapterId:string; revision:number; source:BriefCheck[]; past:Snapshot[]; future:Snapshot[]};
@@ -100,10 +77,8 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
     recovery.current?.focus({preventScroll:true});
     recovery.current?.scrollIntoView({block:'center'});
   }, [blocked,busy]);
-  const unsaved = dirty || hasDetails || changeCount > 0;
-  const discard = () => !unsaved || ask(mode === 'brief'
-    ? 'Discard the unsaved requirement changes for '+pending?.chapterId+'? Saved records will stay in the book.'
-    : 'Discard the unsaved draft and any unrecorded details? Saved references will stay in the book.', 'Discard changes');
+  const unsaved = changeCount > 0;
+  const discard = () => !unsaved || ask('Discard the unsaved requirement changes for '+pending?.chapterId+'? Saved records will stay in the book.', 'Discard changes');
   const dismiss = async () => {
     if (busy || !await discard()) return;
     dialog.current?.close();
@@ -134,31 +109,6 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
     catch (error) { setMessage(error instanceof Error ? error.message : 'Action failed. Your draft is still here.'); }
     finally { setBusy(false); }
   }
-  function resetLog() {
-    setSubject(''); setReference(''); setSent(''); setConfirmed(false);
-  }
-  async function chooseChapter(chapterIndex: number) {
-    if (hasDetails &&
-        !await ask('Clear the current chapter’s dates, evidence and unsaved message details?', 'Change chapter')) return;
-    resetLog();
-    setDue(''); setEvidence(''); setMessage('');
-    setIndex(chapterIndex);
-  }
-  async function chooseTemplate(next: number) {
-    if (next<0 || (dirty && !await ask('Replace your edited template?', 'Replace template'))) return;
-    setDirty(false); setMessage(''); setConfirmed(false);
-    setSelection({kind:next,text:templates[next].text,acceptance:templates[next].acceptance});
-  }
-  let draft = '', problem = '';
-  if (mode==='letters' && chapter) {
-    try {
-      if (acceptance && !isPublisherEligible(chapter))
-        throw Error('Record publisher acceptance before using this template.');
-      if (due && !feedbackDateForHistory(due)) throw Error('Enter a valid due date or clear the date.');
-      draft = fillTemplate(template,chapter,displayDate(due),evidence);
-    }
-    catch (error) { problem = (error as Error).message; }
-  }
   const exportBrief = (format: 'md'|'doc') => run(async()=>{
     const result = await exportFile('editorial-brief-r'+revision+'-'+dateToday()+'.'+format,
       renderBrief(brief,format),format==='md'?'text/markdown':'application/msword');
@@ -167,12 +117,11 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
   return <dialog ref={dialog} aria-labelledby="editorial-title" onCancel={e=>{if (e.target===e.currentTarget) {e.preventDefault(); void dismiss();}}}
     className="editorial-dialog m-auto max-h-[90vh] w-[min(94vw,60rem)] rounded-xl bg-white text-gray-900 shadow-xl backdrop:bg-black/40">
     <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-5 py-3">
-      <h2 id="editorial-title" className="mr-auto text-xl font-semibold">{mode==='brief'?'Project status brief':'Correspondence'}</h2>
-      <QuickHelp topic={blocked ? 'editing stopped' : mode==='brief'?'requirements':'correspondence'} />
-      <button type="button" className={button} disabled={busy} data-return onClick={dismiss}>{dashboard ? 'Back to Dashboard' : returnLabel ?? 'Back to Tasks'}</button>
+      <h2 id="editorial-title" className="mr-auto text-xl font-semibold">Project status brief</h2>
+      <QuickHelp topic={blocked ? 'editing stopped' : 'requirements'} />
+      <button type="button" className={button} disabled={busy} data-return onClick={dismiss}>Back to Dashboard</button>
     </header>
     <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
-      {mode==='brief' ? <>
         <p>Includes all saved chapters. Check internal notes and names before sharing.</p>
         <div className="flex flex-wrap items-center gap-3">
           {chapters.length > 0 && <button type="button" className="mr-auto font-semibold text-accent underline" onClick={()=>{
@@ -279,7 +228,113 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
             </table></div>
           </> : <ul className={i===0 ? 'brief-overview' : 'mt-2 list-disc space-y-1 pl-5'}>{rows.map((row,j)=><li key={j}>{row}</li>)}</ul>}
         </section>)}
-      </> : chapter && <>
+    </fieldset>
+  </dialog>;
+}
+
+type CorrespondenceProps = Props & {
+  initialChapterId?: string;
+  saveDraft: (chapterId: string, draft: EmailDraftInput | null, revision: number) => Promise<void>;
+};
+
+function templateFor(label?: string) {
+  const kind = Math.max(0, templates.findIndex(t => t.label === label));
+  return {kind, text:templates[kind].text, acceptance:templates[kind].acceptance};
+}
+
+export function CorrespondenceView({project,revision,editable,save,saveDraft,pick,exportFile,chapters,initialChapterId}: CorrespondenceProps) {
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState('');
+  const [dirty,setDirty] = useState(false);
+  const [index,setIndex] = useState(() => Math.max(0, chapters.findIndex(c => c.id === initialChapterId)));
+  const [evidence,setEvidence] = useState('');
+  const [subject,setSubject] = useState('');
+  const [reference,setReference] = useState('');
+  const [sent,setSent] = useState('');
+  const [confirmed,setConfirmed] = useState(false);
+  const [startRevision,setStartRevision] = useState(revision);
+  const stale = startRevision !== revision;
+  const links = project.recordLinks ?? [];
+  const [initialChapters] = useState(chapters);
+  const chapter = initialChapters[index];
+  const savedFor = (id?: string) => project.correspondenceDrafts?.find(draft => draft.chapterId === id);
+  const saved = savedFor(chapter?.id);
+  const [selection,setSelection] = useState(() => templateFor(saved?.templateLabel));
+  const {kind,text:template,acceptance} = selection;
+  const [due,setDue] = useState('');
+  const [edit,setEdit] = useState<EmailDraftInput | undefined>(() => saved);
+  const [draftDirty,setDraftDirty] = useState(false);
+  const unsaved = dirty || draftDirty || !!(reference || subject || sent || due || evidence || confirmed);
+  useDraftProtection(unsaved || busy);
+
+  async function run(action: ()=>Promise<string>) {
+    setBusy(true);
+    setMessage('');
+    try { setMessage(await action()); }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Action failed. Your draft is still here.'); }
+    finally { setBusy(false); }
+  }
+  function resetLog() {
+    setSubject(''); setReference(''); setSent(''); setConfirmed(false);
+  }
+  async function chooseChapter(next: number) {
+    if (!await leaveReview()) return;
+    const existing = savedFor(initialChapters[next].id);
+    resetLog();
+    setDue(''); setEvidence(''); setMessage('');
+    setEdit(existing); setDraftDirty(false);
+    if (dirty || existing) setSelection(templateFor(existing?.templateLabel));
+    setDirty(false);
+    setIndex(next);
+  }
+  async function replaceTemplate() {
+    return !(dirty || draftDirty) || await ask('Replace your edited template and draft?', 'Replace template');
+  }
+  async function chooseTemplate(next: number) {
+    if (next < 0 || !await replaceTemplate()) return;
+    setEdit(undefined); setDraftDirty(false);
+    setDirty(false); setMessage(''); setConfirmed(false);
+    setSelection(templateFor(templates[next].label));
+  }
+  if (!chapter) return <div className="p-6"><h2 className="text-xl font-semibold">Correspondence</h2>
+    <p>Add a chapter before preparing correspondence.</p></div>;
+
+  const templateLabel = templates[kind]?.label ?? (acceptance ? 'Imported final acceptance' : 'Custom template');
+  let generated = '', problem = '';
+  const needsAcceptance = edit ? ['Final acceptance','Imported final acceptance'].includes(edit.templateLabel) : acceptance;
+  try {
+    if (needsAcceptance && !isPublisherEligible(chapter))
+      throw Error('Record publisher acceptance before using this template.');
+    if (!edit) {
+      if (due && !feedbackDateForHistory(due)) throw Error('Enter a valid due date or clear the date.');
+      generated = fillTemplate(template,chapter,displayDate(due),evidence);
+    }
+  } catch (error) { problem = (error as Error).message; }
+  const parts = /^([^\r\n]+)\r?\n\r?\n([\s\S]+)$/.exec(generated);
+  const draft = edit ?? {templateLabel, subject:parts?.[1] ?? templateLabel + ' · ' + chapter.id, body:parts?.[2] ?? generated};
+  const invalidDraft = !!problem || !draft.subject.trim() || !draft.body.trim() ||
+    draft.body.length > 32000 || draft.subject.length > 500;
+  function changeDraft(change: Partial<EmailDraftInput>) {
+    setEdit({...draft,...change});
+    setDraftDirty(true);
+    setMessage('');
+  }
+  async function persist(value: EmailDraftInput | null) {
+    await saveDraft(chapter.id,value,startRevision);
+    setStartRevision(startRevision + 1);
+    setEdit(value ?? undefined);
+    setDraftDirty(false);
+    setDue(''); setEvidence('');
+    return value ? 'Email draft saved. Nothing sent or recorded.' : 'Draft deleted. Sent correspondence is unchanged.';
+  }
+
+  return <div className="editorial-dialog mx-auto my-5 max-w-5xl rounded-xl border bg-white"
+    data-correspondence data-review-dirty={unsaved || busy} data-recording={busy}>
+    <header className="flex items-center justify-between border-b px-5 py-3">
+      <h2 className="text-xl font-semibold">Correspondence</h2>
+      <QuickHelp topic="correspondence" />
+    </header>
+    <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 text-sm [overflow-wrap:anywhere]">
         <p>Draft only. Review the facts and send through your own email app. Copying never records dispatch.</p>
         {stale && <p role="alert">The book changed. Preserve your draft and reopen Correspondence before recording.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -296,7 +351,7 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
         <label className="block font-semibold">Editable template
           <textarea className={field} rows={4} maxLength={16000} value={template} onChange={e=>{setDirty(true);setSelection({...selection,text:e.target.value});setMessage('');}} />
         </label>
-        <p>Use {'{chapter}, {contributor}, {due}, {evidence}'}. Only fields in the template appear in the draft. The template stays when you change chapters. Remove any personal wording before reuse.</p>
+        <p>Use {'{chapter}, {contributor}, {due}, {evidence}'}. Only fields in the template appear in the draft. Saved drafts reopen when you change chapters. Remove any personal wording before reuse.</p>
         <div className="flex flex-wrap items-center gap-3">
           <button className={button} disabled={!template.trim()} onClick={()=>run(async()=>{
             const result = await exportFile('correspondence-template.md',saveTemplate(template,acceptance),'text/markdown');
@@ -306,26 +361,43 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
           <label>Load template <input className="max-w-full" type="file" accept=".md,.txt" onChange={async e=>{
             const file = e.target.files?.[0];
             e.target.value='';
-            if (!file || (dirty && !await ask('Replace your edited template?', 'Replace template'))) return;
+            if (!file || !await replaceTemplate()) return;
             void run(async()=>{
               if (file.size>65000 || !/\.(md|txt)$/i.test(file.name)) throw Error('Choose a small Markdown or text template.');
               const loaded = loadTemplate(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+              setEdit(undefined); setDraftDirty(false);
               setSelection({kind:-1,...loaded}); setDirty(false); setConfirmed(false);
               return 'Template loaded. Review the draft before copying.';
             });
           }} /></label>
         </div>
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="correspondence-preview" className="font-semibold">Draft for {chapter.contributorName} · {chapter.contributorEmail || 'No email recorded'}</label>
-            <button className={button} disabled={!draft || stale} onClick={()=>run(async()=>{
-              try { await navigator.clipboard.writeText(draft); }
-              catch { return 'Select the draft text and press Ctrl+C to copy.'; }
-              return 'Draft copied. Nothing sent or recorded.';
-            })}>Copy draft</button>
-          </div>
-          <textarea id="correspondence-preview" className={field} rows={4} readOnly value={draft} />
+
+        {saved && <p className="tabular-nums"><strong>Draft · Not sent</strong> · {saved.templateLabel} · Updated {new Date(saved.updatedAt).toLocaleString('en-AU')} by {saved.updatedBy}{!edit && ' · Previewing new template'}</p>}
+        <label className="block font-semibold">Draft subject
+          <input name="draftSubject" className={field} maxLength={500} value={draft.subject}
+            disabled={!!problem && !edit} onChange={e=>changeDraft({subject:e.target.value.replace(/[\x00-\x1f\x7f]+/g, ' ')})} />
+        </label>
+        <label className="block font-semibold">Draft for {chapter.contributorName} · {chapter.contributorEmail || 'No email recorded'}
+          <textarea id="correspondence-preview" className={field} rows={7} maxLength={32000} value={draft.body}
+            disabled={!!problem && !edit} onChange={e=>changeDraft({body:e.target.value})} />
+        </label>
+        {edit && <p>Template changes apply when you rebuild the draft. <button className={button} onClick={async()=>{
+          if (draftDirty && !await ask('Replace the edited draft with the template?', 'Rebuild draft')) return;
+          setEdit(undefined); setDraftDirty(false); setMessage('');
+        }}>Rebuild draft</button></p>}
+        <div className="flex flex-wrap items-center gap-3">
+          <button className={button} disabled={invalidDraft} onClick={()=>run(async()=>{
+            try { await navigator.clipboard.writeText(draft.subject+'\n\n'+draft.body); }
+            catch { return 'Select the draft text and press Ctrl+C to copy.'; }
+            return 'Draft copied. Nothing sent or recorded.';
+          })}>Copy draft</button>
+          {editable && <button className={primary} disabled={invalidDraft || stale} onClick={()=>run(()=>persist(draft))}>Save email draft</button>}
+          {editable && saved && <button className={button} disabled={stale} onClick={async()=>{
+            if (await ask('Delete the saved draft and discard any draft edits for '+chapter.id+'? Sent correspondence will stay in the book.', 'Delete draft'))
+              await run(()=>persist(null));
+          }}>Delete draft</button>}
         </div>
+        {(draft.body.length > 32000 || draft.subject.length > 500) && <p role="alert">Limit the subject to 500 characters and the body to 32,000.</p>}
         {problem && <p role="alert">{problem}</p>}
         <p role="status">{message}</p>
         <section className="space-y-3 border-t pt-4">
@@ -333,7 +405,8 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
           <p>The published version 0.6.2 cannot open a book with confirmed correspondence. Keep the separate recovery copy when prompted. {links.length} of {MAX_PROJECT_RECORD_LINKS} project links used.</p>
           <p>Earlier links remain unverified in Project &amp; Help. Choosing a file outside the project copies it into the book folder immediately.</p>
           {correspondenceFor(links,chapter.id).map(link=><p key={link.id}><strong>[{chapter.id}] {displayDate(link.dispatch?.sentOn)} · {link.label}</strong><br/>{link.reference}</p>)}
-          {!editable ? <p>This book is read-only.</p> : <fieldset disabled={stale || links.length>=MAX_PROJECT_RECORD_LINKS} className="min-w-0 space-y-3">
+          {!editable && <p>This book is read-only.</p>}
+          {(editable || !!(reference || subject || sent || confirmed)) && <fieldset disabled={!editable || stale || links.length>=MAX_PROJECT_RECORD_LINKS} className="min-w-0 space-y-3">
             <label className="block">Subject as sent<input className={field} value={subject} onChange={e=>{setSubject(e.target.value);setConfirmed(false);}} /></label>
             <ChapterDate label="Sent date" name="sent" max={dateToday()} value={sent} onChange={(_,value)=>{setSent(value);setConfirmed(false);}} />
             <label className="block">HTTPS link or project-relative message file<input name="messageReference" className={field} value={reference} onChange={e=>{setReference(e.target.value);setConfirmed(false);}} /></label>
@@ -352,7 +425,7 @@ function ReviewDialog({project,revision,editable,ownershipLost,save,saveCheck,pi
             })}>Record sent message</button>
           </fieldset>}
         </section>
-      </>}
+
     </fieldset>
-  </dialog>;
+  </div>;
 }

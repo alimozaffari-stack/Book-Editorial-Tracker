@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Chapter, ChapterStageRecord } from '../types';
+import type { Chapter, ChapterStageRecord, ProjectState } from '../types';
 import { deriveAbstractPresence, deriveChapterProgress } from '../domain/chapterProgress';
 import { compilerSources } from '../domain/manuscriptCompiler';
 import { nextActionOwner } from '../domain/publisherRequirements';
@@ -7,7 +7,6 @@ import { publisherAcceptanceLabel } from '../domain/publisherAcceptance';
 import { publisherReviewState } from '../domain/publisherWorkflow';
 import { currentProductionProof, currentProofApproval, proofStatus } from '../domain/proofProduction';
 import { correspondenceFor } from '../domain/editorialTools';
-import { EditorialTools, type EditorialAccess } from './EditorialTools';
 import type { ChapterDetailSection } from './ChapterDetail';
 import { StageHistory } from './StageHistory';
 import StageSourceActions from './StageSourceActions';
@@ -36,10 +35,10 @@ export async function canLeavePeek(busy: boolean, dirty: boolean, ask = askEdito
 
 interface Props {
   chapter: Chapter;
-  chapters: Chapter[];
   ids: string[];
   section: ChapterDetailSection;
-  editorial?: EditorialAccess;
+  project?: ProjectState;
+  onCorrespondence?: () => void;
   canEdit: boolean;
   actor: string;
   currentHandoff?: boolean;
@@ -52,7 +51,7 @@ interface Props {
   onVoid: (id: string, recordId: string, reason: string, revision: number) => Promise<Chapter>;
 }
 
-export function ChapterSidePeek({chapter, chapters, ids, section, editorial, canEdit, actor, currentHandoff, guard,
+export function ChapterSidePeek({chapter, ids, section, project, onCorrespondence, canEdit, actor, currentHandoff, guard,
   onClose, onExpand, onStep, onSave, onAppend, onVoid}: Props) {
   const [active, setActive] = useState(section);
   const [draft, setDraft] = useState<{base: Chapter; text: string} | null>(null);
@@ -89,7 +88,6 @@ export function ChapterSidePeek({chapter, chapters, ids, section, editorial, can
   const items = chapter.materials ?? [];
   const tables = items.filter(item => item.kind === 'table').length;
   const outstanding = items.filter(item => !['granted','not-required'].includes(item.permissionStatus)).length;
-  const project = editorial?.project;
   const review = publisherReviewState(project?.publisherEvents);
   const proof = currentProductionProof(chapter, project?.production);
   const proofs = currentHandoff ? proofStatus(proof, Boolean(proof && currentProofApproval(chapter)), !!chapter.proofCycles?.length)
@@ -168,8 +166,9 @@ export function ChapterSidePeek({chapter, chapters, ids, section, editorial, can
           {canEdit && <button disabled={!draft || busy} className="rounded bg-accent px-3 py-2 text-white" onClick={save}>Save Changes</button>}
           {inventory}
           <div className="flex items-center justify-between gap-2">
-            {editorial ? <EditorialTools {...editorial} chapters={chapters} initialChapterId={chapter.id} returnLabel="Back to chapter" /> : 'Correspondence'}
-            <span className="tabular-nums">{correspondenceFor(project?.recordLinks ?? [], chapter.id).length} sent</span>
+            <button type="button" className="text-accent underline" onClick={onCorrespondence} disabled={!onCorrespondence}>Correspondence</button>
+            <span className="tabular-nums">{correspondenceFor(project?.recordLinks ?? [], chapter.id).length} sent
+              {project?.correspondenceDrafts?.some(draft => draft.chapterId === chapter.id) && ' · Draft · Not sent'}</span>
           </div>
         </>}
         <div hidden={tab !== 'Stage & rounds'} className="space-y-3">

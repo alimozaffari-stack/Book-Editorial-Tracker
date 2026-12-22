@@ -1,4 +1,4 @@
-import { Chapter, ChapterStageRecord, ProjectRecordLink, ProjectState, WriteResult, ReviewedResetInput, ChapterProofApproval } from '../types';
+import { Chapter, ChapterStageRecord, EmailDraftInput, ProjectRecordLink, ProjectState, WriteResult, ReviewedResetInput, ChapterProofApproval } from '../types';
 import { ActivityViewEvent } from '../domain/activityView';
 import { ProjectImportPlan, ProjectImportResult } from '../domain/projectImportPlan';
 
@@ -30,6 +30,7 @@ export interface TrackerBackend {
   applyProjectImport(plan: ProjectImportPlan, actor: string): Promise<ProjectImportResult>;
   createInitialProject(name: string, actor: string): Promise<ProjectState>;
   savePublisherRequirements(requirements: NonNullable<ProjectState['publisherRequirements']>, expectedRevision: number, actor: string): Promise<void>;
+  saveEmailDraft(chapterId: string, draft: EmailDraftInput | null, expectedRevision: number, actor: string): Promise<void>;
   saveProjectRecordLinks(links: readonly ProjectRecordLink[], expectedRevision: number, actor: string): Promise<void>;
   createChaptersFromInventory(chapters: Chapter[], actor: string): Promise<{ created: string[]; skipped: string[] }>;
   appendStageRecord(chapterId: string, record: ChapterStageRecord, expectedRevision: number, actor: string): Promise<WriteResult>;

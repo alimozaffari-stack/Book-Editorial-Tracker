@@ -216,9 +216,11 @@ export function ChapterList({
         return next;
       });
       setDeleteMessage("");
-    } catch {
+    } catch (error) {
       setDeleteMessage(
-        "Nothing was deleted. Reload the latest chapters and try again.",
+        error instanceof Error && error.message
+          ? error.message
+          : "Nothing was deleted. Reload the latest chapters and try again.",
       );
     } finally {
       setDeleteBusy(false);

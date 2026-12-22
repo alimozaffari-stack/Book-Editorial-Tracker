@@ -189,7 +189,20 @@ export interface ProductionRecord extends ProductionDecisionDetails {
   approvedBy?: string;
 }
 
+export interface ChapterEmailDraft {
+  id: string;
+  chapterId: string;
+  templateLabel: string;
+  subject: string;
+  body: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export type EmailDraftInput = Pick<ChapterEmailDraft, 'templateLabel' | 'subject' | 'body'>;
+
 export interface ProjectState {
+  correspondenceDrafts?: ChapterEmailDraft[];
   production?: ProductionRecord & {history?: ProductionRecord[]};
   publisherEvents?: PublisherEvent[];
   publisherRequirements?: PublisherRequirement[];

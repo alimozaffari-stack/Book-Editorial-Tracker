@@ -14,12 +14,17 @@ interface BackupInput {
 }
 
 export function buildProjectBackup(input: BackupInput) {
+  let project = input.project;
+  if (Array.isArray(project?.correspondenceDrafts) && !project.correspondenceDrafts.length) {
+    project = { ...project };
+    delete project.correspondenceDrafts;
+  }
   return {
     format: 'editorial-review-tracker-backup',
     version: 2,
     exportedAt: input.exportedAt,
     exportedBy: input.exportedBy,
-    ...(input.project ? { project: input.project } : {}),
+    ...(project ? { project } : {}),
     collections: {
       chapters: input.chapters,
       users: input.users,

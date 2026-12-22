@@ -7,6 +7,7 @@ const fieldNames: Record<string,string> = {
   submissions:'Stage history', materials:'Figures, tables and permissions',
   contributorDeclarations:'Contributor declarations', proofCycles:'Proofs and sign-offs',
   publisherManuscriptAcceptance:'Publisher acceptance', publisherEvents:'Publisher decisions',
+  correspondenceDrafts:'Saved email drafts (not sent)',
   recordLinks:'Project links and correspondence', production:'Production clearance and approvals',
 };
 

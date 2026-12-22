@@ -363,10 +363,11 @@ async function gateEditorial() {
   await waitFor(()=>a.evaluate("document.activeElement.innerText==='Project status brief'"),'focus restored');
   pass('cancel, both exports, publisher checklist and keyboard return');
   await click(a,'Tasks & reports');
-  await click(a,'Correspondence');await has('Record sent message');await has('Back to Tasks');
+  await click(a,'Correspondence');await has('Record sent message');
+  assert.ok(await a.evaluate("document.querySelector('nav [aria-current=page]').innerText==='Correspondence'"));
   assert.ok(!await a.evaluate("document.body.innerText.includes('Incoming query')"));
-  const q='dialog[open]';
-  const ev=code=>a.evaluate("(()=>{const d=document.querySelector('dialog[open]');"+code+"})()");
+  const q='main [data-correspondence]';
+  const ev=code=>a.evaluate("(()=>{const d=document.querySelector('main [data-correspondence], dialog[open]');"+code+"})()");
   const select=async(index,value)=>ev("const s=d.querySelectorAll('select')["+index+"];s.value='"+value+"';s.dispatchEvent(new Event('change',{bubbles:true}))");
   await select(0,1);
   await select(1,5);
@@ -377,7 +378,7 @@ async function gateEditorial() {
   await has('Record publisher acceptance');
   await select(1,0);
   const tree=await a.send('DOM.getDocument');
-  const input=await a.send('DOM.querySelector',{nodeId:tree.root.nodeId,selector:'dialog[open] input[type=file]'});
+  const input=await a.send('DOM.querySelector',{nodeId:tree.root.nodeId,selector:q+' input[type=file]'});
   await a.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path.join(output,'acceptance.md')]});
   await has('Record publisher acceptance');
   assert.ok(await ev("return [...d.querySelectorAll('button')].find(b=>b.innerText==='Copy draft').disabled"));
@@ -391,7 +392,7 @@ async function gateEditorial() {
   assert.equal(raw,'Hello {contributor} about {chapter}');
   await ev("const s=d.querySelectorAll('select')[1]; s.value='1'; s.dispatchEvent(new Event('change',{bubbles:true}))");
   const dom=await a.send('DOM.getDocument');
-  const node=await a.send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'dialog[open] input[type=file]'});
+  const node=await a.send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:q+' input[type=file]'});
   await a.send('DOM.setFileInputFiles',{nodeId:node.nodeId,files:[path.join(output,'template.md')]});
   await has('Template loaded');
   assert.equal(await ev("return d.querySelectorAll('textarea')[1].value"),'Hello Example Author about CH01 · Harbour & sea');
@@ -422,13 +423,13 @@ async function gateEditorial() {
   await has('Reference recorded');
   await has('[CH01] 01 Jan 2026 · Revision request');
   assert.equal(await ev("return d.querySelector('section fieldset').disabled"),false);
-  await ev("d.querySelector('header button[data-return]').click()");
+  await click(a,'Tasks & reports');
   await has('Discard the unsaved draft');
   await click(a,'Go back');await delay(200);
-  assert.ok(await ev("return d.open && !d.querySelector('dialog[open]')"));
-  await ev("d.querySelector('header button[data-return]').click()");
+  assert.ok(await ev("return !!d?.matches('[data-correspondence]') && !document.querySelector('dialog[open]')"));
+  await click(a,'Tasks & reports');
   await has('Discard the unsaved draft');await click(a,'Discard changes');
-  await waitFor(()=>a.evaluate("!document.querySelector('dialog[open]')"),'discard closes correspondence');
+  await waitFor(()=>a.evaluate("!document.querySelector('[data-correspondence]')"),'discard closes correspondence');
   pass('cancelled dismissal retains draft and explicit discard closes');
   await click(a,'Close project');await open();await click(a,'Correspondence');await has('[CH01] 01 Jan 2026 · Revision request');
   const after=JSON.parse(fs.readFileSync(file,'utf8'));
@@ -438,9 +439,10 @@ async function gateEditorial() {
   assert.deepEqual(after.project.recordLinks[1].dispatch,{confirmed:true,chapterId:'CH01',sentOn:'2026-01-01',archived:false});
   assert.equal(fs.readFileSync(shared,'utf8'),seed);
   pass('confirmation guard, one link, reopen and no chapter mutation');
-  await close();await click(a,'Dashboard');
-  await click(a,'Correspondence');await has('Back to Dashboard');await close();
-  await waitFor(()=>a.evaluate("document.activeElement.innerText==='Correspondence'"),'Dashboard correspondence focus');
+  await click(a,'Dashboard');
+  await click(a,'Correspondence');await has('Record sent message');
+  await waitFor(()=>a.evaluate("document.activeElement===document.querySelector('main')"),'Correspondence page focus');
+  await click(a,'Dashboard');
   await click(a,'Project status brief');
   await has('Back to Dashboard');
   await click(a,'Go to publisher requirements');
@@ -543,14 +545,19 @@ async function gateEditorial() {
     await click(a,'Go back');
     assert.equal(await a.evaluate("document.querySelector('.chapter-peek textarea').value"),'Unsaved test note');
   }
+  await a.evaluate("[...document.querySelectorAll('.chapter-peek button')].find(b=>b.innerText==='Correspondence').click()");
+  await has('Discard unsaved changes to this chapter?');await click(a,'Go back');
+  assert.equal(await a.evaluate("document.querySelector('.chapter-peek textarea').value"),'Unsaved test note');
   await a.evaluate("document.querySelector('button[aria-label=\"Edit CH02\"]').click()");
   await has('Discard unsaved changes to this chapter?');
   await click(a,'Discard changes');
   await has('2 of 2');
   await a.evaluate("[...document.querySelectorAll('.chapter-peek button')].find(b=>b.innerText==='Correspondence').click()");
-  await has('Back to chapter');
-  assert.ok(await a.evaluate("document.querySelector('dialog[open] select').selectedOptions[0].innerText.startsWith('CH02')"));
-  await close();
+  await has('Sent correspondence · CH02');
+  assert.ok(await ev("return d.querySelector('select').selectedOptions[0].innerText.startsWith('CH02')"));
+  await click(a,'Chapters');
+  await a.evaluate("document.querySelector('button[aria-label=\"Edit CH02\"]').click()");
+  await has('2 of 2');
   await click(a,'← Prev'); await has('1 of 2');
   await click(a,'Next →'); await has('2 of 2');
   await click(a,'← Prev'); await has('1 of 2');
@@ -654,6 +661,30 @@ async function gateEditorial() {
   await click(a,'Discard changes');
   assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),restored);
   pass('Contextual help keeps draft and undo records a new revision with preserved history');
+  await click(a,'Correspondence');await has('Sent correspondence · CH01');
+  await enter(a,'#correspondence-preview','Revised unsent email');
+  for (const target of ['Dashboard','Compile Manuscript','Close project']) {
+    await click(a,target);await has('Discard the unsaved draft');await click(a,'Go back');
+    assert.equal(await ev("return d.querySelector('#correspondence-preview').value"),'Revised unsent email');
+  }
+  await select(0,1);await has('Discard the unsaved draft');await click(a,'Go back');
+  await enter(a,q+' section input:not([type])','Unrecorded message');
+  await click(a,'Save email draft');await has('Draft · Not sent');
+  const savedDraft=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(savedDraft.project.correspondenceDrafts[0].body,'Revised unsent email');
+  assert.deepEqual(savedDraft.project.recordLinks,restored.project.recordLinks);
+  assert.deepEqual(savedDraft.chapters,restored.chapters);
+  await click(a,'Dashboard');await has('Discard the unsaved draft');await click(a,'Discard changes');
+  await click(a,'Correspondence');await has('Draft · Not sent');
+  assert.equal(await ev("return d.querySelector('#correspondence-preview').value"),'Revised unsent email');
+  await click(a,'Delete draft');await has('Delete the saved draft');
+  await a.evaluate("document.querySelector('dialog[data-decision] button:last-child').click()");
+  await has('Draft deleted.');
+  const deletedDraft=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.ok(!Object.hasOwn(deletedDraft.project,'correspondenceDrafts'));
+  assert.deepEqual(deletedDraft.project.recordLinks,restored.project.recordLinks);
+  assert.deepEqual(deletedDraft.chapters,restored.chapters);
+  pass('Draft guards, saved draft, independent unrecorded subject, reopen and deletion');
 }
 
 async function driveSnapshot() {
