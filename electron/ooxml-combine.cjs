@@ -437,7 +437,8 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     if (referencedNumbers.some(id => id !== '0' && !nums.has(id))) {
       throw new Error('A numbered list has no matching numbering definition.');
     }
-    for (const sourceItem of children(sourceStyles, 'style')) {
+    const imported=layout ? berghahn.isolateStyles(sourceStyles,layout) : sourceStyles;
+    for (const sourceItem of children(imported, 'style')) {
       let item = remapStyles(sourceItem, styleIds);
       item = remapNumbers(item, nums, abstracts).replace(/\s+w:default="1"/, '');
       stylesToAdd.push(item);
@@ -475,7 +476,8 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     if(layout){
       layout.typeOnly ??= new Set();
       layout.lists ??= new Set();
-      for(const id of berghahn.typeOnlyStyles(sourceStyles,styleIds,layout.lists))layout.typeOnly.add(id);
+      layout.protectedGaps ??= new Set();
+      for(const id of berghahn.typeOnlyStyles(sourceStyles,styleIds,layout.lists,layout.protectedGaps))layout.typeOnly.add(id);
     }
     for (const kind of ['footnote', 'endnote']) {
       const original = kind === 'footnote' ? originalFoot : originalEnd;

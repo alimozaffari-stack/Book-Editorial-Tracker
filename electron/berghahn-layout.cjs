@@ -13,6 +13,24 @@ function parse(xml) {
 const nodes = (el,name) => Array.from(el.getElementsByTagNameNS(W,name));
 const child = (el,name) => Array.from(el.childNodes).find(n => n.namespaceURI === W && n.localName === name);
 const normal = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+// Word can coalesce built-in styles by display name even with different IDs.
+// Reserve template names and aliases. Only imported definitions are private.
+function isolateStyles(xml,layout) {
+  if(!xml)return xml;
+  const doc=parse(xml);
+  for(const s of nodes(doc,'style')){
+    if(!s.getAttributeNS(W,'styleId'))throw new Error('A source Word style is missing its ID.');
+    let label;
+    do {label='BET source style '+(++layout.serial);} while(layout.reserved.has(normal(label)));
+    layout.reserved.add(normal(label));
+    s.removeAttributeNS(W,'default');
+    for(const n of elements(s))if(n.namespaceURI===W && ['name','aliases'].includes(n.localName))s.removeChild(n);
+    const name=doc.createElementNS(W,'w:name');
+    name.setAttributeNS(W,'w:val',label);
+    s.insertBefore(name,s.firstChild);
+  }
+  return doc.toString();
+}
 function profile(styles, document) {
   const definitions=nodes(parse(styles),'style');
   const ids = new Set(definitions.filter(s=>s.getAttributeNS(W,'type')==='paragraph').map(s=>s.getAttributeNS(W,'styleId')));
@@ -22,7 +40,9 @@ function profile(styles, document) {
   if (!Object.values({...roles,abstract}).every(id=>ids.has(id)) || sections.length!==3 ||
       sections[2].parentNode!==body || sections.some(n=>n.prefix!=='w')) return null;
   const characterIds=definitions.filter(s=>s.getAttributeNS(W,'type')==='character').map(s=>s.getAttributeNS(W,'styleId'));
-  return { styles:{...roles,abstract}, characterIds, sections:sections.map(s=>s.toString()), kind:abstract.endsWith('s')?'chapter':'volume' };
+  const reserved=new Set(definitions.flatMap(s=>['name','aliases'].flatMap(k=>
+    (child(s,k)?.getAttributeNS(W,'val')||'').split(',').map(normal))));
+  return { styles:{...roles,abstract}, characterIds, reserved,serial:0, sections:sections.map(s=>s.toString()), kind:abstract.endsWith('s')?'chapter':'volume' };
 }
 
 // Only change typography. Keep language, emphasis, native numbering, links,
@@ -33,7 +53,7 @@ const specialFont=rp=>/symbol|wingdings|webdings|dingbat|cambria math|mathjax|st
 
 // Discard a source character style only if its entire inheritance chain
 // contributes typography alone. Keep mixed and unknown styles for review.
-function typeOnlyStyles(xml,ids,lists) {
+function typeOnlyStyles(xml,ids,lists,protectedGaps=new Set()) {
   const result=new Set();
   if(!xml)return result;
   const defs=new Map(nodes(parse(xml),'style').map(s=>[s.getAttributeNS(W,'styleId'),s]));
@@ -45,6 +65,8 @@ function typeOnlyStyles(xml,ids,lists) {
       const s=defs.get(current);
       if(s?.getAttributeNS(W,'type')==='paragraph'){
         if(nodes(s,'numPr').length || /list/i.test(current))lists.add(mapped);
+        if(['pageBreakBefore','pBdr','framePr','keepNext','sectPr','shd'].some(k=>nodes(s,k).length))
+          protectedGaps.add(mapped);
         current=child(s,'basedOn')?.getAttributeNS(W,'val');
         continue;
       }
@@ -57,6 +79,12 @@ function typeOnlyStyles(xml,ids,lists) {
     }
   }
   return result;
+}
+function checkNamedFields(root,subject){
+  const instructions=nodes(root,'instrText').map(n=>n.textContent).join('')+' '+
+    nodes(root,'fldSimple').map(n=>n.getAttributeNS(W,'instr')).join(' ');
+  if(/STYLEREF\b|\bTOC\b[^{}]*\\t\b/i.test(instructions))
+    throw new Error(subject+' uses named styles in a field. Review the field in a separate copy before mapping styles.');
 }
 function cleanTypography(p,pr,counts,typeOnly) {
   function drop(parent,key) {
@@ -71,6 +99,15 @@ function cleanTypography(p,pr,counts,typeOnly) {
     if(!rp || specialFont(rp))return;
     if(typeOnly?.has(child(rp,'rStyle')?.getAttributeNS(W,'val')))drop(rp,'rStyle');
     for(const key of typography)drop(rp,key);
+    // Ordinary black web text and clear white backing suppress Word's
+    // automatic colour rendering. Keep actual highlighting and coloured ink.
+    const colour=child(rp,'color'), shade=child(rp,'shd');
+    const white=shade?.getAttributeNS(W,'val')==='clear' && shade.getAttributeNS(W,'fill')==='FFFFFF' &&
+      !shade.hasAttributeNS(W,'themeFill');
+    if(white && colour?.getAttributeNS(W,'val')==='000000' && !colour.hasAttributeNS(W,'themeColor') &&
+       !child(rp,'rStyle') && !child(rp,'highlight') && !child(rp,'vanish')){
+      drop(rp,'color');drop(rp,'shd');
+    }
   }
   cleanRun(child(pr,'rPr'));
   const hasField=nodes(p,'fldChar').length>0;
@@ -140,6 +177,7 @@ function prepare(fragment, document, layout, section, options, last, sourceStyle
     return {p,i:i+1,text,id};
   }).filter(a=>a.text);
   if (!paras.length) throw new Error(section.id+' has no identifiable body paragraphs. Review it in Word.');
+  checkNamedFields(body,section.id);
   const folded=t=>String(t||'').normalize('NFC').trim().replace(/\s+/gu,' ').toLowerCase();
   const first=paras[0], continuation=paras[1];
   // Join adjacent, text-only title lines only on a complete recorded-title match.
@@ -246,6 +284,55 @@ function prepare(fragment, document, layout, section, options, last, sourceStyle
   let references=false,bio=false,abstractNext=false,notesHeading=false;
   const notes=nodes(body,'endnoteReference').length;
   const foot=nodes(body,'footnoteReference').length;
+  // Only collapse repeated, structurally empty spacers between prose.
+  // Keep isolated gaps, breaks, bookmarks, fields, lists and drawing anchors.
+  const siblings=elements(body);
+  const prose=p=>p?.nodeName==='w:p' && nodes(p,'t').some(t=>t.textContent.trim()) &&
+    !['numPr','drawing','pict','br','fldChar','object'].some(k=>nodes(p,k).length);
+  const gaps=new Map();
+  siblings.forEach((p,i)=>{
+    if(p.nodeName!=='w:p' || !prose(siblings[i-1]) || !prose(siblings[i+1]))return;
+    const pr=child(p,'pPr');
+    if(elements(p).some(n=>n!==pr) || p.textContent.trim())return;
+    const id=pr && child(pr,'pStyle')?.getAttributeNS(W,'val');
+    if(layout.lists?.has(id) || layout.protectedGaps?.has(id) || !pr ||
+       !elements(pr).every(n=>n.namespaceURI===W &&
+       ['pStyle','spacing','rPr','jc','ind','tabs','suppressAutoHyphens'].includes(n.localName)))return;
+    const spacing=child(pr,'spacing');
+    if(!spacing || ['exact','atLeast'].includes(spacing.getAttributeNS(W,'lineRule')))return;
+    gaps.set(i,p);
+  });
+  const spacers=[];
+  for(const [i,p] of gaps){
+    // Three or more nearby gaps, never an isolated intentional break.
+    let nearby=0;
+    for(let j=i-6;j<=i+6;j++)if(gaps.has(j))nearby++;
+    if(nearby>=3)spacers.push(p);
+  }
+  if(spacers.length && !nodes(body,'fldChar').length){
+    for(const p of spacers)body.removeChild(p);
+    counts.spacers=spacers.length;
+    add('Repeated empty paragraphs between text removed. Check paragraph spacing.');
+  }
+  const isNotes=a=>/^endnotes\s*:?$/i.test(a.text);
+  const labels=rest.filter(isNotes);
+  const terminal=rest.at(-1);
+  const referenceTitle=/^(references|bibliography|works cited|literature cited|reference list)\s*[:.]?$/i;
+  const biographyTitle=/^(author bios?|author biographies|author biography|about the authors?|biographical notes?)\s*:?$/i;
+  const boundary=rest.find(a=>referenceTitle.test(a.text) || biographyTitle.test(a.text));
+  if(notes && labels.length>1)throw new Error(section.id+' has multiple Endnotes headings. Review them in a separate copy.');
+  if(notes && boundary && labels[0]?.i>boundary.i){
+    if(labels[0]!==terminal || elements(body).at(-1)!==terminal.p ||
+       !simpleTitle(terminal.p) || hidden(terminal.p) || nodes(terminal.p,'pageBreakBefore').length ||
+       layout.lists?.has(nodes(terminal.p,'pStyle')[0]?.getAttributeNS(W,'val')) ||
+       ['fldChar','bookmarkStart','bookmarkEnd','permStart','permEnd'].some(k=>nodes(body,k).length))
+      throw new Error(section.id+' has an ambiguous Endnotes heading after the section boundary. Review it in a separate copy.');
+    body.insertBefore(terminal.p,boundary.p);
+    style(terminal.p,'h1');
+    rest.pop();
+    notesHeading=true;
+    add('The final empty Endnotes heading was moved to the native notes.');
+  }
   add('Review running headers, section breaks, page numbers and any direct formatting in Word.');
   if(foot)add(foot+' footnote(s) retained. The template asks for endnotes.');
   if(nodes(body,'drawing').length || nodes(body,'tbl').length)add('Check illustration placement, table layout, captions and permissions.');
@@ -277,9 +364,9 @@ function prepare(fragment, document, layout, section, options, last, sourceStyle
     previousText=text;
     quoteRun=quotation;
     let role='body';
-    if (/^(references|bibliography|works cited|literature cited|reference list)\s*[:.]?$/i.test(text) && !references && !bio) {
+    if (referenceTitle.test(text) && !references && !bio) {
       closeBody(p);references=true;role='h1';
-    } else if (/^(author bios?|author biographies|author biography|about the authors?|biographical notes?)\s*:?$/i.test(text) && !bio) {
+    } else if (biographyTitle.test(text) && !bio) {
       if(references) end(p,1); else closeBody(p);
       bio=true;role='h1';
     } else if (/^endnotes\s*:?$/i.test(text)) {notesHeading=true;role='h1';}
@@ -357,6 +444,7 @@ function noteStyles(xml,kind,layout,reports) {
     const entry=reports.get(note.getAttributeNS(W,'id'));
     if(!entry)continue;
     const {report,custom}=entry;
+    checkNamedFields(note,report.chapter || kind);
     const {counts,issues}=report;
     if(custom || ['vanish','webHidden','specVanish'].some(k=>nodes(note,k).length) ||
        nodes(note,kind+'Ref').some(m=>m.hasAttributeNS(W,'customMarkFollows'))){
@@ -431,4 +519,4 @@ function noteStyles(xml,kind,layout,reports) {
   }
   return doc.toString();
 }
-module.exports={profile,prepare,runningText,noteStyles,typeOnlyStyles};
+module.exports={profile,prepare,runningText,noteStyles,typeOnlyStyles,isolateStyles};

@@ -449,6 +449,54 @@ test('a bibliography paragraph with inherited numbering keeps its paragraph styl
   assert.match(await out.file('word/document.xml').async('string'),/BET1_Steps.*Numbered work/s);
 });
 
+const paraC03=t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>';
+async function compileC03(inner,extra='',template=null){
+  const z=await JSZip.loadAsync(await source(1));
+  z.file('word/document.xml',body(paraC03('Title')+paraC03('A Writer')+inner));
+  z.file('word/styles.xml',styles('Normal').replace('</w:styles>',extra+'</w:styles>'));
+  const section={id:'CH01',title:'Title',contributorName:'A Writer',sourceBytes:await z.generateAsync({type:'nodebuffer'})};
+  const options={profile:'chapter',templateBytes:template||await editorialTemplate(true)};
+  const result=await JSZip.loadAsync(await buildDocx('Book',[section],options));
+  return {xml:await result.file('word/document.xml').async('string'),styles:await result.file('word/styles.xml').async('string'),report:options.report[0]};
+}
+test('mapped source defaults, names and aliases cannot override template styles or break linked IDs',async()=>{
+  const z=await JSZip.loadAsync(await editorialTemplate(true));
+  const defs=await z.file('word/styles.xml').async('string');
+  z.file('word/styles.xml',defs.replace('</w:styles>','<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:aliases w:val="BET source style 1,Body"/></w:style></w:styles>'));
+  const out=await compileC03(paraC03('A sentence.'),'<w:style w:styleId="Normal" w:type="paragraph" w:default="true"><w:name w:val="Normal"/><w:aliases w:val="Normal,Body"/><w:link w:val="Custom"/></w:style>',await z.generateAsync({type:'nodebuffer'}));
+  assert.equal(count(out.styles,'w:default='),1);
+  assert.equal(count(out.styles,'w:name w:val="Normal"'),1);
+  assert.equal(count(out.styles,'w:aliases'),1);
+  assert.match(out.styles,/BET source style 2.*BET1_Normal.*BET source style 3.*BET1_Custom/s);
+});
+const withNote='<w:p><w:r><w:t>Body.</w:t></w:r><w:r><w:endnoteReference w:id="1"/></w:r></w:p>';
+test('terminal Endnotes heading moves once, before references or biography',async()=>{
+  for(const title of ['References','Author Bios']){
+    const {xml}=await compileC03(withNote+paraC03(title)+paraC03('A record.')+paraC03('Endnotes'));
+    assert.equal(count(xml,'>Endnotes<'),1);
+    assert.ok(xml.indexOf('>Endnotes<')<xml.indexOf('>'+title+'<'));
+    assert.match(xml,/Endnotes.*sectPr/s);
+  }
+});
+test('ambiguous, bookmarked and populated headings cannot be moved and named fields are protected',async()=>{
+  const tail=paraC03('References')+paraC03('Endnotes');
+  for(const input of [tail+paraC03('Text.'),paraC03('Endnotes')+tail,
+    '<w:bookmarkStart w:id="5" w:name="x"/>'+paraC03('References')+'<w:bookmarkEnd w:id="5"/>'+paraC03('Endnotes')])
+    await assert.rejects(compileC03(withNote+input),/Endnotes/);
+  assert.throws(()=>mappedNote('<w:p><w:r><w:instrText> STYLE</w:instrText><w:instrText>REF Normal </w:instrText></w:r></w:p>'),/named styles/);
+  await assert.rejects(compileC03(withNote+'<w:p><w:fldSimple w:instr="TOC \\t Custom"/></w:p>'),/named styles/);
+});
+test('spacer cleanup respects isolated gaps, inherited breaks and anchors',async()=>{
+  const blank='<w:p><w:pPr><w:spacing w:line="480"/></w:pPr></w:p>';
+  const special=blank.replace('<w:spacing','<w:pStyle w:val="Break"/><w:spacing');
+  const text=paraC03('Plain text.');
+  const result=await compileC03((text+blank).repeat(3)+text+special+text.repeat(8)+blank+text+'<w:p><w:r><w:br w:type="page"/></w:r></w:p>',
+    '<w:style w:type="paragraph" w:styleId="Break"><w:basedOn w:val="Parent"/></w:style><w:style w:type="paragraph" w:styleId="Parent"><w:pPr><w:pageBreakBefore/></w:pPr></w:style>');
+  assert.equal(result.report.counts.spacers,3);
+  assert.equal(count(result.xml,'w:line="480"'),2);
+  assert.match(result.xml,/BET1_Break.*w:br w:type="page"/s);
+});
+
 test('publisher DOCX bytes and findings are reproducible without a clock dependency',async()=>{
   const templateBytes=await editorialTemplate(false);
   const sections=[{id:'C1',title:'Title',sourceBytes:await source(1)}];
