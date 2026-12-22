@@ -809,6 +809,7 @@ async function workflows(a,b,owner,candidate) {
       {id:'event-1',actorEmail:'Reviewer',action:'chapter-updated',summary:'Notes / فصل 一'}
     ]}});
   writeNew(backupFile,backup);
+  await b.evaluate("[...document.querySelectorAll('summary')].find(s=>s.textContent.trim()==='Restore from JSON backup')?.click()");
   const {root}=await b.send('DOM.getDocument');
   const input=await b.send('DOM.querySelector',{nodeId:root.nodeId,selector:'input[type=file][aria-label="Choose Tracker JSON backup"]'});
   const chooseBackup=()=>b.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[backupFile]});
