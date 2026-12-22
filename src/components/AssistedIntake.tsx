@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Chapter } from '../types';
 import { intakeConflict, planIntake } from '../domain/assistedIntake';
 import { markProjectFileInspected, ProjectImportPlan, ProjectImportResult, setProjectEntrySelected, updateProjectInspectedRecord } from '../domain/projectImportPlan';
@@ -22,6 +22,8 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
   const [message,setMessage] = useState('');
   const [dirty,setDirty] = useState(false);
   const [notice,setNotice] = useState('');
+  const [receipt, setReceipt] = useState('');
+  const receiptRef = useRef<HTMLParagraphElement>(null);
   const [folder, setFolder] = useState('');
   const [folderConfirmed, setFolderConfirmed] = useState(false);
   const [remaining, setRemaining] = useState(0);
@@ -32,11 +34,15 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
   const disabled = busy || phase !== 'idle' || !canEdit || stale;
   const pending = plan?.entries.filter(e=>e.disposition==='Ready' && !e.inspected) ?? [];
   useDraftProtection(dirty || phase==='saving');
+  useLayoutEffect(() => {
+    if (receipt) receiptRef.current?.focus();
+  }, [receipt]);
 
   async function choose() {
     if (disabled || !window.editorialTracker) return;
     setPhase('choosing');
     setNotice('');
+    setReceipt('');
     setRemaining(0);
     try {
       const picked = await window.editorialTracker.chooseIntakeFolder();
@@ -96,7 +102,7 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
       try {
         linked=!!await window.editorialTracker?.linkIntakeDocuments(plan.entries.filter(e=>e.selected).map(e=>e.intakeToken!));
       } catch { /* The book is already saved. Do not suggest retrying the import. */ }
-      setNotice('Saved '+result.stageRecordsAdded+' stage record'+(result.stageRecordsAdded===1?'':'s')+' across '+result.chaptersChanged+' chapter'+(result.chaptersChanged===1?'':'s')+'. '+
+      setReceipt('Saved '+result.stageRecordsAdded+' stage record'+(result.stageRecordsAdded===1?'':'s')+' across '+result.chaptersChanged+' chapter'+(result.chaptersChanged===1?'':'s')+'. '+
         (linked ? 'Review them in Stage history.' : 'The book is saved, but local links are unavailable. Keep the originals and use their filenames in Stage history to find them manually.'));
       setRemaining(plan.entries.length - selected);
       dialog.current?.close();
@@ -114,6 +120,7 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
     <button id="incoming-picker" className={primary} disabled={disabled || !chapters.length} onClick={choose}>Choose incoming manuscripts</button>
     <div role="status" className="mt-2">
       {notice && <p>{notice}</p>}
+      {receipt && <p ref={receiptRef} tabIndex={-1} className="mb-2 rounded-lg border border-green-700 bg-green-50 p-3 font-semibold text-green-950">{receipt}</p>}
       {remaining > 0 && <p>{remaining} files stayed out of the batch. Resolve any holds and check Stage history before attaching a confirmed new file manually.</p>}
       {!canEdit ? <p>Editing access is required.</p> : !chapters.length && <p>Add chapters or import the chapter list first.</p>}
     </div>
@@ -154,14 +161,23 @@ export function AssistedIntake({chapters,revision,actor,canEdit,busy,apply,onVie
             </article>;
           })}
         </div>
-        <footer className="flex flex-wrap items-center justify-end gap-3 border-t p-4">
-          <span className="mr-auto">{selected} selected · {plan.entries.length} documents</span>
+        <footer className="shrink-0 space-y-2 border-t bg-surface-subtle p-4">
+          <p role="status" className="font-semibold">
+            {phase==='saving' ? 'Saving the selected records…' : pending.length
+              ? 'Nothing saved. Confirm the folder and inspect the matches first.'
+              : selected ? `${selected} selected · Unsaved. Click Save selected records to add them to the book.`
+              : 'Nothing saved. Tick Include this file for each manuscript you want to save.'}
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-3">
           {phase==='inspecting' ? <button className={secondary} onClick={()=>{cancel.current=true;}}>Stop inspection</button>
             : <button className={secondary} disabled={phase!=='idle'} onClick={()=>void close()}>Close intake</button>}
           {!pending.length && plan.entries.every(e=>e.disposition!=='Ready' || intakeConflict(e,plan,chapters)) &&
             <button className={secondary} disabled={phase!=='idle'} onClick={()=>void close(true)}>Open Chapters for manual intake</button>}
           {pending.length ? <button className={primary} onClick={inspect} disabled={disabled || !folderConfirmed}>Inspect matched files ({pending.length})</button>
-            : <button className={primary} onClick={save} disabled={disabled || !selected}>Save selected records ({selected})</button>}
+            : <button className={primary} onClick={save} disabled={disabled || !folderConfirmed || !selected}>
+              {phase==='saving' ? 'Saving records…' : `Save selected records (${selected})`}
+            </button>}
+          </div>
         </footer>
       </div>}
     </dialog>
