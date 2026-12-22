@@ -96,8 +96,6 @@ function paragraphsFromText(text, style) {
 function documentXml(projectName, sections, options) {
   if (options.profile) {
     const items = [];
-    if (options.includeContents) items.push(paragraph('Table of contents', 'Berghahn-Heading1'),
-      ...sections.map(s=>paragraph(contentsEntry(s), 'Berghahn-ToC')), '<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
     for (const s of sections) items.push(paragraph(s.paragraphs[0]));
     return '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+items.join('')+'</w:body></w:document>';
   }
@@ -179,7 +177,10 @@ async function buildDocx(projectName, sections, options = {}) {
   const base = options.templateBytes || await buildPlainDocx(projectName, [], options);
   return combineDocx(base, scaffold, sections.map(section => ({ bytes: section.sourceBytes })), {
     usePlainLayout: !options.templateBytes,
-    editorial: options.profile ? {...options,sections,projectName} : undefined,
+    editorial: options.profile ? {...options,sections,projectName,
+      contents: entries=>[paragraph('Table of contents', 'Berghahn-Heading1'),
+        ...entries.map(s=>paragraph(contentsEntry(s), 'Berghahn-ToC')),
+        '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'].join('')} : undefined,
   });
 }
 

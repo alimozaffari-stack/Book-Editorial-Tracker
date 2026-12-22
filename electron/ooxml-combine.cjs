@@ -379,7 +379,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
   if (editorial && (!layout || layout.kind !== editorial.profile))
     throw new Error('Choose the corresponding three-section Berghahn template for this layout.');
   if (!usePlainLayout) await retainTemplateLayout(output, layout ? layout.sections.join('') : baseSection);
-  if(layout)await berghahn.runningText(output, layout, editorial);
+  const displayEntries=[];
   let styles = await xml(output, 'word/styles.xml', false) || simpleRoot('styles');
   let numbering = await xml(output, 'word/numbering.xml', false) || simpleRoot('numbering');
   let footnotes = await xml(output, 'word/footnotes.xml', false) || noteRoot('footnote');
@@ -506,6 +506,7 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     if (layout) {
       const mapped = berghahn.prepare(fragment, document, layout, editorial.sections[index], editorial, index === sourceChapters.length - 1);
       fragment = mapped.xml;
+      displayEntries.push(mapped.entry);
       baseSection = mapped.final;
     }
     if (sourceStyles) styles = mergeNamespaces(styles, sourceStyles, 'styles');
@@ -515,6 +516,10 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
     body = body.replace(marker, () => fragment);
   }
 
+  if(layout){
+    await berghahn.runningText(output, layout, {...editorial,sections:displayEntries});
+    if(editorial.includeContents)body=editorial.contents(displayEntries)+body;
+  }
   styles = insertChildren(styles, 'styles', stylesToAdd.join(''));
   numbering = insertChildren(numbering, 'numbering', abstractsToAdd.join(''), 'num');
   numbering = insertChildren(numbering, 'numbering', numsToAdd.join(''));

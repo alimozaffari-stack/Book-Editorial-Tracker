@@ -304,6 +304,69 @@ test('Berghahn chapter uses real sections and explicit styles without duplicatin
   await assert.rejects(buildDocx('Book',[s],{...opts,includeMetadata:true}),/metadata/);
 });
 
+async function mappedChapter(inner, data={}) {
+  const z=await JSZip.loadAsync(await source(1));
+  z.file('word/document.xml',body(inner));
+  const opts={profile:'chapter',templateBytes:await editorialTemplate(true),includeAbstracts:true,includeContents:true};
+  const bytes=await buildDocx('Editorial trial',[{id:'CH01',title:'First part second part',contributorName:'Example Author',
+    ...data,sourceBytes:await z.generateAsync({type:'nodebuffer'})}],opts);
+  const xml=await (await JSZip.loadAsync(bytes)).file('word/document.xml').async('string');
+  return {xml,issues:opts.report[0].issues.join(' '),counts:opts.report[0].counts};
+}
+
+test('mapped split title precedes byline, abstract and evidence-based roles without losing emphasis',async()=>{
+  const p=t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>';
+  const opening=p('First part')+'\n<w:p><w:r><w:rPr><w:i/></w:rPr><w:t>Second part</w:t></w:r></w:p>';
+  const result=await mappedChapter(opening+p('Introduction')+
+    '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Section two</w:t></w:r></w:p>'+
+    '<w:p><w:r><w:drawing/></w:r></w:p>\n'+p('Photo of harbour')+p('The sign reads:')+
+    '<w:p><w:pPr><w:ind w:left="720"/></w:pPr><w:r><w:t>Quote.</w:t></w:r></w:p>'+
+    p('References')+p('Work.'),{abstractText:'Synopsis.',bioText:'Author at Example University.',institutionalAffiliation:'Example University'});
+  assert.match(result.xml,/First part.*<w:i\/>.*Second part.*Example Author.*Synopsis\..*Introduction/s);
+  assert.equal(result.counts.title,1);
+  assert.equal(result.counts.caption,1);
+  assert.equal(result.counts.quote,1);
+  assert.equal(result.counts.h1,5);
+  assert.equal(count(result.xml,'Example University'),1);
+  await assert.rejects(mappedChapter(opening.replace('<w:p><w:r><w:rPr>', '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr>')),/CH01.*protected formatting/);
+  await assert.rejects(mappedChapter(p('First part')+'<w:bookmarkStart w:id="3" w:name="a"/>'+p('second part')),/protected formatting/);
+});
+
+test('mapped review distinguishes byline contact details, abstract differences and distinct affiliations',async()=>{
+  const content=lines=>lines.map(t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>').join('');
+  const chapter=(lines,extra={})=>mappedChapter(content(['First part second part','Example Author author@example.org','Abstract',...lines]),
+    {abstractText:'Summary.',bioText:'School of Art. Design research.',institutionalAffiliation:'School of Art and Design',...extra});
+  const same=await chapter(['Summary.','Introduction','Body.']);
+  assert.match(same.issues,/matches the saved text/);
+  assert.match(same.issues,/email address/);
+  assert.equal(count(same.xml,'Summary.'),1);
+  assert.match(same.xml,/School of Art and Design/);
+  const quote=await chapter(['Summary.”']);
+  assert.match(quote.issues,/additional closing quotation/);
+  assert.match(quote.xml,/Summary.”/);
+  const empty=await chapter(['Introduction','Body.']);
+  assert.match(empty.issues,/Empty abstract/);
+  assert.ok(!empty.counts.abstract);
+  assert.match((await chapter(['Summary.','Summary.'])).issues,/Repeated abstract/);
+});
+
+test('mapped contents follow source title and name variants and do not repeat private contact details',async()=>{
+  const parts=lines=>lines.map(t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>').join('');
+  const name=await mappedChapter(parts(['Revised source title','Ava Moss','Body.']),{contributorName:'Ava J. Moss'});
+  assert.match(name.xml,/CH01: Revised source title — Ava Moss/);
+  assert.doesNotMatch(name.xml,/Ava J\. Moss/);
+  const mail=await mappedChapter(parts(['Revised source title','Ava Moss ava@example.org','Body.']),{contributorName:'Ava Moss'});
+  assert.equal(count(mail.xml,'ava@example.org'),1);
+  assert.match(mail.issues,/email address/);
+  const opening=await mappedChapter(parts(['Ava Moss ava@example.org','Abstract','Text.']),{contributorName:'Ava Moss'});
+  assert.match(opening.xml,/CH01: First part second part — Ava Moss</);
+  assert.equal(count(opening.xml,'ava@example.org'),1);
+  const numeric=await mappedChapter(parts(['First part second part','Ava Moss 100@123.45','Introduction']),{contributorName:'Ava J Moss'});
+  assert.equal(count(numeric.xml,'100@123.45'),1);
+  const hidden=await mappedChapter('<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>Private</w:t></w:r></w:p>'+parts(['Example Author','Body.']));
+  assert.equal(count(hidden.xml,'Private'),1);
+});
+
 test('an opening Introduction is a heading even when followed by short text',async()=>{
   const z=await JSZip.loadAsync(await source(1));
   z.file('word/document.xml',body('<w:p><w:r><w:t>Introduction</w:t></w:r></w:p><w:p><w:r><w:t>A short opening.</w:t></w:r></w:p>'));
