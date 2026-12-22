@@ -87,8 +87,8 @@ function loadMainHarness(t) {
       },
     },
     dialog: {
-      async showOpenDialog() {
-        return dialogOpenResult;
+      async showOpenDialog(options) {
+        return typeof dialogOpenResult === 'function' ? dialogOpenResult(options) : dialogOpenResult;
       },
       async showSaveDialog() {
         saveDialogCalls += 1;
@@ -749,7 +749,13 @@ test('incoming folder tokens are window and book scoped and refuse swapped sourc
   fs.writeFileSync(file,'first');
   fs.writeFileSync(path.join(dir,'~$temp.docx'),'lock');
   await book('one');
-  const rows=await choose(dir,'choose-intake-folder');
+  h.setOpenDialogResult(options => {
+    assert.equal(options.defaultPath, h.userDataDir);
+    assert.deepEqual(options.properties, ['openDirectory']);
+    return { canceled: false, filePaths: [dir] };
+  });
+  const {folder, files: rows}=await run('choose-intake-folder');
+  assert.equal(folder,dir);
   assert.equal(rows.length,1);
   const token=rows[0].token;
   assert.ok(!JSON.stringify(rows).includes(dir));
@@ -770,7 +776,7 @@ test('incoming folder tokens are window and book scoped and refuse swapped sourc
   assert.equal(run('link-intake-documents',[token]),true);
   const index=path.join(h.userDataDir,fs.readdirSync(h.userDataDir).find(n=>n.startsWith('stage-document-index')));
   assert.equal(JSON.parse(fs.readFileSync(index,'utf8')).entries[first.sha256],fs.realpathSync(file));
-  const again=(await choose(dir,'choose-intake-folder'))[0].token;
+  const again=(await choose(dir,'choose-intake-folder')).files[0].token;
   assert.equal(run('read-intake-docx',again,expected),true);
   fs.writeFileSync(index,'broken');
   assert.throws(()=>run('link-intake-documents',[again]));

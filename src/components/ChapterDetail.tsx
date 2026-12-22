@@ -6,7 +6,7 @@ import { QuickHelp } from './ProjectHelpView';
 import { X, Save } from "lucide-react";
 import { canDefaultTerms, canExcludeImages, editDecision, linkedRules, materialsStatus, nextActionOwner, restoreImageDecisions, type DecisionLinks, type DecisionTarget } from '../domain/publisherRequirements';
 import type { PublisherRequirement, RequirementStatus } from '../types';
-import { StageIntakeDialog } from "./StageIntakeDialog";
+import { pickStageDocument, StageIntakeDialog, type StageDocument } from "./StageIntakeDialog";
 import { StageHistory } from "./StageHistory";
 import { isSafeProjectReference } from "../domain/projectReference";
 import { isSafeFeedbackEmailLink, isSafePublisherFile } from "../domain/chapterValidation";
@@ -148,6 +148,9 @@ export function ChapterDetail({
   const [conflict, setConflict] = useState<{ current: Chapter } | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [showSubmissionDialog, setShowSubmissionDialog] = useState<false | 'document' | 'feedback'>(false);
+  const [stageDocument, setStageDocument] = useState<StageDocument | undefined>(undefined);
+  const stagePickScope = useRef(0);
+  useLayoutEffect(() => () => { stagePickScope.current += 1; }, [chapter?.id, canEdit]);
   const [message, setMessage] = useState<string | null>(null);
   const [messageIsError, setMessageIsError] = useState(false);
   useLayoutEffect(()=>{
@@ -184,6 +187,7 @@ export function ChapterDetail({
   const titleRef = useRef<HTMLInputElement>(null);
   const intakeTriggerRef = useRef<HTMLButtonElement>(null);
   const feedbackIntakeTriggerRef = useRef<HTMLButtonElement>(null);
+  const returnIntakeFocus = useRef<HTMLButtonElement | null>(null);
 
   // Initialise form data from the supplied chapter.
   useEffect(() => {
@@ -232,10 +236,29 @@ export function ChapterDetail({
   };
 
   const closeStageIntake = () => {
-    const trigger = showSubmissionDialog === 'feedback' ? feedbackIntakeTriggerRef : intakeTriggerRef;
+    returnIntakeFocus.current = (showSubmissionDialog === 'feedback' ? feedbackIntakeTriggerRef : intakeTriggerRef).current;
     setShowSubmissionDialog(false);
-    requestAnimationFrame(() => trigger.current?.focus());
+    setStageDocument(undefined);
   };
+
+  async function openWordAttachment() {
+    if (!canEdit || busy || hasEditableChanges) return;
+    const scope = ++stagePickScope.current;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const document = await pickStageDocument();
+      if (!document || scope !== stagePickScope.current) return;
+      setStageDocument(document);
+      setShowSubmissionDialog('document');
+    } catch (error) {
+      if (scope !== stagePickScope.current) return;
+      setMessageIsError(true);
+      setMessage('Nothing was saved. ' + (error instanceof Error ? error.message : 'Choose another Word document.'));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -287,8 +310,15 @@ export function ChapterDetail({
     }
   }, [hasFormData]);
 
-  useEffect(() => {
-    if (dialogRef.current) dialogRef.current.inert = confirmingDiscard || Boolean(showSubmissionDialog) || Boolean(conflict);
+  useLayoutEffect(() => {
+    const container = dialogRef.current;
+    if (!container) return;
+    container.inert = confirmingDiscard || Boolean(showSubmissionDialog) || Boolean(conflict);
+    if (!container.inert && returnIntakeFocus.current) {
+      const trigger = returnIntakeFocus.current;
+      returnIntakeFocus.current = null;
+      if (container.contains(trigger) && !trigger.disabled) trigger.focus();
+    }
   }, [confirmingDiscard, showSubmissionDialog, conflict]);
 
   useEffect(() => {
@@ -603,9 +633,18 @@ export function ChapterDetail({
             </button>
           ))}</div></div>)}
         </nav>
+          {canEdit && (activePanel === 'history' || activePanel === 'feedback') && (
+            <div className="mx-4 mt-2 flex shrink-0 flex-wrap items-center gap-3 rounded-lg bg-surface-subtle p-3 sm:mx-6">
+              <button ref={intakeTriggerRef} type="button" disabled={busy || hasEditableChanges}
+                onClick={() => void openWordAttachment()}
+                className="rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-50">
+                Attach Word document
+              </button>
+              <span className="text-sm">{hasEditableChanges ? 'Save chapter changes first.' : 'Record a manuscript stage for this chapter.'}</span>
+            </div>
+          )}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:p-6">
           <div hidden={activePanel !== 'history'}>
-          {canEdit && <p className="mb-4 rounded-lg bg-surface-subtle px-4 py-3 text-sm">To record a new revision, choose Attach Word document. Stage records are saved separately from the chapter form.</p>}
           <div id="stage-history-section">
             <StageHistory
               records={formData.submissions}
@@ -631,15 +670,6 @@ export function ChapterDetail({
             <span className="text-sm text-gray-600">Uses the saved date and email link.</span>
           </div>}
           {canEdit && <div className="mb-4 flex flex-wrap gap-2">
-            <button
-              ref={intakeTriggerRef}
-              type="button"
-              disabled={busy || hasEditableChanges}
-              onClick={() => setShowSubmissionDialog('document')}
-              className="px-4 py-2 bg-indigo-700 text-sm font-medium text-white rounded-lg hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            >
-              Attach Word document
-            </button>
             <button ref={feedbackIntakeTriggerRef} type="button" disabled={busy || hasEditableChanges} onClick={() => setShowSubmissionDialog('feedback')}
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
               Record feedback sent
@@ -1259,6 +1289,8 @@ export function ChapterDetail({
           suspended={Boolean(conflict)}
           canEdit={canEdit}
           chapterId={chapter.id}
+          chapterTitle={chapter.title}
+          initialDocument={stageDocument}
           onAdd={handleAddSubmission}
           onClose={closeStageIntake}
           recordedBy={userEmail ?? ""}

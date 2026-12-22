@@ -87,7 +87,7 @@ interface Window {
     selectDocx: () => Promise<SelectedDocx | null>;
     scanProjectFolder: () => Promise<ProjectFolderScan | null>;
     resumeProjectFolder: () => Promise<ProjectFolderScan | null>;
-    chooseIntakeFolder: () => Promise<Array<{ token: string; name: string; size: number }> | null>;
+    chooseIntakeFolder: () => Promise<{ folder: string; files: Array<{ token: string; name: string; size: number }> } | null>;
     readIntakeDocx: (token: string) => Promise<SelectedDocx>;
     verifyIntakeDocx: (token: string, hash: string, name: string, size: number) => Promise<boolean>;
     linkIntakeDocuments: (tokens: string[]) => Promise<boolean>;
