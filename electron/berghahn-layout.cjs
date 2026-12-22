@@ -105,10 +105,15 @@ function prepare(fragment, document, layout, section, options, last, sourceStyle
   const second=paras[1];
   const titleMatch=normal(first.text) && normal(first.text)===normal(section.title);
   const structural=/^(introduction|abstract|key ?words|references|bibliography|endnotes|author bios?|about the authors?|acknowledg[e]?ments?|works cited|conclusions?|preface|discussion)\s*[:.]?$/i;
-  // Never materialise potentially hidden source text in plain running text.
-  // A style can inherit visibility through defaults, links or basedOn chains.
-  const hiddenStyle=/<(?:[\w.-]+:)?(?:vanish|webHidden|specVanish)\b/.test(sourceStyles);
-  const hidden=p=>hiddenStyle || ['vanish','webHidden','specVanish'].some(k=>nodes(p,k).length);
+  // Mapping replaces paragraph styles. Even an inherited visibility property
+  // could expose source text in the body or in generated running text.
+  const visibility=['vanish','webHidden','specVanish'];
+  if(sourceStyles && /vanish|webHidden|specVanish/.test(sourceStyles)){
+    const styleDoc=parse(sourceStyles);
+    if(visibility.some(k=>nodes(styleDoc,k).some(n=>!['0','off','false'].includes(n.getAttributeNS(W,'val')))))
+      throw new Error(section.id+': Word styles may hide text. Review hidden text and styles in a separate Word copy before applying publisher styles.');
+  }
+  const hidden=p=>visibility.some(k=>nodes(p,k).length);
   const contact=t=>/@|https?:\/\/|www\.|(?:\d[\s().-]*){7,}/i.test(t||'');
   const openingByline=normal(section.contributorName) &&
     normal(first.text.replace(/\S+@\S+/g,''))===normal(section.contributorName);
