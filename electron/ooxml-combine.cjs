@@ -574,6 +574,9 @@ async function combineDocx(templateOrBaseBytes, scaffoldXml, sourceChapters, { u
   const settingRels = await xml(output, 'word/_rels/settings.xml.rels', false);
   if (settingRels) output.file('word/_rels/settings.xml.rels', settingRels.replace(/<Relationship\b(?=[^>]*\bType="[^"]*\/attachedTemplate")[^>]*\/?\s*>/g, ''));
   writeContentTypes(output, typesText, extraTypes);
+  // JSZip stamps rewritten parts (including folders) with the wall clock.
+  // Fix only the internal container timestamps, never manuscript metadata.
+  if(layout)output.forEach((_,entry)=>{entry.date=new Date(Date.UTC(1980,0,1));});
   return output.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 

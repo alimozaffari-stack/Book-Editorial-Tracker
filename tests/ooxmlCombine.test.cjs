@@ -436,6 +436,17 @@ test('only purely typographic character inheritance is stripped',()=>{
   assert.ok(lists.has('BET1_listChild'));
 });
 
+test('publisher DOCX bytes and findings are reproducible without a clock dependency',async()=>{
+  const templateBytes=await editorialTemplate(false);
+  const sections=[{id:'C1',title:'Title',sourceBytes:await source(1)}];
+  const first={profile:'volume',templateBytes},second={...first};
+  const bytes=await buildDocx('Book',sections,first);
+  const zip=await JSZip.loadAsync(bytes);
+  for(const entry of Object.values(zip.files))assert.equal(entry.date.toISOString(),'1980-01-01T00:00:00.000Z');
+  assert.deepEqual(await buildDocx('Book',sections,second),bytes);
+  assert.deepEqual(first.report,second.report);
+});
+
 test('mapped volume preserves notes, lists and pictures, and never treats References as an author',async()=>{
   const opts={profile:'volume',templateBytes:await editorialTemplate(false)};
   const z=await JSZip.loadAsync(await source(1));
